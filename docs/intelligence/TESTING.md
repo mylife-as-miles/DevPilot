@@ -27,6 +27,8 @@ The final focused run passed 83 tests. It includes the knowledge worker, provide
 
 The Linux x64 bundle and unpacked package were built with Electron 45.3.2. An isolated copy of the packaged resources loaded its own native libraries, stored a graph, exited and retrieved it after a second launch. The full packaged application also created and searched a memory through its real bridge after a GUI restart under Xvfb with the app's sandbox settings. The standalone application and Context rail were exercised in Chromium. The Windows x64, macOS x64 and arm64, and Linux arm64 jobs are configured in `intelligence.yml` for native and packaged smoke verification.
 
+The feature branch triggered the five-job matrix. GitHub rejected the jobs before checkout because the account was locked due to a billing issue. The workflow passed actionlint locally. Windows x64, macOS x64 and arm64, and Linux arm64 still need native execution. [GitHub Actions run](https://github.com/mylife-as-miles/DevPilot/actions/runs/47611475569)
+
 ## Provider evidence
 
 | Provider | Native search and evidence | Native writes | Automatic context | Verification |
@@ -37,11 +39,15 @@ The Linux x64 bundle and unpacked package were built with Electron 45.3.2. An is
 
 The controlled replay preserved one Claude memory for Codex and two active memories for the later Claude session. The context blocks measured 677 and 1,022 bytes in the initial run. The disabled replay delivered 0 bytes. Token counts were not available for the replay.
 
+A [live adapter smoke](DEMO.md#live-adapter-smoke) checks both transfer directions and separates sign-in failures from graph and tool failures. The preflight reported that Claude Code was signed out in the Cloud test environment. Codex's local login status reported a session. The earlier adapter attempt failed on token refresh, and a fresh standalone provider request also failed authentication. Bidirectional live verification remains open.
+
 ## Regression baseline
 
 Before changes, the six targeted provider, synthetic-message and remote permission suites passed 356 tests. The final full run with `TEMP=/tmp` passed 5,045 tests, failed 30 and skipped 29. The 30 failures matched the original checkout test for test. These tests cover platform-dependent paths, console availability, worktrees, locale, filesystem timing and an upstream historical revision absent from this repository's fresh Git history.
 
-## Local benchmark
+[Baseline failure investigation](REGRESSION.md)
+
+## Initial local benchmark
 
 Linux x64 Cloud environment with four available CPUs on AMD EPYC 9V74. The workload contains 250 synthetic project facts with file links, 25 warm searches and 25 fresh-session preparations in a non-Git folder. Latencies include the asynchronous backend, worker IPC and any identity resolution for that folder.
 
@@ -63,3 +69,5 @@ The event-loop monitor samples every 10 ms. The benchmark is a local workload me
 The same benchmark with 1,000 memories measured 159.45 ms cold enable, 16.92 ms write p95, 4.55 ms search p95 and 6.81 ms preparation p95. The bridge and owner used 91.94 MiB and 90.08 MiB RSS respectively. The bridge event-loop delay was 13.05 ms p99 and 61.83 ms peak. The owner averaged 44.9% of one CPU during the workload.
 
 A separate 250-memory run concurrent with regression tests measured 82.56 ms search p95 and a 172.23 ms peak bridge event-loop delay. The measurements show scheduling variation on the shared host and should not be read as a scaling curve.
+
+[Controlled matched-workload benchmark](BENCHMARK.md)

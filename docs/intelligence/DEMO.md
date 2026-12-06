@@ -12,6 +12,18 @@ pnpm intelligence:demo
 
 The demo copies the checkout fixture into a temporary folder. Three independent Node processes use the production tool dispatcher and a real RelateDB store. The Claude fixture saves an API compatibility decision. The Codex fixture reopens the store, receives the decision for a new task and saves a discount rule. The final Claude fixture retrieves the discount rule. Each retrieval prints provenance and context bytes. The disabled comparison yields zero memory context. This replay measures available context and persistence. Live model correctness, token savings and repeated investigation require a signed-in comparison.
 
+## Live adapter smoke
+
+Sign in to Claude Code and Codex on the machine running the smoke. The harness uses `claude` on PATH or the executable at `dist-resources/claude/claude` (`claude.exe` on Windows) after a desktop build. Set `SABLE_CLAUDE_BIN` to a trusted Claude Code executable if it lives elsewhere.
+
+```sh
+pnpm exec tsx scripts/intelligence-live.ts
+```
+
+The smoke requires both CLIs to report a sign-in. It uses a temporary Devpilot profile, a checkout fixture and three live provider turns. It checks that Claude Code and Codex each save a memory, that new sessions receive and search the other provider's knowledge after restarting the backend, and that the retained evidence identifies the Codex session. It also checks that the providers report the retrieved constraints in their replies.
+
+A sign-in preflight failure exits with status 2. An expired credential can pass the CLI status check and still fail when the first live request reaches the provider. The smoke removes its Devpilot fixture and database on exit.
+
 ## Desktop walkthrough
 
 1. Copy `scripts/intelligence-fixture/checkout.ts` into a scratch project folder and open a Claude Code session there. Use a write-capable mode such as Ask.
