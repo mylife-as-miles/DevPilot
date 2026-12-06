@@ -16,6 +16,29 @@ export function handoverFile(file: string) {
   return eligibleWorktreePath(file) && !SENSITIVE.test(file);
 }
 
+/** Validate claimed or observed paths before they can become graph anchors. A deleted path can
+ * still identify a file when every remaining ancestor is inside the same worktree. */
+export async function handoverWorkspacePath(root: string, file: string, directory = false) {
+  if (!handoverFile(file)) return;
+  const segments = file.split('/');
+  if (segments.length > 24) return;
+  let current = root;
+  for (const [index, segment] of segments.entries()) {
+    current = path.join(current, segment);
+    const final = index === segments.length - 1;
+    try {
+      const currentInfo = await lstat(current);
+      if (final && !directory) return currentInfo.isFile() && currentInfo.nlink === 1 ? file : undefined;
+      if (!currentInfo.isDirectory()) return;
+    } catch (error) {
+      return !directory && (error as NodeJS.ErrnoException).code === 'ENOENT' ? file : undefined;
+    }
+    try { await lstat(path.join(current, '.git')); return; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return; }
+  }
+  return file;
+}
+
 export function unavailableWorkspace(scope: ProjectScope): HandoverWorkspace {
   return {
     branch: visibleText(scope.branch).slice(0, 160), worktree: scope.worktree, commit: scope.commitSha,

@@ -19,6 +19,16 @@ function git(root: string, ...args: string[]) {
   }).trim();
 }
 
+function sessionWithTask(cwd: string) {
+  const objective = 'Implement secure refresh.';
+  const rt = new SessionRuntime({ id: 'chat', provider: 'codex', model: 'fixture', cwd, status: 'idle', title: 'Refresh',
+    titleSource: 'user', mode: 'default', createdAt: 1, updatedAt: 1, usage: { inputTokens: 0, outputTokens: 0, turns: 0 } }, () => {}, () => {});
+  const item = rt.add<UserItem>({ type: 'user', text: objective, authored: true, state: 'sent' });
+  const task: HandoverTask = { id: 'task', sessionId: rt.id, owner: 'codex', revision: 1, createdAt: 1, updatedAt: 1, status: 'active',
+    objective: { itemId: item.id, source: 'user', text: objective }, requirements: [] };
+  return { rt, task };
+}
+
 async function directory() {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'devpilot-handover-capture-')));
   temporary.push(root);
@@ -138,14 +148,10 @@ it('ignores inherited Git index and executable filters for project capture', asy
 
 it('separates agent progress from recorded exit evidence and derives stable checkpoint IDs', async () => {
   const { root, scope } = await repo();
-  const task: HandoverTask = { id: 'task', sessionId: 'chat', owner: 'codex', revision: 1, createdAt: 1, updatedAt: 1, status: 'active',
-    objective: { itemId: 'item', source: 'user', text: 'Implement secure refresh.' }, requirements: [] };
-  const rt = new SessionRuntime({ id: 'chat', provider: 'codex', model: 'fixture', cwd: root, status: 'idle', title: 'Refresh',
-    titleSource: 'user', mode: 'default', createdAt: 1, updatedAt: 1, usage: { inputTokens: 0, outputTokens: 0, turns: 0 } }, () => {}, () => {});
-  rt.add<UserItem>({ type: 'user', text: 'Implement secure refresh.', authored: true, state: 'sent' });
+  const { rt, task } = sessionWithTask(root);
   rt.setTodos([{ content: 'Wire the handler', status: 'in_progress' }, { content: 'Review tests', status: 'completed' }]);
   const edit = rt.add<ToolItem>({ type: 'tool', name: 'edit', kind: 'edit', status: 'done', title: 'Edit refresh', detail: { path: path.join(root, 'refresh.ts') } });
-  const ok = rt.add<ToolItem>({ type: 'tool', name: 'bash', kind: 'bash', status: 'done', title: 'Tests', detail: { command: 'pnpm test' }, result: { exitCode: 0, text: 'private output fixture' } });
+  const ok = rt.add<ToolItem>({ type: 'tool', name: 'bash', kind: 'bash', status: 'done', title: 'Tests', detail: { command: 'node --experimental-strip-types --test fixture.ts' }, result: { exitCode: 0, text: 'private output fixture' } });
   const fail = rt.add<ToolItem>({ type: 'tool', name: 'bash', kind: 'bash', status: 'error', title: 'Lint', detail: { command: 'pnpm lint' }, result: { exitCode: 2 } });
   const interrupted = rt.add<ToolItem>({ type: 'tool', name: 'bash', kind: 'bash', status: 'cancelled', title: 'Build', detail: { command: 'pnpm build' }, result: { interrupted: true, exitCode: 0 } });
   const claim = rt.add<ToolItem>({ type: 'tool', name: 'bash', kind: 'bash', status: 'done', title: 'Type check', detail: { command: 'pnpm typecheck' }, result: { text: 'all tests passed' } });
@@ -171,7 +177,29 @@ it('separates agent progress from recorded exit evidence and derives stable chec
   ]);
   expect(first.evidence.every(evidence => evidence.fingerprint === undefined)).toBe(true);
   const saved = JSON.stringify(first);
-  expect(saved).not.toMatch(/private output fixture|local-credential-fixture|all tests passed|pnpm test|other-lane/);
+  expect(saved).not.toMatch(/private output fixture|local-credential-fixture|all tests passed|node --experimental|pnpm test|other-lane/);
   expect(() => checkpointReport({ files: ['../escape.ts'] })).toThrow();
   expect(() => checkpointReport({ completed: ['Done'], verified: true })).toThrow();
+});
+
+it('uses the settled timeline bounds and keeps remote turns and foreign commands out of evidence', async () => {
+  const { root, scope } = await repo();
+  const elsewhere = await directory();
+  const { rt, task } = sessionWithTask(root);
+  const from = rt.items.length;
+  const local = rt.add<ToolItem>({ type: 'tool', name: 'bash', kind: 'bash', status: 'done', title: 'Local tests',
+    detail: { command: 'pnpm test', cwd: root }, result: { exitCode: 0 } });
+  rt.add<ToolItem>({ type: 'tool', name: 'bash', kind: 'bash', status: 'done', title: 'Unrelated tests',
+    detail: { command: 'pnpm test', cwd: elsewhere }, result: { exitCode: 0 } });
+  const turn = rt.add<TurnItem>({ type: 'turn', durationMs: 10 });
+  const until = rt.items.length;
+  rt.add<UserItem>({ type: 'user', text: 'Run another test', authored: true, remote: true, state: 'sent' });
+  rt.add<ToolItem>({ type: 'tool', name: 'bash', kind: 'bash', status: 'done', title: 'Remote tests',
+    detail: { command: 'pnpm test', cwd: root }, result: { exitCode: 0 } });
+  rt.setTodos([{ content: 'Unrelated remote progress', status: 'completed' }]);
+  rt.update({ provider: 'claude' });
+  const settled = await collectCheckpoint(rt, task, 'turn', { scope, from, until, source: { provider: 'codex', model: 'fixture' } });
+  expect(settled).toMatchObject({ provider: 'codex', sourceTurnId: turn.id, progress: [], evidence: [{ itemId: local.id }] });
+  const manual = await collectCheckpoint(rt, task, 'manual', { scope });
+  expect(manual).toMatchObject({ progress: [], evidence: [] });
 });

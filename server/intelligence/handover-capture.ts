@@ -7,8 +7,8 @@ import type { SessionMeta, TimelineItem, Todo, ToolItem, TurnItem, UserItem } fr
 import { syntheticOf } from '../../shared/synthetic';
 import { isSlashCommand } from '../core/move-context';
 import type { SessionRuntime } from '../core/runtime';
-import { captureWorkspace, handoverFile, unavailableWorkspace } from './handover-workspace';
-import { containedFile, digest, relativeFile, visibleText, type ProjectScope } from './scope';
+import { captureWorkspace, handoverFile, handoverWorkspacePath, unavailableWorkspace } from './handover-workspace';
+import { digest, relativeFile, visibleText, type ProjectScope } from './scope';
 
 export { captureWorkspace } from './handover-workspace';
 
@@ -57,14 +57,16 @@ function sortedProgress(todos: TaskProgress[], report?: CheckpointReport) {
 function commandCategory(command: string): CheckpointEvidence['category'] {
   if (command.length > 200 || /[\r\n;|&<>`$]/.test(command)) return 'command';
   const argv = command.trim();
-  if (/^(?:(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?test\b|node\s+--test\b|go\s+test\b|cargo\s+test\b|(?:pytest|vitest)\b|pnpm\s+exec\s+vitest\b)/.test(argv)) return 'test';
+  if (/^(?:(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?test\b|node\s+(?:(?:--experimental-strip-types|--no-warnings)\s+)*--test\b|go\s+test\b|cargo\s+test\b|(?:pytest|vitest)\b|pnpm\s+exec\s+vitest\b)/.test(argv)) return 'test';
   if (/^(?:(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?(?:typecheck|type-check)\b|(?:pnpm\s+exec\s+)?tsc\b)/.test(argv)) return 'typecheck';
   if (/^(?:(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?lint\b|(?:pnpm\s+exec\s+)?eslint\b)/.test(argv)) return 'lint';
   if (/^(?:(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?build\b|cargo\s+build\b|go\s+build\b)/.test(argv)) return 'build';
   return 'command';
 }
 
-function evidenceFor(item: ToolItem, sessionId: string, scope: ProjectScope): CheckpointEvidence | undefined {
+type CommandEvidence = CheckpointEvidence & { cwd?: string };
+
+function evidenceFor(item: ToolItem, sessionId: string, scope: ProjectScope): CommandEvidence | undefined {
   if (item.kind !== 'bash' || ['pending', 'running', 'awaiting', 'denied'].includes(item.status)) return;
   const category = commandCategory(item.detail.command ?? '');
   const rawExit = item.result?.exitCode;
@@ -73,8 +75,9 @@ function evidenceFor(item: ToolItem, sessionId: string, scope: ProjectScope): Ch
     : item.result?.isError || item.status === 'error' || exitCode !== undefined && exitCode > 0 ? 'failed'
       : exitCode === 0 && item.status === 'done' ? 'succeeded' : 'unknown';
   return {
-    id: digest('handover-evidence', scope.id, sessionId, item.id), itemId: item.id, category, outcome,
+    id: digest('handover-evidence', scope.id, sessionId, item.id), itemId: handoverTextField(item.id, 220) ?? '', category, outcome,
     ...(exitCode !== undefined ? { exitCode } : {}),
+    ...(item.detail.cwd ? { cwd: path.relative(scope.root, path.resolve(scope.root, item.detail.cwd)).split(path.sep).join('/') } : {}),
   };
 }
 
@@ -122,6 +125,7 @@ function captureRegion(items: readonly TimelineItem[], from: number | undefined,
   const input = recent[head];
   if (input?.type !== 'user' || !localUser(input)) return [];
   const after = Math.max(head + 1, (from ?? first) - first);
+  if (recent.slice(head + 1, after).some(item => item.type === 'turn' && !item.parentId)) return [];
   // An unrelated background turn can finish after the personal turn whose user card was last.
   if (from === undefined && recent.slice(after).filter(item => item.type === 'turn' && !item.parentId).length > 1) return [];
   return recent.slice(after);
@@ -132,31 +136,36 @@ export async function collectCheckpoint(rt: SessionRuntime, task: HandoverTask, 
   const { scope } = options;
   const createdAt = Date.now();
   const sessionId = rt.id;
+  const turnStartedAt = rt.turnStartedAt;
+  const { id: taskId, revision: taskRevision } = task;
   const { provider, model } = options.source ?? rt.meta;
   const report = options.report && checkpointReport(options.report);
   const boundary = Math.min(MAX_STEPS, Math.max(1, options.maxItems ?? MAX_STEPS));
   const until = Math.min(rt.items.length, Math.max(0, options.until ?? rt.items.length));
   const items = captureRegion(rt.items, options.from, until, boundary);
   const recentTurn = items.findLast((item): item is TurnItem => item.type === 'turn' && !item.parentId);
-  const sourceTurnId = options.turnId ?? (!rt.turnActive ? recentTurn?.id : undefined);
+  const turn = options.turnId ?? (options.until !== undefined || !rt.turnActive ? recentTurn?.id : undefined);
+  const sourceTurnId = turn && handoverTextField(turn, 220);
   const events = items.filter((item): item is ToolItem => item.type === 'tool' && !item.parentId)
-    .map(item => evidenceFor(item, sessionId, scope)).filter((item): item is CheckpointEvidence => !!item);
+    .map(item => evidenceFor(item, sessionId, scope)).filter((item): item is CommandEvidence => !!item);
   const important = events.filter(item => item.category !== 'command' || item.outcome === 'failed' || item.outcome === 'interrupted');
-  const evidence = [...important.slice(-MAX_EVIDENCE), ...events.filter(item => !important.includes(item)).slice(-MAX_EVIDENCE)]
+  const candidates = [...important.slice(-MAX_EVIDENCE), ...events.filter(item => !important.includes(item)).slice(-MAX_EVIDENCE)]
     .slice(0, MAX_EVIDENCE);
   // No tool-result event provides a content fingerprint at command completion. Keep a successful
   // exit as a historical observation and leave source compatibility unknown.
   const observed = editedPaths(items, scope.root);
   const todoState = { pending: 'planned', in_progress: 'in_progress', completed: 'implemented' } as const;
-  const todos = options.todos ?? (items.length && until === rt.items.length ? rt.todos : []);
+  const todos = items.length ? options.todos ?? (until === rt.items.length ? rt.todos : []) : [];
   const todoProgress: TaskProgress[] = todos.slice(0, MAX_PROGRESS).map(todo => ({ text: todo.content, state: todoState[todo.status], source: 'todo' }));
   const progress = sortedProgress(todoProgress, report);
   const candidateText = options.candidate && handoverTextField(options.candidate.text, 1_600);
   const candidateRequirement = candidateText && options.candidate ? { ...options.candidate, text: candidateText } : undefined;
   const possible = [...new Set([...observed, ...(report?.files ?? [])])];
-  const [paths, baseline] = await Promise.all([
-    Promise.all(possible.map(file => containedFile(scope.root, file))).then(found => found.filter((file): file is string => !!file)),
+  const [paths, baseline, evidence] = await Promise.all([
+    Promise.all(possible.map(file => handoverWorkspacePath(scope.root, file))).then(found => found.filter((file): file is string => !!file)),
     options.baseline?.catch(() => undefined),
+    Promise.all(candidates.map(async ({ cwd, ...record }) => !cwd || await handoverWorkspacePath(scope.root, cwd, true) ? record : undefined))
+      .then(records => records.filter((record): record is CheckpointEvidence => !!record)),
   ]);
   const observedFiles = paths.filter(file => observed.includes(file));
   const previous = baseline && baseline.worktree === scope.worktree && baseline.commit === scope.commitSha
@@ -165,10 +174,10 @@ export async function collectCheckpoint(rt: SessionRuntime, task: HandoverTask, 
   const files = [...new Set([...paths, ...workspace.changes.map(change => change.path)])].slice(0, MAX_FILES);
   const event = options.eventId ?? (reason === 'manual' || reason === 'agent'
     ? digest(sourceTurnId ?? '', workspace.fingerprint ?? '', JSON.stringify(progress), JSON.stringify(files), JSON.stringify(evidence))
-    : sourceTurnId ?? digest(String(rt.turnStartedAt), items.at(-1)?.id ?? ''));
+    : sourceTurnId ?? digest(String(turnStartedAt), items.at(-1)?.id ?? ''));
   return {
-    id: digest('handover-checkpoint', scope.id, scope.worktree, task.id, sessionId, reason, event),
-    taskId: task.id, taskRevision: task.revision, sessionId, sourceTurnId, provider,
+    id: digest('handover-checkpoint', scope.id, scope.worktree, taskId, sessionId, reason, event),
+    taskId, taskRevision, sessionId, sourceTurnId, provider,
     model: handoverTextField(model, 120) ?? '', createdAt, reason, workspace, observedFiles, files,
     symbols: [...new Set(report?.symbols ?? [])], progress, evidence, candidateRequirement,
   };
