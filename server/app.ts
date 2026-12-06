@@ -996,7 +996,9 @@ export class App {
     for (const id of touched) {
       if (before?.has(id) === ids?.has(id)) continue;
       const rt = this.sessions.get(id);
-      if (rt && ids?.has(id)) this.intelligence.code.activate(rt);
+      if (rt && ids?.has(id)) {
+        try { this.intelligence.code.activate(rt); } catch (err) { this.log('codebase activation failed', err); }
+      }
       try { rt?.handle?.screenChanged?.(); } catch (err) { this.log('screen change failed', err); }
     }
   }
