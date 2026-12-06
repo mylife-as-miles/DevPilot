@@ -4,6 +4,7 @@ import {
   type CodeSemanticResult, type CodeSymbolResult, type SemanticFile, type SemanticSymbol,
 } from '../../shared/code-intelligence';
 import type { SemanticQuery } from './code-semantic-graph';
+import { symbolLinkedMemoryIds, type SymbolMemoryAnchors } from './code-symbol-memory';
 import { digest, relativeFile, safeText } from './scope';
 
 export type ReadRequest = Exclude<Extract<CodeSemanticRequest, { mode: unknown }>, { type: 'code.semanticClear' }>;
@@ -42,7 +43,8 @@ export class SemanticReader {
       case 'code.inspect': return this.file(request.path);
       case 'code.symbol': {
         const row = await this.symbol(request.id);
-        return { index: this.index, symbol: row ? symbolResult(row) : null, memoryIds: row ? await this.memories([row.path]) : [] };
+        return { index: this.index, symbol: row ? symbolResult(row) : null,
+          memoryIds: row ? await this.memories([row.path], { symbols: [request.id] }) : [] };
       }
       case 'code.impact': return this.impact(request.options);
     }
@@ -82,8 +84,9 @@ export class SemanticReader {
       importers: importers.map(result => result.path), unresolvedCalls, diagnostics, test, memoryIds: await this.memories([path]) };
   }
 
-  private async memories(paths: string[]) {
-    const ids = new Set<string>();
+  private async memories(paths: string[], symbolFilter?: SymbolMemoryAnchors) {
+    const direct = symbolFilter ? await symbolLinkedMemoryIds(this.query, this.memoryScope, this.index.generation, symbolFilter) : [];
+    const ids = new Set(direct);
     for (const pattern of ['<-[:RELATES_TO]-(m:Memory)', '<-[:MODIFIED]-(:Task)-[:PRODUCED_MEMORY]->(m:Memory)']) {
       const rows = await this.query<{ id: string }>(`
         UNWIND $paths AS path MATCH (:File {id:path})${pattern}
@@ -145,8 +148,11 @@ export class SemanticReader {
       }
       frontier = next;
     }
-    const files = [...new Set([target.path, ...[...paths, ...tests].flatMap(path => path.nodes.map(item => item.path))])].slice(0, CODE_RESULTS);
-    return { index: this.index, target: node(target), paths, tests, memoryIds: await this.memories(files),
+    const reached = [target, ...[...paths, ...tests].flatMap(path => path.nodes)];
+    const files = [...new Set(reached.map(item => item.path))].slice(0, CODE_RESULTS);
+    const symbols = [...new Set(reached.flatMap(item => item.id ? [item.id] : []))];
+    return { index: this.index, target: node(target), paths, tests,
+      memoryIds: await this.memories(files, target.id ? { symbols } : { paths: files }),
       unresolved: target.unresolved, truncated, staticOnly: true };
   }
 

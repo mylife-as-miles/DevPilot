@@ -222,4 +222,72 @@ describe('production semantic code graph', () => {
       symbols: [{ name: 'semanticQuote' }], memoryIds: ['shared-memory'],
     });
   });
+
+  it('links memories to active declarations and filters explicit links by scope during inspection and impact', async () => {
+    const { open, store } = await fixture();
+    const owner = open();
+    const checkout = semanticFile(checkoutPath, 'quote');
+    const tax = semanticFile(taxPath, 'calculateTax');
+    imports(checkout, tax);
+    calls(checkout, tax);
+    const hidden = semanticFile('src/coupon.ts', 'hiddenCoupon');
+    const files = [checkout, tax];
+    await build(owner, files);
+    await build(owner, files, 'effective');
+    const staged = randomUUID();
+    await stage(owner, staged, [hidden]);
+    await owner.execute(scope, { type: 'code.batch', generation: staged, files: [hidden] });
+    await owner.execute(scope, { type: 'save', draft: memory(taxPath) });
+    for (const [id, applicability] of [['symbol-project', 'project'], ['symbol-worktree', 'worktree']] as const) {
+      await owner.execute(scope, { type: 'save', draft: { ...memory(taxPath), files: [], id, scope: applicability } });
+    }
+    await owner.dispose();
+
+    const symbolId = checkout.symbols[0].id;
+    const taxId = tax.symbols[0].id;
+    const attempts = [
+      { scope, memory: 'symbol-project', ids: [symbolId, hidden.symbols[0].id], mode: 'committed' },
+      { scope, memory: 'symbol-project', ids: [taxId], mode: 'effective' },
+      { scope: { ...scope, commit: 'c'.repeat(40) }, memory: 'symbol-project', ids: [taxId], mode: 'committed' },
+      { scope: { ...scope, worktree: 'other' }, memory: 'symbol-project', ids: [taxId], mode: 'committed' },
+      { scope, memory: 'symbol-project', ids: [symbolId], mode: 'committed' },
+      { scope, memory: 'symbol-worktree', ids: [taxId], mode: 'effective' },
+    ];
+    const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
+      import { Database } from '@relate/relate';
+      import { linkMemorySymbols, memorySymbolIds } from './server/intelligence/code-symbol-memory.ts';
+      const db = Database.open(process.argv[1]);
+      const connection = db.connect();
+      const results = [];
+      for (const { scope, memory, ids, mode } of JSON.parse(process.argv[2])) {
+        connection.begin();
+        try { await linkMemorySymbols(connection, scope, memory, ids, mode); connection.commit(); results.push(true); }
+        catch { connection.rollback(); results.push(false); }
+      }
+      db.checkpoint();
+      console.log(JSON.stringify({ results, symbols: await memorySymbolIds(connection, 'symbol-project') }));
+    `, store, JSON.stringify(attempts)], { timeout: 10_000 });
+    expect(JSON.parse(stdout)).toEqual({ results: [false, false, false, false, true, true], symbols: [symbolId] });
+
+    const reopened = open();
+    expect(await reopened.execute(scope, { type: 'code.symbol', mode: 'committed', id: symbolId })).toMatchObject({ memoryIds: ['symbol-project'] });
+    for (const target of [{ path: taxPath }, { symbolId: taxId }]) {
+      expect(await reopened.execute(scope, { type: 'code.impact', mode: 'effective', options: target })).toMatchObject({
+        memoryIds: expect.arrayContaining(['symbol-project', 'symbol-worktree', 'shared-memory']),
+      });
+    }
+    for (const mode of ['committed', 'effective'] as const) {
+      const retired = await reopened.execute<{ retired: string }>(scope, { type: 'code.semanticClear', mode });
+      await reopened.execute(scope, { type: 'code.collect', generation: retired.retired });
+    }
+    await reopened.execute(scope, { type: 'code.collect', generation: staged });
+    await build(reopened, files);
+    expect(await reopened.execute(scope, { type: 'code.symbol', mode: 'committed', id: symbolId })).toMatchObject({ memoryIds: ['symbol-project'] });
+    const other = { ...scope, worktree: 'other' };
+    await build(reopened, files, 'committed', other);
+    expect(await reopened.execute(other, { type: 'code.symbol', mode: 'committed', id: taxId })).toMatchObject({ memoryIds: ['shared-memory'] });
+    expect(await reopened.execute(other, { type: 'code.symbol', mode: 'committed', id: symbolId })).toMatchObject({ memoryIds: ['symbol-project'] });
+    await reopened.execute(scope, { type: 'change', id: 'symbol-project', action: 'archive' });
+    expect(await reopened.execute(scope, { type: 'code.symbol', mode: 'committed', id: symbolId })).toMatchObject({ memoryIds: [] });
+  });
 });
