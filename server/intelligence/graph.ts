@@ -166,7 +166,7 @@ export class ProjectGraph {
         return new SemanticGraph(this.db, this.scope, SCOPE).read(request);
       case 'handover.overview': case 'handover.memory':
         return new HandoverGraph(this.db, this.scope, SCOPE).read(request);
-      case 'handover.task': case 'handover.checkpoint': case 'handover.prepare': case 'handover.transition':
+      case 'handover.task': case 'handover.checkpoint': case 'handover.prepare': case 'handover.transition': case 'handover.owner':
         return this.atomic(() => new HandoverGraph(this.db, this.scope, SCOPE).write(request));
     }
   }

@@ -5,6 +5,7 @@ import {
   type HandoverState, type HandoverTask, type HandoverTransfer,
 } from '../../shared/handover';
 import type { GraphScope } from './graph';
+import type { ProviderId } from '../../shared/protocol';
 import { digest, relativeFile, visibleText } from './scope';
 
 type Overview = Omit<HandoverOverview, 'policy'>;
@@ -13,6 +14,7 @@ export type HandoverGraphRequest =
   | { type: 'handover.task'; task: HandoverTask }
   | { type: 'handover.checkpoint'; checkpoint: HandoverCheckpoint; retention: number }
   | { type: 'handover.prepare'; transfer: HandoverTransfer; retention?: number }
+  | { type: 'handover.owner'; sessionId: string; taskId?: string; from: ProviderId; to: ProviderId; at: number }
   | { type: 'handover.transition'; sessionId: string; id: string; from: HandoverState[]; to: HandoverState; at: number;
       submissionId?: string; receipt?: HandoverReceipt }
   | { type: 'handover.memory'; sessionId: string; checkpointId: string; limit: number; symbols?: boolean };
@@ -136,7 +138,13 @@ export class HandoverGraph {
       const [row] = await this.query<Payload>(`
         MATCH (c:HandoverCheckpoint {id:$checkpoint})-[:CAPTURED_REVISION]->(r:WorkItemRevision)
         RETURN r.payload AS payload`, { checkpoint: transfer.checkpointId });
-      return { task: row && JSON.parse(row.payload) as HandoverTask, checkpoint, transfers: [transfer] };
+      const [prior] = await this.query<Payload>(`
+        MATCH ${transferPath}-[:TRANSFERS_WORK]->(:WorkItem {id:$task})
+        MATCH (s)-[:RECORDED_HANDOVER]->(requested:Handover {id:$id})
+        WHERE h.destination = $to AND h.state = 'delivered' AND h.sequence < requested.sequence
+        RETURN h.payload AS payload ORDER BY h.sequence DESC LIMIT 1`, { session, id: transfer.id, task: transfer.taskId, to: transfer.to });
+      return { task: row && JSON.parse(row.payload) as HandoverTask, checkpoint,
+        transfers: [transfer, ...(prior ? [JSON.parse(prior.payload) as HandoverTransfer] : [])] };
     }
     const task = await this.current(session);
     const [last] = task ? await this.query<{ id: string }>(`
@@ -248,12 +256,12 @@ export class HandoverGraph {
     await this.supersedePrepared(session, transfer.createdAt);
     await this.query(`
       MATCH (s:HandoverSession {id:$session})-[:TRACKS_WORK]->(w:WorkItem {id:$task})-[:HAS_CHECKPOINT]->(c:HandoverCheckpoint {id:$checkpoint})
-      CREATE (h:Handover {id:$id, state:'prepared', createdAt:$createdAt, payload:$payload})
-      SET s.latestTransfer = $id
+      SET s.latestTransfer = $id, s.transferSequence = coalesce(s.transferSequence, 0) + 1
+      CREATE (h:Handover {id:$id, state:'prepared', createdAt:$createdAt, payload:$payload, destination:$to, sequence:s.transferSequence})
       CREATE (s)-[:RECORDED_HANDOVER]->(h)
       CREATE (h)-[:TRANSFERS_WORK]->(w)
       CREATE (h)-[:USES_CHECKPOINT]->(c)`, { session, task: task.id, checkpoint: checkpoint.id, id: transfer.id,
-      createdAt: transfer.createdAt, payload: JSON.stringify(transfer) });
+      createdAt: transfer.createdAt, to: transfer.to, payload: JSON.stringify(transfer) });
     await this.query(`
       MATCH ${transferPath} WHERE h.id <> $id AND h.state IN ['delivered','uncertain','cancelled','superseded']
       WITH h ORDER BY h.createdAt DESC, h.id DESC SKIP $keep LIMIT $limit DETACH DELETE h`,
@@ -270,6 +278,21 @@ export class HandoverGraph {
     }
   }
 
+  private async changeOwner(request: Request<'handover.owner'>) {
+    const session = this.key(request.sessionId);
+    const from = provider.parse(request.from), to = provider.parse(request.to);
+    const stamp = at.parse(request.at);
+    const task = await this.current(session);
+    if (!task || terminalTask(task) || task.createdAt > stamp || request.taskId !== undefined && task.id !== idSchema.parse(request.taskId)) return null;
+    if (task.owner !== from) return task.owner === to ? task : null;
+    const updatedAt = Math.max(stamp, task.updatedAt);
+    await this.query(`
+      MATCH (s:HandoverSession {id:$session})-[:TRACKS_WORK]->(w:WorkItem {id:$id})
+      WHERE s.activeTask = w.id AND w.owner = $from
+      SET w.owner = $to, w.updatedAt = $updatedAt`, { session, id: task.id, from, to, updatedAt });
+    return { ...task, owner: to, updatedAt };
+  }
+
   private async transition(request: Request<'handover.transition'>) {
     const session = this.key(request.sessionId);
     const current = await this.getTransfer(session, idSchema.parse(request.id));
@@ -277,7 +300,7 @@ export class HandoverGraph {
     const to = lifecycle.parse(request.to);
     const submissionId = request.submissionId && idSchema.parse(request.submissionId);
     const receipt = request.receipt && receiptSchema.parse(request.receipt);
-    if (current.state === to && (!submissionId || current.submissionId === submissionId)) return current;
+    if (to !== 'offering' && current.state === to && (!submissionId || current.submissionId === submissionId)) return current;
     if (!request.from.includes(current.state) || !transitions[current.state].includes(to)) return null;
     const now = Math.max(current.updatedAt, at.parse(request.at));
     const next: HandoverTransfer = { ...current, state: to, updatedAt: now };
@@ -415,6 +438,7 @@ export class HandoverGraph {
       case 'handover.task': return this.saveTask(request.task);
       case 'handover.checkpoint': return this.saveCheckpoint(request.checkpoint, request.retention);
       case 'handover.prepare': return this.prepare(request.transfer, request.retention);
+      case 'handover.owner': return this.changeOwner(request);
       case 'handover.transition': return this.transition(request);
     }
   }

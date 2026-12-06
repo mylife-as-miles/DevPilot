@@ -84,8 +84,10 @@ describe('native handover graph', () => {
     expect(await owner.execute(scope, { type: 'handover.checkpoint', checkpoint: captured, retention: 2 })).toEqual(captured);
     expect(await owner.execute(scope, { type: 'handover.prepare', transfer: record })).toEqual(record);
     const metadata = receipt(captured);
-    expect(await owner.execute(scope, { type: 'handover.transition', id: record.id, sessionId: item.sessionId,
-      from: ['prepared'], to: 'offering', at: 4, submissionId: 'submission-a', receipt: metadata })).toMatchObject({ state: 'offering', manifest: metadata });
+    const offering = { type: 'handover.transition', id: record.id, sessionId: item.sessionId,
+      from: ['prepared'], to: 'offering', at: 4, submissionId: 'submission-a', receipt: metadata } as const;
+    expect(await owner.execute(scope, { ...offering, from: [...offering.from] })).toMatchObject({ state: 'offering', manifest: metadata });
+    expect(await owner.execute(scope, { ...offering, from: [...offering.from] })).toBeNull();
     expect(await owner.execute(scope, { type: 'handover.transition', id: record.id, sessionId: item.sessionId,
       from: ['offering'], to: 'uncertain', at: 5, submissionId: 'submission-a' })).toMatchObject({ state: 'uncertain' });
     await owner.dispose();
@@ -106,6 +108,31 @@ describe('native handover graph', () => {
     expect(await reopened.execute({ ...scope, worktree: 'another' }, { ...overview, id: record.id })).toEqual({ transfers: [] });
     expect(await reopened.execute({ ...scope, branchKey: 'other' }, { ...overview, id: record.id })).toEqual({ transfers: [] });
     expect(await reopened.execute({ ...scope, projectId: 'other-project' }, { ...overview, id: record.id })).toEqual({ transfers: [] });
+  });
+
+  it('recovers only earlier delivery for the same destination and keeps fallback ownership separate from delivery status', async () => {
+    const { open } = await fixture();
+    const owner = open();
+    const item = task();
+    const captured = checkpoint(item);
+    await owner.execute(scope, { type: 'handover.task', task: item });
+    await owner.execute(scope, { type: 'handover.checkpoint', checkpoint: captured, retention: 1 });
+    const sent = transfer(item, captured, { id: 'first-codex' });
+    await owner.execute(scope, { type: 'handover.prepare', transfer: sent });
+    await owner.execute(scope, { type: 'handover.transition', sessionId: item.sessionId, id: sent.id,
+      from: ['prepared'], to: 'offering', at: 4, submissionId: 'message', receipt: receipt(captured) });
+    await owner.execute(scope, { type: 'handover.transition', sessionId: item.sessionId, id: sent.id,
+      from: ['offering'], to: 'delivered', at: 5, submissionId: 'message' });
+    const fallback = { type: 'handover.owner', sessionId: item.sessionId, taskId: item.id, from: 'codex', to: 'claude', at: 6 } as const;
+    expect(await owner.execute(scope, { ...fallback, taskId: 'wrong-task' })).toBeNull();
+    expect(await owner.execute({ ...scope, worktree: 'isolated' }, fallback)).toBeNull();
+    expect(await owner.execute(scope, { ...fallback, from: 'demo', to: 'opencode' })).toBeNull();
+    expect(await owner.execute(scope, fallback)).toMatchObject({ owner: 'claude', revision: 1 });
+    const later = transfer(item, captured, { id: 'second-codex', createdAt: 6, updatedAt: 6 });
+    await owner.execute(scope, { type: 'handover.prepare', transfer: later });
+    const view = { type: 'handover.overview', sessionId: item.sessionId, id: later.id } as const;
+    expect(await owner.execute(scope, view)).toMatchObject({ task: item, checkpoint: captured,
+      transfers: [{ id: later.id, state: 'prepared' }, { id: sent.id, state: 'delivered', manifest: receipt(captured) }] });
   });
 
   it('retrieves a historical decision through checkpoint to file to old task and ignores deleted, disputed or inapplicable memory', async () => {
