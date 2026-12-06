@@ -1,0 +1,30 @@
+.intelligent-handover { font-size: 12px; }
+.intelligent-handover :is(.cx-note, h4, h5, p) { margin: 0; }
+.intelligent-handover :is(h4, h5), .ho-heading { font: inherit; font-weight: 600; }
+.ho-heading { margin: 0; }
+.ho-toggle { display: flex; align-items: center; gap: 6px; padding: 4px 0; text-align: left; }
+.ho-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
+.ho-body { display: grid; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
+.ho-heading + .ho-body { padding-top: 8px; }
+.ho-group { min-width: 0; }
+.ho-group > summary { cursor: pointer; font-weight: 600; }
+.ho-group[open] > :is(.ho-body, .ho-list, .cx-note) { margin-top: 5px; }
+.ho-fields, .ho-list { display: grid; gap: 5px; }
+.ho-fields > div { display: grid; grid-template-columns: minmax(72px, 1fr) 2fr; gap: 7px; }
+.ho-fields > div > :first-child, .ho-row { color: var(--text-2); }
+.ho-list { list-style: none; margin: 0; padding: 0; }
+.ho-list > li { display: grid; gap: 2px; border-inline-start: 1px solid var(--line); padding-inline-start: 7px; }
+.ho-pending, .ho-transfer { padding: 7px; border: 1px solid var(--line); border-radius: var(--r-sm); display: grid; gap: 6px; }
+.ho-pending { background: var(--fill-1); }
+.ho-objective { white-space: pre-wrap; }
+.ho-emphasis { font-weight: 600; }
+.ho-emphasis[data-state=delivered] { color: var(--green); }
+.ho-emphasis:is([data-state=uncertain], [data-state=offering]) { color: var(--amber); }
+.ho-row, .ho-settings label { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.ho-settings { display: grid; gap: 7px; padding: 0; margin: 7px 0 0; border: 0; min-width: 0; }
+.ho-input { min-width: 0; padding: 5px 7px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--fill-1); color: var(--text); font: inherit; }
+.ho-task-form label { display: grid; gap: 3px; }
+.ho-task-form textarea { resize: vertical; }
+.ho-fit, .ho-reference { justify-self: start; }
+.ho-reference { text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+:is(.ho-reference, .ho-toggle, .ho-group > summary):focus-visible { outline: var(--focus-w) solid var(--focus); }

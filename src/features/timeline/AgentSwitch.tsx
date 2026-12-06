@@ -39,6 +39,14 @@ export const AgentSwitchLine = memo(function AgentSwitchLine({ item }: { item: N
             Switch back
           </button>
         )}
+        {!import.meta.env.SABLE_WEB && mark.handoverId && (
+          <button type="button" className="as-back" onClick={() => {
+            if (useStore.getState().ui.activeSessionId !== sessionId || !mark.handoverId) return;
+            useStore.getState().setUi({ railOpen: true, railTab: 'context', handoverRequest: { sessionId, id: mark.handoverId } });
+          }}>
+            Inspect handover
+          </button>
+        )}
         <span className="notice-rule" />
       </div>
     </div>

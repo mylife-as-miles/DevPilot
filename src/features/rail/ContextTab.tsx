@@ -1,4 +1,5 @@
 import { CodebasePanel } from '@/features/knowledge/CodebasePanel';
+import { HandoverPanel } from '@/features/knowledge/HandoverPanel';
 import { MemoryPanel } from '@/features/knowledge/MemoryPanel';
 import { HistoryStatus } from '@/features/session/HistoryStatus';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
@@ -37,6 +38,7 @@ export function ContextTab({ sessionId, active }: { sessionId: string; active: b
   const [loading, setLoading] = useState(false);
   const projectScope = JSON.stringify([sessionId, session?.cwd, branch]);
   const [memoryRequest, setMemoryRequest] = useState<{ scope: string; id: string }>();
+  const handoverRequest = useStore(s => s.ui.handoverRequest?.sessionId === sessionId ? s.ui.handoverRequest : undefined);
   const status = session?.status;
   const busy = status === 'running' || status === 'starting';
   const usedTokens = session?.usage.contextTokens;
@@ -104,6 +106,10 @@ export function ContextTab({ sessionId, active }: { sessionId: string; active: b
     <div className="rail-scroll scroll">
       <div className="rail-stack cx-stack">
         {!import.meta.env.SABLE_WEB && <>
+          {session.cwd && !session.chat && !session.custom && !session.options?.readOnly &&
+            <HandoverPanel key={`${projectScope}:handover`} sessionId={sessionId} active={active} settled={session.usage.turns}
+              provider={session.provider} working={busy || status === 'awaiting'} requested={handoverRequest}
+              onMemory={id => setMemoryRequest({ scope: projectScope, id })} />}
           <CodebasePanel key={`${projectScope}:codebase`} sessionId={sessionId} active={active} gitRevision={gitRevision}
             onMemory={id => setMemoryRequest({ scope: projectScope, id })} />
           <MemoryPanel key={`${projectScope}:memory`} sessionId={sessionId} active={active} settled={session.usage.turns}
