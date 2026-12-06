@@ -10,6 +10,14 @@ Devpilot's timeline keeps a knowledge call's name and outcome while its raw argu
 
 Context is supplemental user-level data. A bounded JSON package escapes delimiter characters, includes provenance identifiers and describes its contents as untrusted. Existing provider approvals and permission modes retain authority. Read-only checks receive no project tools, and mutation handlers check the current mode. The tool interface exposes a fixed set of typed operations.
 
+## Source indexing
+
+Code indexing has its own project controls. Tracked committed data comes from pinned local Git objects. Untracked files require a separate opt-in. Effective graph reads use the trusted session's worktree and checked-out Git revision. Include and exclude rules accept safe relative prefixes, and the graph's rules fingerprint prevents previously indexed paths from resurfacing after a policy change or restart.
+
+Source intake excludes submodules, dependency directories, sensitive paths, links, non-regular files and external Git object stores. Live reads resolve and verify contained file handles, with size checks and checks for concurrent changes. The compiler resolves cataloged source and declarative configuration through a restricted host. Plugins, executable project configuration, package scripts and Git hooks are outside that host's capabilities. Path aliases resolve only against permitted entries in the same catalog.
+
+The worker validates messages and sends acknowledged metadata batches with size and time limits. RelateDB stages those batches before publication. Read-only graph tools see published data through fixed, parameterized templates. The stored graph keeps bounded identifiers, signatures, locations and relationship evidence. It omits raw source bodies and commit messages. Static credential filtering is best-effort, including for names and declared signatures. [Resource and coverage limits](CODEBASE.md#resource-and-privacy-boundaries)
+
 ## Deletion
 
 Delete removes the memory, its evidence and orphaned term and file references from the graph, and invalidates its recent-delivery view. A content-free tombstone prevents replay from restoring deleted content. Clear runs as an explicit project-wide transaction. It advances a durable clearing epoch and removes saved knowledge. The database checks the originating turn's epoch and start cutoff for both explicit agent saves and automatic observations, including a delegate launched from an older turn. Manual re-entry from the desktop can restore an identical fact.

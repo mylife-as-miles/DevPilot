@@ -1,4 +1,8 @@
-# RelateDB schema 1
+# RelateDB schema
+
+The current schema is version 3 on RelateDB 1.5.0. The project store carries its version in `Schema {id:'project-memory'}`. Initialization reruns incomplete additive migration statements and advances the version only after all statements succeed. A store created by a newer version reports a compatibility error and is preserved.
+
+## Schema 1 and project memory
 
 | Entity | Identity and contents |
 | --- | --- |
@@ -37,3 +41,21 @@ LIMIT 60
 The production projection also returns content, scope, verification, date, files and revision. A request naming only a file can reach a decision through a task that modified the file. The graph test explicitly verifies that case.
 
 Agent notes start as agent-reported. Structured observations start as unverified unless a supported test command completed with a successful, observed exit code. Explicit user confirmation and dispute are separate. Lifecycle goes from active to archived or superseded. A correction creates a replacement in the same project, branch or worktree applicability and links it to the old record. Agent tools use fixed Cypher templates with bound values.
+
+## Schema 2 and 3 code indexes
+
+Schema 2 adds committed `CodeIndex`, `CodeFile` and `CodeSymbol` rows, each with a unique ID. They remain readable as a fallback until a matching semantic generation is built. Schema 3 adds the following entities.
+
+| Entity | Identity and contents |
+| --- | --- |
+| `SemanticView` | Digest of the trusted branch and worktree scope plus committed or effective mode. Tracks active and pending generations. |
+| `SemanticGeneration` | Unique build ID, Git revision, rule and source fingerprints, publication state and coverage counters. |
+| `SemanticEntry` | Digest of generation and file path. Holds source layer and links to the shared `File` anchor and a reusable artifact. |
+| `SemanticArtifact` | Fingerprint of the bounded analyzed facts for a file. Holds a projection of its symbols, imports, diagnostics and unresolved sites. |
+| `SemanticDeclaration` | Artifact-scoped declaration row with lookup fields and revision metadata. |
+| `SemanticIdentity` | Stable logical symbol ID. Declarations, observed sites and explicit memory links can share it. |
+| `SemanticImport` | Origin artifact, resolved target path where known, type-only and re-export flags and source location. The target has an index for reverse traversal. |
+| `SemanticSite` | Origin and target symbol identity, relationship kind and source location. The observing artifact determines which generation can use it. |
+| `CodeHistoryView`, `CodeChange` | Bounded observed history window, with links to the shared `Commit` and `File` anchors. |
+
+Schema 3 applies unique ID constraints to views, generations, entries, artifacts, identities and history records. It also adds an index on `SemanticImport.target`. Readers traverse from a published generation and select rows proven to belong to it. A memory can link to a logical symbol without owning any source snapshot. Clearing a code view removes its derived generation and retains memory-linked identities. Removing a memory retains code identities still referenced by published or staged artifacts. [Graph paths and example query](CODEBASE.md)
