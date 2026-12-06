@@ -14,7 +14,9 @@ const agent = (id: string) => ({ claude: 'Claude Code', codex: 'Codex', opencode
 type Edit = { id?: string; kind: MemoryKind; scope: MemoryScope; title: string; content: string; files: string };
 type Confirm = { action: 'clear' } | { action: 'forget'; id: string };
 
-export function MemoryPanel({ sessionId, active, settled }: { sessionId: string; active: boolean; settled?: number }) {
+export function MemoryPanel({ sessionId, active, settled, requestedMemory }: {
+  sessionId: string; active: boolean; settled?: number; requestedMemory?: { id: string };
+}) {
   const [status, setStatus] = useState<MemoryStatus>();
   const [rows, setRows] = useState<MemoryMatch[]>();
   const [search, setSearch] = useState('');
@@ -32,6 +34,7 @@ export function MemoryPanel({ sessionId, active, settled }: { sessionId: string;
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const mutating = useRef(false);
+  const openedRequest = useRef<typeof requestedMemory>(undefined);
   const detailRef = useRef<HTMLElement>(null);
   const detailId = useId();
   const loaded = status?.status === 'ready' && !statusError;
@@ -88,7 +91,7 @@ export function MemoryPanel({ sessionId, active, settled }: { sessionId: string;
     if (active && loaded && selectedId) detailRef.current?.scrollIntoView({ block: 'nearest' });
   }, [active, loaded, selectedId]);
 
-  async function action(run: () => Promise<unknown>, reload = true) {
+  const action = useCallback(async (run: () => Promise<unknown>, reload = true) => {
     if (mutating.current) return;
     mutating.current = true;
     setBusy(true);
@@ -99,7 +102,7 @@ export function MemoryPanel({ sessionId, active, settled }: { sessionId: string;
       mutating.current = false;
       setBusy(false);
     }
-  }
+  }, [refresh]);
 
   function configure(policy: Partial<MemoryPolicy>) {
     return action(async () => {
@@ -116,9 +119,18 @@ export function MemoryPanel({ sessionId, active, settled }: { sessionId: string;
     });
   }
 
-  function open(id: string) {
-    return action(async () => setDetail(await bridge.call('intelligence.detail', { sessionId, id })), false);
-  }
+  const open = useCallback((id: string) => action(async () => {
+    const value = await bridge.call('intelligence.detail', { sessionId, id });
+    setDetail(value);
+    if (!value) throw new Error('This memory is no longer available.');
+  }, false), [action, sessionId]);
+
+  useEffect(() => {
+    if (!active || !loaded || busy || !requestedMemory || openedRequest.current === requestedMemory) return;
+    openedRequest.current = requestedMemory;
+    if (selectedId === requestedMemory.id) detailRef.current?.scrollIntoView({ block: 'nearest' });
+    else void open(requestedMemory.id);
+  }, [active, loaded, busy, requestedMemory, selectedId, open]);
 
   function editOf(memory?: ProjectMemory) {
     setEdit(memory

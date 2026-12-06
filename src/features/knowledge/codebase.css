@@ -5,7 +5,7 @@
 .cg-toggle:focus-visible, .cg-links summary:focus-visible { outline: var(--focus-w) solid var(--focus); }
 .cg-body { display: grid; gap: 8px; padding-top: 8px; }
 .cg-provenance { display: grid; gap: 3px; overflow-wrap: anywhere; }
-.cg-search {
+.cg-input {
   min-width: 0;
   padding: 5px 7px;
   border: 1px solid var(--line);
@@ -17,6 +17,28 @@
 .cg-links { display: grid; gap: 4px; }
 .cg-links summary { cursor: pointer; font-weight: 600; }
 .cg-links .cx-note { margin: 0; }
+.cg-links h4 { margin: 0; font: inherit; font-weight: 600; }
 .cg-list { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; overflow-wrap: anywhere; }
 .cg-links .cg-list { margin-top: 4px; }
-.cg-memory-id { display: block; color: var(--text-2); }
+.cg-memory-id { display: block; color: var(--text-2); overflow-wrap: anywhere; }
+.cg-progress, .cg-impact-form { display: grid; gap: 5px; }
+.cg-progress progress { width: 100%; height: 5px; accent-color: var(--text-2); }
+.cg-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cg-controls label { display: flex; gap: 4px; align-items: center; color: var(--text-2); }
+.cg-controls input { flex: 1; }
+.cg-settings fieldset {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 4px 0 0;
+}
+.cg-settings label { display: flex; align-items: center; gap: 4px; }
+.cg-settings .cg-field { display: grid; }
+.cg-field textarea { resize: vertical; }
+.cg-settings button, .cg-impact-form > button { justify-self: start; }
+.cg-signature { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cg-meta-row { padding: 4px 7px; }
+.cg-path { border-inline-start: 1px solid var(--line); padding-inline-start: 6px; }
+.cg-path li > .pm-meta { display: block; padding-inline-start: 7px; }

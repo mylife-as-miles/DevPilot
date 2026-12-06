@@ -35,6 +35,8 @@ export function ContextTab({ sessionId, active }: { sessionId: string; active: b
   const provider = session?.provider;
   const [ctx, setCtx] = useState<ContextBreakdown | null | undefined>(undefined);
   const [loading, setLoading] = useState(false);
+  const projectScope = JSON.stringify([sessionId, session?.cwd, branch]);
+  const [memoryRequest, setMemoryRequest] = useState<{ scope: string; id: string }>();
   const status = session?.status;
   const busy = status === 'running' || status === 'starting';
   const usedTokens = session?.usage.contextTokens;
@@ -102,8 +104,10 @@ export function ContextTab({ sessionId, active }: { sessionId: string; active: b
     <div className="rail-scroll scroll">
       <div className="rail-stack cx-stack">
         {!import.meta.env.SABLE_WEB && <>
-          <CodebasePanel key={JSON.stringify([sessionId, session.cwd, branch, 'codebase'])} sessionId={sessionId} active={active} gitRevision={gitRevision} />
-          <MemoryPanel key={JSON.stringify([sessionId, session.cwd, branch, 'memory'])} sessionId={sessionId} active={active} settled={session.usage.turns} />
+          <CodebasePanel key={`${projectScope}:codebase`} sessionId={sessionId} active={active} gitRevision={gitRevision}
+            onMemory={id => setMemoryRequest({ scope: projectScope, id })} />
+          <MemoryPanel key={`${projectScope}:memory`} sessionId={sessionId} active={active} settled={session.usage.turns}
+            requestedMemory={memoryRequest?.scope === projectScope ? memoryRequest : undefined} />
         </>}
         {/* One flat list on the panel, no card: the ring and its figure at a heading's size, then the
             categories, the session's figures and the plan's limits as rows of label and figure. */}

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type MouseEvent, type R
 import { bridge } from '@/lib/bridge';
 import { fileCandidates } from '@/lib/file-words';
 import { openInBrowserTab } from '@/lib/links';
+import { showRailFile } from '@/state/actions';
 import { useStore } from '@/state/store';
 
 /**
@@ -72,7 +73,7 @@ export function openFileLink(e: MouseEvent, file: string, cwd: string) {
       .catch(fail);
     return;
   }
-  useStore.getState().setUi({ railOpen: true, railTab: 'files', railFile: file });
+  showRailFile(file);
 }
 
 /** A file named in prose: the word as written, clickable when it is a real file. */

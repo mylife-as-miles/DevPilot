@@ -163,6 +163,10 @@ export function showRailTab(tab: RailTab) {
   useStore.getState().setUi({ railOpen: true, railTab: tab });
 }
 
+export function showRailFile(path: string) {
+  useStore.getState().setUi({ railOpen: true, railTab: 'files', railFile: path });
+}
+
 export function goHome(cwd?: string | null) {
   const s = useStore.getState();
   // A folder chosen for the next session ends "No folder".
