@@ -7,6 +7,7 @@ import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { setTimeout as wait } from 'node:timers/promises';
 import { handoverText } from '../server/accounts/handover';
 import { App } from '../server/app';
+import { itemsSince } from '../server/core/agent-switch';
 import { DemoProvider } from '../server/providers/demo';
 import type { Provider, ProviderContext } from '../server/providers/types';
 import { registerIntelligence } from '../server/services/intelligence';
@@ -98,8 +99,12 @@ try {
   await repository();
   await mkdir(home);
   await writeFile(path.join(home, 'state.json'), JSON.stringify({ projects: [], settings: { onboarded: true, prewarm: false }, sessions: [], accounts: [] }));
-  const current = app = new App({ home, userHome: root, quiet: true, providers: [ctx => controlled('claude', ctx), ctx => controlled('codex', ctx)] });
-  registerIntelligence(current);
+  function start() {
+    const instance = new App({ home, userHome: root, quiet: true, providers: [ctx => controlled('claude', ctx), ctx => controlled('codex', ctx)] });
+    registerIntelligence(instance);
+    return instance;
+  }
+  let current = app = start();
   const { session: { id: sessionId } } = await current.call('session.create', { provider: 'claude', cwd, title: 'Handover benchmark' });
   await current.call('intelligence.policy', { sessionId, policy: { enabled: true, capture: false, context: false } });
   await current.call('intelligence.save', { sessionId, memory: { kind: 'architectural_decision', title,
@@ -108,7 +113,10 @@ try {
   assert(graph.state === 'ready' && 'generation' in graph.index);
   const generation = graph.index as CodeGenerationSummary;
   const store = path.join(home, 'intelligence', 'projects');
+  await current.dispose();
+  app = undefined;
   const storeBytesBefore = await sizeOf(store);
+  current = app = start();
   await appendFile(path.join(cwd, target), '\n// Handover benchmark edit\n');
   await current.call('handover.configure', { sessionId, policy: { enabled: true, capture: true, graph: true } });
   await current.call('handover.editTask', { sessionId, edit: { action: 'start', objective: `Finish the validation change in \`${target}\`.` } });
@@ -131,10 +139,13 @@ try {
   try {
     for (let i = 0; i < 12; i++) {
       const rt = current.runtime(sessionId);
-      const textual = await timed(legacy, () => handoverText(rt.items, { from: rt.meta.provider, todos: rt.todos, files: [target] }));
+      const provider = rt.meta.provider === 'claude' ? 'codex' : 'claude';
+      const knows = rt.meta.agents?.find(leg => leg.provider === provider)?.knows;
+      const textual = await timed(legacy, () => handoverText(itemsSince(rt.items, knows), {
+        from: rt.meta.provider, since: !!knows, todos: rt.todos, files: [target],
+      }));
       legacyBytes.push(Buffer.byteLength(textual));
       assert((await timed(checkpoint, () => current.call('handover.checkpoint', { sessionId }))).checkpoint);
-      const provider = rt.meta.provider === 'claude' ? 'codex' : 'claude';
       assert((await timed(switching, () => current.call('session.switchAgent', { sessionId, provider }))).ok);
       const overview = await current.call('handover.overview', { sessionId });
       const transfer = overview.transfers.find(item => item.state === 'prepared' && item.to === provider);
