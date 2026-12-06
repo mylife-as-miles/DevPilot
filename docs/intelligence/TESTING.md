@@ -1,5 +1,22 @@
 # Verification and measurements
 
+## Intelligent handover
+
+The Phase 3 contribution baseline passed all 343 selected tests at `009e88e`. The final packed Linux x64 application used Electron 45.3.2 and RelateDB 1.5.0. It passed the native loader and compiler-placement smoke, then ran three independent desktop launches under Xvfb. The third launch recovered a prepared handover and its checkpoint, preserved Phase 1 and Phase 2 data, and accepted one structured packet through the production Codex adapter with a controlled app-server. The earlier launch captured a same-size working edit and distinguished it from observed Demo-agent edits. [Handover design and reproduction](HANDOVER.md)
+
+The Chromium smoke used the production bridge, real Git and RelateDB, and controlled agents with native-shaped receipts. It verified policy opt-in, objective and constraints, checkpoint evidence, switch preview, restart, one accepted context on two sends, and cancellation. The controlled limit suite used actual account-selection and limit-decision paths with fresh readings from controlled providers. It covered manual default, same-provider priority, stale quota, scoped automatic continuation, limits on repetition, and Stop during destination startup checks.
+
+Authenticated provider support remains unverified. Claude was signed out, a Codex provider request rejected its credential, and the OpenCode CLI was absent. The tested desktop smoke uses a controlled local app-server process. Other native platforms remain outstanding.
+
+All 24 recorded transfers were accepted in the sparse and dense benchmark runs. Both datasets produced 10 resumed-leg deltas. Backend event-loop delay reached 34.8 ms p99 on the sparse fixture and 45.8 ms on DevPilot. [Benchmarks, contention, and omissions](HANDOVER-BENCHMARK.md)
+
+The final full run on production source `ec31d1a` passed 5,155 tests across 432 files, with 29 skipped and 15 failures. All 15 failures match the named Phase 2 baseline. All 109 intelligence tests passed, including all 31 tests in the dedicated handover files. The first full run had one additional Demo queue failure. That test observed the second prompt in the timeline before its queue assertion, then passed both in isolation and in the unchanged full rerun.
+
+```sh
+TEMP=/tmp pnpm exec vitest run --maxWorkers=3
+TEMP=/tmp pnpm exec vitest run tests/demo.test.ts -t 'holds a message sent during a turn'
+```
+
 ## Production codebase intelligence
 
 The production continuation starts from `2a15239` and retains Phase 1's checkpoint at `acda4c8`. The contribution baseline passed all 169 targeted tests before changes. The production tests cover schema 1 and 2 migration, staged generations, cancellation, partial coverage, shared file and symbol anchors, project and worktree isolation, path filtering after restart, scheduler pause and resume, case-specific semantic resolution and prompt delivery. [Codebase architecture and commands](CODEBASE.md)

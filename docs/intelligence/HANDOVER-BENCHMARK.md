@@ -42,7 +42,7 @@ Checkpoint medians exceeded the 200 ms target. The dense preview median exceeded
 
 ## Controlled provider comparison
 
-The authentication replay runs a local unit test and integration test against the fixture and records their actual exit codes. A simulated provider limit leaves the original task incomplete. The graph follows `Checkpoint → File ← Task → Memory → Evidence` and retrieves an older architectural decision. The local text formatter produced 602 bytes and omitted that decision. The accepted structured packet was 4,057 bytes and included the decision, one observed passing command and one observed failing command, source provenance and outstanding work. Those passing and failing results occurred in the fixture tests. The providers in this replay are controlled, and the run has no measurements of native model quality, token usage or coding time.
+The authentication replay runs a local unit test and integration test against the fixture and records their actual exit codes. A simulated provider limit leaves the original task incomplete. The graph follows `Checkpoint → File ← Task → Memory → Evidence` and retrieves an older architectural decision. The local text formatter produced 602 bytes and omitted that decision. The accepted structured packet was about 4.06 KB and included the decision, one observed passing command and one observed failing command, source provenance and outstanding work. Those passing and failing results occurred in the fixture tests. The providers in this replay are controlled. Live task quality, token usage and coding time remain unmeasured.
 
 ## Linux x64 package
 

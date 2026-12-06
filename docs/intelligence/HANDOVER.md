@@ -31,6 +31,8 @@ flowchart LR
 
 The package records references and source applicability. Sender and receiver use the trusted session's project, branch and worktree. A committed graph contributes exact-generation code references and labels partial coverage. A source fingerprint requires a complete bounded workspace capture. If its comparison is unavailable, the package treats recorded paths and outcomes as historical. Tool outcomes with exit codes are observable. Their applicability to a specific source revision requires matching fingerprint evidence. A plausible related test is a structural association.
 
+Workspace verification examines up to 320 eligible files, with a 384 KiB file limit, a 6 MiB capture limit and at most 32 reported changes. Handover preparation allows 650 ms for obtaining a checkpoint and prepared record. The delivery offer has a separate 735 ms deadline. Committed code lookups, workspace verification and memory candidates can time out independently. Handover avoids the dense graph's multi-hop impact query on the prompt path. Context refers to the current commit and captured locations. Nested symbols, call impact and longer Git history remain available through their existing code exploration tools.
+
 ## Storage and recovery
 
 Schema 4 adds the following entities in the Phase 1 and 2 project store. Existing schemas migrate additively under the same version marker. Open older versions with a correspondingly older profile backup.
@@ -73,7 +75,7 @@ The project controls retained checkpoints and transfer history. Old unreferenced
 | Resume and restart | Native provider conversations still resume. Verified delivery uses provider-specific confirmation. An unfinished offer remains inspectable with uncertain status. |
 | OpenCode | Structured prompt uses the existing ACP channel. Native checkpoint and inspection tools require an authenticated, scoped MCP transport and remain outstanding. |
 
-The existing CLI integrations drive live provider calls. An existing Codex thread retains the dynamic tool list supplied when it was created. Updated tools are available to newly created threads. Live Claude Code, Codex and OpenCode authentication was unavailable for this run.
+The existing CLI integrations drive live provider calls. An existing Codex thread retains the dynamic tool list supplied when it was created. Updated tools are available to newly created threads. Claude Code was signed out in the test environment. Codex reported a login locally, and an actual provider request rejected its credential. OpenCode's executable was absent. Authenticated Phase 3 behavior remains unverified.
 
 ## Reproduce
 
@@ -90,6 +92,22 @@ pnpm exec electron-builder --linux dir --publish never --config.directories.outp
 xvfb-run -a node scripts/intelligence-desktop-smoke.mjs release-intelligence/linux-unpacked/devpilot
 ```
 
-The deterministic demo uses real Git, test commands, the TypeScript compiler and RelateDB. It simulates a refusal with controlled Claude/Codex identities and exercises Devpilot's switch and submission path. It compares the legacy textual result and the structured packet using the same observed task. For a signed-in demonstration, open a project with an authentication controller, session service and tests. Index it and save an authentication contract decision in an earlier session with a linked relevant file. Start a different Claude conversation to implement token refresh, leave an integration todo open, and run a test. Switch to Codex and ask it to continue through the existing composer. Inspect the past decision, its evidence path and the receipt. Keep usage-limit simulation labeled when showing the deterministic replay.
+The deterministic demo uses real Git, test commands, the TypeScript compiler and RelateDB. It simulates a refusal with controlled Claude/Codex identities and exercises Devpilot's switch and submission path. The final replay produced 602 bytes of legacy text and 4,056 bytes of structured context on the same recorded task. The structured packet recovered one additional architectural decision through the graph, included one passing and one failing execution, and received exactly one acceptance across restart and a follow-up prompt. It measured about 166 ms for preview and 325 ms from submitting the continuation to observing the receipt. No live token consumption or task success comparison was measured.
+
+The synthetic and real-checkout measurements include checkpoint latency, provider receipt timing, resumed-leg deltas, contention and omissions. [Performance measurements](HANDOVER-BENCHMARK.md)
+
+For a signed-in demonstration, open a project with an authentication controller, session service and tests. Index it and save an authentication contract decision in an earlier session with a linked relevant file. Start a different Claude conversation to implement token refresh, leave an integration todo open, and run a test. Switch to Codex and ask it to continue through the existing composer. Inspect the past decision, its evidence path and the receipt. Keep usage-limit simulation labeled when showing the deterministic replay.
 
 Work-item revisions, exclusive provider ownership, scoped workspace identifiers, observed activity and evidence paths create the inputs for a future conflict detector. The current implementation confines itself to continuity and provenance. It operates across provider conversations of one Devpilot session, with separately recorded delegated contributions. Transferring the active owner to an arbitrary unrelated Devpilot chat remains outside the current workflow.
+
+## Implementation map
+
+| Area | Files |
+| --- | --- |
+| Shared contracts | `shared/handover.ts`, `shared/protocol.ts` |
+| Task, scope and provider envelope | `server/intelligence/handover-service.ts`, `handover-capture.ts`, `handover-package.ts` |
+| Workspace inspection | `server/intelligence/handover-workspace.ts`, `code-git.ts` |
+| Graph and migration | `server/intelligence/handover-graph.ts`, `graph.ts`, `schema.ts` |
+| Switch, account, limits and delegation | `server/app.ts`, `server/core/sub-agent.ts`, `state-recovery.ts` |
+| Desktop and agent tools | `server/services/intelligence.ts`, `server/providers/knowledge-tool.ts`, `src/features/knowledge/HandoverPanel.tsx` |
+| Replay, UI, package and performance | `scripts/handover-demo.ts`, `handover-ui-smoke.ts`, `intelligence-desktop-smoke.mjs`, `handover-benchmark.ts` |
