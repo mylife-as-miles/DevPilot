@@ -1,9 +1,10 @@
 import type { Connection, ParamValue } from '@relate/relate';
 import type { CodeFileFacts, CodeFileView, CodeIndexDraft, CodeIndexSummary, CodeSymbolMatch } from '../../shared/codebase';
-import type { CodeHistoryWindow, CodeSemanticRequest, CodeSemanticResult } from '../../shared/code-intelligence';
+import type { CodeHistoryWindow, CodeMode, CodeSemanticRequest, CodeSemanticResult } from '../../shared/code-intelligence';
 import type { MemoryDetail, MemoryEvidence, MemoryInput, MemoryMatch, ProjectMemory } from '../../shared/intelligence';
 import { CodeGraph } from './code-graph';
 import { CodeHistoryGraph, type CodeHistoryRequest } from './code-history-graph';
+import { linkMemorySymbols, memorySymbolIds, pruneOrphanMemorySymbols } from './code-symbol-memory';
 import { SemanticGraph } from './code-semantic-graph';
 import { digest, visibleText, type ProjectScope } from './scope';
 import { RELATE_VERSION, SCHEMA } from './schema';
@@ -42,6 +43,8 @@ export interface Draft {
   outcome: string;
   evidence: MemoryEvidence[];
   replaces?: string;
+  relatedSymbols?: string[];
+  symbolMode?: CodeMode;
 }
 
 export type GraphRequest =
@@ -132,6 +135,7 @@ export class ProjectGraph {
         await this.query(`
           MATCH (c:Commit) OPTIONAL MATCH (c)<-[:OBSERVED_IN]-(d:CodeChange)
           WITH c, count(d) AS uses WHERE uses = 0 DETACH DELETE c`);
+        await pruneOrphanMemorySymbols(this.db);
         await this.code().pruneFiles();
         return null;
       });
@@ -172,7 +176,8 @@ export class ProjectGraph {
   }
 
   private async save(draft: Draft): Promise<SavedMemory> {
-    const { id, files, modified, related, terms, evidence, replaces, task, taskTitle, outcome, observedAt, clearEpoch, ...content } = draft;
+    const { id, files, modified, related, terms, evidence, replaces, task, taskTitle, outcome, observedAt, clearEpoch,
+      relatedSymbols, symbolMode, ...content } = draft;
     const replacement = replaces ? await this.byId(replaces) : undefined;
     if (replaces && (!replacement || id === replaces || replacement.lifecycle !== 'active')) throw new Error('Choose an active memory and enter a correction.');
     // byId already limits branch and worktree memories to the caller's current applicability.
@@ -232,6 +237,7 @@ export class ProjectGraph {
     if (related.length) await this.query(`
       MATCH (m:Memory {id:$id}) UNWIND $related AS related
       MATCH (other:Memory {id:related}) MERGE (m)-[:RELATED_TO]->(other)`, { id, related });
+    if (relatedSymbols?.length) await linkMemorySymbols(this.db, this.scope, id, relatedSymbols, symbolMode);
     if (replacement) await this.query(`
       MATCH (m:Memory {id:$id}), (old:Memory {id:$replaces})
       SET old.lifecycle = 'superseded', old.updatedAt = $revision
@@ -335,7 +341,8 @@ export class ProjectGraph {
         MATCH (origin:Memory {id:$id}) MATCH ${pattern} WHERE ${SCOPE} RETURN m.id AS id, m.title AS title LIMIT 12`, { id });
       related.push(...rows.map(row => ({ ...row, relation })));
     }
-    return { memory, evidence, related };
+    const symbols = await memorySymbolIds(this.db, id);
+    return { memory, evidence, related, ...(symbols.length ? { symbolIds: symbols } : {}) };
   }
 
   private async change(request: Extract<GraphRequest, { type: 'change' }>): Promise<null> {
@@ -361,10 +368,12 @@ export class ProjectGraph {
       await this.query("MATCH (m:Memory {id:$id}) SET m.lifecycle = 'archived', m.updatedAt = $revision", { id, revision });
     } else {
       await this.query('MERGE (:Forgotten {id:$id})', { id });
+      const symbols = await memorySymbolIds(this.db, id);
       const files = await this.query<{ file: string }>('MATCH (:Memory {id:$id})-[:RELATES_TO]->(f:File) RETURN f.id AS file', { id });
       const terms = await this.query<{term: string}>('MATCH (t:Term)-[:INDEXES]->(:Memory {id:$id}) RETURN t.id AS term', { id });
       await this.query('MATCH (:Memory {id:$id})-[:SUPPORTED_BY]->(e:Evidence) DETACH DELETE e', { id });
       await this.query('MATCH (m:Memory {id:$id}) DETACH DELETE m', { id });
+      if (symbols.length) await pruneOrphanMemorySymbols(this.db, symbols);
       if (files.length) await this.query(`
         UNWIND $files AS file MATCH (f:File {id:file}) OPTIONAL MATCH (f)--(remaining)
         WITH f, count(remaining) AS uses WHERE uses = 0 DELETE f`, { files: files.map(row => row.file) });

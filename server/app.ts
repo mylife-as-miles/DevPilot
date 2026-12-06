@@ -3138,18 +3138,21 @@ export class App {
         this.wakeProcesses.set(rt, { handle, generation: rt.processGeneration, at });
         rt.update({ lossWake: { ...rt.meta.lossWake, attempts: [...recentLossWakes(rt, at), at], ...(survived ? { crashes: 0 } : {}) } });
       }
-      const knowledge = personal && this.intelligence.possible
-        ? await this.intelligence.beforePrompt(rt, card)
-        : undefined;
-      if (knowledge) {
+      const [knowledge, codeContext] = personal ? await Promise.all([
+        this.intelligence.possible ? this.intelligence.beforePrompt(rt, card) : undefined,
+        this.intelligence.beforeCodePrompt(rt, card),
+      ]) : [];
+      if (knowledge || codeContext) {
         maySend();
-        if (knowledge.text) out.item = { ...out.item, text: out.item.text + knowledge.text };
+        const context = (knowledge?.text ?? '') + (codeContext?.text ?? '');
+        if (context) out.item = { ...out.item, text: out.item.text + context };
       }
       if (!confirms) issueReport?.();
       if (wakeEntry) this.refusableWakes.set(rt, wakeEntry);
       const sending = handle.send(browser ? this.withBrowserPage(rt, out.item) : out.item, { issueReport, steerNow, personal, personalOffset: personal && card.text === item.text ? out.personalOffset ?? 0 : undefined, delegateReport: reportWake, check: maySend, taken: confirms ? taken : undefined, release, uncertain });
       await (reports.length ? withDeadline(sending, 90_000, 'Report offer') : sending);
       if (knowledge) this.intelligence.delivered(rt, knowledge);
+      if (codeContext) this.intelligence.deliveredCode(rt, codeContext);
       if (!confirms) taken?.();
     } catch (err) {
       release?.();

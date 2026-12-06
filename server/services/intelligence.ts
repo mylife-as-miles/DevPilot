@@ -7,6 +7,7 @@ export function registerIntelligence(app: App) {
   app.register('intelligence.policy', ({ sessionId, policy }) => service.configure(app.runtime(sessionId), policy));
   app.register('intelligence.search', ({ sessionId, search }) => service.search(app.runtime(sessionId), search));
   app.register('intelligence.detail', ({ sessionId, id }) => service.detail(app.runtime(sessionId), id));
+  app.register('intelligence.freshness', ({ sessionId, id }) => service.freshness(app.runtime(sessionId), id));
   app.register('intelligence.save', ({ sessionId, memory, replaces }) => service.remember(app.runtime(sessionId), memory, { user: true, replaces }));
   app.register('intelligence.change', async ({ sessionId, id, action }) => {
     const change = z.enum(['confirm', 'archive', 'forget', 'dispute']).parse(action);
@@ -28,6 +29,8 @@ export function registerIntelligence(app: App) {
   app.register('codebase.inspect', ({ sessionId, path, mode }) => code.inspect(app.runtime(sessionId), path, mode));
   app.register('codebase.symbol', ({ sessionId, id, mode }) => code.symbol(app.runtime(sessionId), id, mode));
   app.register('codebase.impact', ({ sessionId, options, mode }) => code.impact(app.runtime(sessionId), options, mode));
+  app.register('codebase.history', ({ sessionId, path, limit }) => code.history(app.runtime(sessionId), { path, limit }));
+  app.register('codebase.contextDelivery', ({ sessionId }) => service.codeDelivery(app.runtime(sessionId)));
   app.register('codebase.clear', ({ sessionId, confirm, mode }) => {
     if (confirm !== true) throw new Error('Confirm removing this codebase index.');
     return code.clear(app.runtime(sessionId), mode);

@@ -49,6 +49,7 @@ export interface MemoryMatch extends ProjectMemory {
 export interface MemoryDetail {
   memory: ProjectMemory;
   evidence: MemoryEvidence[];
+  symbolIds?: string[];
   related: { id: string; title: string; relation: 'related' | 'supersedes' | 'superseded by' }[];
 }
 
@@ -89,6 +90,8 @@ export interface MemoryInput {
   scope?: MemoryScope;
   relatedFiles?: string[];
   relatedMemoryIds?: string[];
+  relatedSymbolIds?: string[];
+  symbolMode?: 'committed' | 'effective';
   sourceEvidenceIds?: string[];
 }
 

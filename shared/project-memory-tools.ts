@@ -10,6 +10,7 @@ const TITLES = {
   get_code_file: 'Read code file relationships',
   get_code_symbol: 'Read a code symbol',
   get_code_impact: 'Explore code impact',
+  get_code_history: 'Read code history',
 } as const;
 
 const MCP_PREFIX = 'mcp__sable__';

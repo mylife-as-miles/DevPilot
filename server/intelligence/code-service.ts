@@ -513,6 +513,17 @@ export class CodeIntelligence {
     return this.read<CodeSymbolInspection>(ready, { type: 'code.symbol', mode: ready.mode, id: symbol });
   }
 
+  async resolveMemorySymbols(rt: SessionRuntime, ids: string[], mode: CodeMode | undefined, agent: boolean) {
+    const ready = await this.semantic(rt, mode, agent);
+    const files = new Set<string>();
+    for (const id of new Set(ids)) {
+      const inspection = await this.read<CodeSymbolInspection>(ready, { type: 'code.symbol', mode: ready.mode, id });
+      if (!inspection.symbol) throw new Error('Choose a symbol from the current codebase generation.');
+      files.add(inspection.symbol.path);
+    }
+    return [...files];
+  }
+
   async impact(rt: SessionRuntime, requested: unknown, mode?: CodeMode, agent = false): Promise<CodeImpactResult> {
     const options: CodeExplore = codeExploreInput.parse(requested);
     if (options.path) options.path = safePath(options.path);

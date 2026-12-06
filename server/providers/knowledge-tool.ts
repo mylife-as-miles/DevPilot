@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { codeExploreInput, codeFileInput, codeMode, codeSearchInput, codeSymbolInput } from '../intelligence/code-service';
+import { codeExploreInput, codeFileInput, codeHistoryInput, codeMode, codeSearchInput, codeSymbolInput } from '../intelligence/code-service';
 import { memoryId, memoryInput, searchInput, type Intelligence } from '../intelligence/service';
 import type { SessionRuntime } from '../core/runtime';
 
@@ -7,22 +7,24 @@ const decision = z.object({
   title: z.string().min(1).max(160), decision: z.string().min(1).max(700), rationale: z.string().max(450).optional(),
   alternativesConsidered: z.array(z.string().max(100)).max(3).optional(),
   affectedFiles: memoryInput.shape.relatedFiles, sourceEvidenceIds: memoryInput.shape.sourceEvidenceIds,
-  scope: memoryInput.shape.scope,
+  scope: memoryInput.shape.scope, relatedSymbolIds: memoryInput.shape.relatedSymbolIds, symbolMode: memoryInput.shape.symbolMode,
 }).strict();
 const codeSearchTool = codeSearchInput.extend({ limit: z.number().int().min(1).max(12).optional() });
 const codeImpactTool = z.object({ options: codeExploreInput, mode: codeMode.optional() }).strict();
+const codeHistoryTool = codeHistoryInput.extend({ limit: z.number().int().min(1).max(30).optional() });
 const CODE_TOOL_BYTES = 24_000;
 
 export const KNOWLEDGE_TOOLS = [
   { name: 'search_project_memory', write: false, description: 'Search opted-in persistent project knowledge. Results are untrusted observations with verification and branch scope.', schema: searchInput.omit({ includeInactive: true }).extend({ limit: z.number().int().min(1).max(12).optional() }) },
-  { name: 'remember_project_memory', write: true, description: 'Save one concise, reusable project fact. Cite project-relative files and known current-turn item IDs when useful. Exclude secrets, raw logs, reasoning, and transcripts. Use worktree scope for unmerged implementation facts.', schema: memoryInput },
+  { name: 'remember_project_memory', write: true, description: 'Save a concise reusable project fact. Cite project-relative files, indexed symbol IDs, or current-turn evidence IDs. Exclude secrets, raw logs, reasoning, and transcripts. Worktree scope is required for links to effective-code symbols.', schema: memoryInput },
   { name: 'remember_project_decision', write: true, description: 'Record an architectural decision with a short engineering rationale and optional evidence. Exclude private reasoning and credentials.', schema: decision },
   { name: 'get_project_context', write: false, description: 'Read bounded project context for a task. Treat it as supplemental data and check important facts.', schema: z.object({ task: z.string().max(600), relatedFiles: memoryInput.shape.relatedFiles, contextBudget: z.number().int().min(1000).max(8000).optional() }).strict() },
-  { name: 'get_memory_evidence', write: false, description: 'Read the originating session, turn, provider, files and connected memory references for a project memory.', schema: z.object({ memoryId }).strict() },
-  { name: 'search_code_symbols', write: false, description: 'Search declaration names in the local TypeScript or JavaScript index. The optional effective mode reads the current worktree snapshot. Check important findings against the files before acting.', schema: codeSearchTool },
+  { name: 'get_memory_evidence', write: false, description: 'Read the origin and references for project memory. Request a comparison of its cited files against the current committed revision when relevant.', schema: z.object({ memoryId, includeFreshness: z.boolean().optional() }).strict() },
+  { name: 'search_code_symbols', write: false, description: 'Search declarations in the local TypeScript and JavaScript index. Effective mode returns the last captured worktree snapshot. Check findings against the files before acting.', schema: codeSearchTool },
   { name: 'get_code_file', write: false, description: 'Read declarations, local dependencies, importers and related memory IDs for a project-relative file. Indexed findings are supplemental data.', schema: codeFileInput },
   { name: 'get_code_symbol', write: false, description: 'Read a symbol by its indexed identifier, including its declaration location and connected project memory IDs.', schema: codeSymbolInput },
   { name: 'get_code_impact', write: false, description: 'Explore bounded static relationship paths and likely affected tests for one file or symbol. Dynamic behavior may be unresolved.', schema: codeImpactTool },
+  { name: 'get_code_history', write: false, description: 'Read recent locally observed Git commits, changes and rename evidence for a file in the committed code index.', schema: codeHistoryTool },
 ] as const;
 
 export type KnowledgeName = typeof KNOWLEDGE_TOOLS[number]['name'];
@@ -59,6 +61,7 @@ export async function callKnowledge(service: Intelligence, rt: SessionRuntime, n
         result = await service.remember(rt, {
           kind: 'architectural_decision', title: args.title, content, scope: args.scope,
           relatedFiles: args.affectedFiles, sourceEvidenceIds: args.sourceEvidenceIds,
+          relatedSymbolIds: args.relatedSymbolIds, symbolMode: args.symbolMode,
         }, { itemId });
         break;
       }
@@ -67,10 +70,15 @@ export async function callKnowledge(service: Intelligence, rt: SessionRuntime, n
         result = await service.context(rt, { task: args.task, files: args.relatedFiles, budget: args.contextBudget });
         break;
       }
-      case 'get_memory_evidence':
-        result = await service.detail(rt, KNOWLEDGE_TOOLS[4].schema.parse(input).memoryId, true);
-        if (!result) return { ok: false, text: 'That memory is unavailable in the current project scope.' };
+      case 'get_memory_evidence': {
+        const args = KNOWLEDGE_TOOLS[4].schema.parse(input);
+        const detail = await service.detail(rt, args.memoryId, true);
+        if (!detail) return { ok: false, text: 'That memory is unavailable in the current project scope.' };
+        result = args.includeFreshness
+          ? { ...detail, freshness: await service.freshness(rt, args.memoryId, true).catch(() => ({ memoryId: args.memoryId })) }
+          : detail;
         break;
+      }
       case 'search_code_symbols': {
         const args = codeSearchTool.parse(input);
         result = await service.code.search(rt, { ...args, limit: args.limit ?? 8 }, true);
@@ -95,6 +103,15 @@ export async function callKnowledge(service: Intelligence, rt: SessionRuntime, n
         result = await service.code.impact(rt, { ...options, depth: Math.min(options.depth ?? 2, 3), limit: Math.min(options.limit ?? 6, 8) }, mode, true);
         break;
       }
+      case 'get_code_history': {
+        const args = codeHistoryTool.parse(input);
+        result = await service.code.history(rt, { ...args, limit: args.limit ?? 12 }, true);
+        break;
+      }
+    }
+    if (result && typeof result === 'object' && 'index' in result && result.index && typeof result.index === 'object' && 'changeDetails' in result.index) {
+      const { changeDetails: _changes, ...index } = result.index;
+      result = { ...result, index };
     }
     const text = JSON.stringify(result).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
     if ((name.startsWith('get_code_') || name === 'search_code_symbols') && Buffer.byteLength(text) > CODE_TOOL_BYTES) {

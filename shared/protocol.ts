@@ -11,7 +11,10 @@
 
 import type { MemoryDetail, MemoryInput, MemoryMatch, MemoryPolicy, MemorySearch, MemoryStatus } from './intelligence';
 import type { CodeFileResult, CodeSearchResult } from './codebase';
-import type { CodeExplore, CodeFileInspectionResult, CodeImpactResult, CodeIndexPolicy, CodeMode, CodeProductionStatus, CodeSymbolInspection } from './code-intelligence';
+import type {
+  CodeContextDelivery, CodeExplore, CodeFileInspectionResult, CodeHistoryWindow, CodeImpactResult, CodeIndexPolicy,
+  CodeMemoryFreshness, CodeMode, CodeProductionStatus, CodeSymbolInspection,
+} from './code-intelligence';
 
 export type ProviderId = 'claude' | 'codex' | 'opencode' | 'demo';
 
@@ -3272,6 +3275,7 @@ export interface RpcMethods {
   'intelligence.policy': { params: { sessionId: string; policy: Partial<MemoryPolicy> }; result: MemoryStatus };
   'intelligence.search': { params: { sessionId: string; search: MemorySearch }; result: MemoryMatch[] };
   'intelligence.detail': { params: { sessionId: string; id: string }; result: MemoryDetail | null };
+  'intelligence.freshness': { params: { sessionId: string; id: string }; result: CodeMemoryFreshness };
   'intelligence.save': { params: { sessionId: string; memory: MemoryInput; replaces?: string }; result: { id: string; disposition: 'created' | 'merged' | 'superseded' } };
   'intelligence.change': { params: { sessionId: string; id: string; action: 'confirm' | 'archive' | 'forget' | 'dispute' }; result: { ok: boolean } };
   'intelligence.clear': { params: { sessionId: string; confirm: true }; result: { ok: boolean } };
@@ -3284,6 +3288,8 @@ export interface RpcMethods {
   'codebase.inspect': { params: { sessionId: string; path: string; mode?: CodeMode }; result: CodeFileInspectionResult };
   'codebase.symbol': { params: { sessionId: string; id: string; mode?: CodeMode }; result: CodeSymbolInspection };
   'codebase.impact': { params: { sessionId: string; options: CodeExplore; mode?: CodeMode }; result: CodeImpactResult };
+  'codebase.history': { params: { sessionId: string; path: string; limit?: number }; result: CodeHistoryWindow };
+  'codebase.contextDelivery': { params: { sessionId: string }; result: CodeContextDelivery | null };
   'codebase.clear': { params: { sessionId: string; confirm: true; mode?: CodeMode }; result: CodeProductionStatus };
   'memory.list': { params: { cwd: string; provider: ProviderId }; result: MemoryFile[] };
 

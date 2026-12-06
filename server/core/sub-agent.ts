@@ -317,12 +317,17 @@ export async function runSubAgent(
         child.handle = handle;
         if (stopped || workEnded) return;
         const task = child.add<UserItem>({ type: 'user', text: call.prompt, state: 'sent' });
-        const context = deps.intelligence?.possible ? await deps.intelligence.beforePrompt(child, task) : undefined;
+        const [context, codeContext] = await Promise.all([
+          deps.intelligence?.possible ? deps.intelligence.beforePrompt(child, task) : undefined,
+          deps.intelligence?.beforeCodePrompt(child, task),
+        ]);
         if (stopped || workEnded) return;
         sent = true;
-        if (context?.text) await handle.send({ ...task, text: task.text + context.text }, { personal: true, personalOffset: 0 });
+        const supplement = (context?.text ?? '') + (codeContext?.text ?? '');
+        if (supplement) await handle.send({ ...task, text: task.text + supplement }, { personal: true, personalOffset: 0 });
         else await handle.send(task);
         if (context) deps.intelligence?.delivered(child, context);
+        if (codeContext) deps.intelligence?.deliveredCode(child, codeContext);
       }, err => { opening = false; throw err; });
       await withDeadline(Promise.race([start, ended]), 90_000, 'Opening and sending the sub-agent task');
       if (!sent) return { ok: false, text: 'Stopped before the sub-agent started.' };

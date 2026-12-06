@@ -7,6 +7,7 @@ import {
   type MemoryInput, type MemoryMatch, type MemoryPolicy, type MemorySearch, type MemoryStatus,
 } from '../../shared/intelligence';
 import type { ToolItem, TurnItem, UserItem } from '../../shared/protocol';
+import type { CodeContextDelivery, CodeMemoryFreshness } from '../../shared/code-intelligence';
 import type { SessionRuntime } from '../core/runtime';
 import { isSlashCommand } from '../core/move-context';
 import { writeDurable } from '../util/durable';
@@ -14,6 +15,7 @@ import { DatabaseOwners } from './database';
 import { privateDirectory } from './filesystem';
 import { graphScope, type ClearEpoch, type Draft, type GraphRequest, type GraphResult, type GraphStats, type SavedMemory } from './graph';
 import { CodeIntelligence } from './code-service';
+import { scanCodeFreshness } from './code-worker';
 import { containedFile, digest, projectScope, relativeFile, safeText, visibleText, words, type ProjectScope } from './scope';
 
 const queryFiles = z.array(z.string().min(1).max(300)).max(16);
@@ -26,6 +28,7 @@ export const memoryInput = z.object({
   kind: z.enum(MEMORY_KINDS), title: z.string().min(1).max(160), content: z.string().min(1).max(1600),
   scope: z.enum(['project', 'branch', 'worktree']).optional(), relatedFiles: queryFiles.optional(),
   relatedMemoryIds: z.array(memoryId).max(8).optional(), sourceEvidenceIds: z.array(z.string().min(1).max(220)).max(8).optional(),
+  relatedSymbolIds: z.array(memoryId).max(8).optional(), symbolMode: z.enum(['committed', 'effective']).optional(),
 }).strict();
 export const searchInput = z.object({
   query: z.string().max(600).optional(), files: queryFiles.optional(), kinds: z.array(z.enum(MEMORY_KINDS)).max(10).optional(),
@@ -74,6 +77,7 @@ export class Intelligence {
   private parents = new WeakMap<SessionRuntime, SessionRuntime>();
   private childOrigin = new WeakMap<SessionRuntime, number>();
   private deliveries = new WeakMap<SessionRuntime, { projectId: string; delivery: MemoryDelivery }>();
+  private codeDeliveries = new WeakMap<SessionRuntime, CodeContextDelivery>();
   private invalidated = new Map<string, number>();
   private seen = new WeakMap<SessionRuntime, SeenContext>();
   readonly code: CodeIntelligence;
@@ -257,6 +261,21 @@ export class Intelligence {
     return result;
   }
 
+  async freshness(rt: SessionRuntime, requested: unknown, agent = false): Promise<CodeMemoryFreshness> {
+    const id = memoryId.parse(requested);
+    const check = this.sessionGuard(rt, agent);
+    const scope = await this.scope(rt, agent, check);
+    const detail = await this.query<MemoryDetail | null>(scope, { type: 'detail', id }, check);
+    if (!detail || agent && detail.memory.lifecycle !== 'active') throw new Error('That memory is unavailable in the current project scope.');
+    const basis = detail.memory.commitSha;
+    const files = detail.memory.files.slice(0, 16);
+    if (!basis || !scope.commitSha || !files.length || !(await this.code.status(rt)).policy.enabled) return { memoryId: id };
+    await this.recheckScope(rt, scope, check, true);
+    const comparison = await scanCodeFreshness(scope.root, scope.commitSha, basis, files);
+    await this.recheckScope(rt, scope, check, true);
+    return { memoryId: id, comparison };
+  }
+
   private boundary() {
     this.lastBoundary = Math.max(Date.now(), this.lastBoundary + 1);
     return this.lastBoundary;
@@ -301,6 +320,26 @@ export class Intelligence {
     this.notifyChanged(target);
   }
 
+  async beforeCodePrompt(rt: SessionRuntime, item: UserItem) {
+    if (item.remote || this.isRemote(rt)) return;
+    return this.code.beforePrompt(rt, item.text);
+  }
+
+  deliveredCode(rt: SessionRuntime, context: { delivery: CodeContextDelivery; accept(): void }) {
+    context.accept();
+    const target = this.parents.get(rt) ?? rt;
+    this.codeDeliveries.set(target, context.delivery);
+    this.notifyChanged(target);
+  }
+
+  async codeDelivery(rt: SessionRuntime) {
+    const delivery = this.codeDeliveries.get(rt);
+    if (!delivery) return null;
+    const status = await this.code.status(rt, 'committed');
+    return status.policy.context && status.state === 'ready' && 'generation' in status.index &&
+      status.index.generation === delivery.generation ? delivery : null;
+  }
+
   private notifyChanged(rt: SessionRuntime) {
     try { this.notify?.((this.parents.get(rt) ?? rt).id); } catch { /* A window's refresh cannot fail a memory save. */ }
   }
@@ -340,6 +379,7 @@ export class Intelligence {
     return {
       id, hash, kind: input.kind, title, content, scope: applicability, files: checked as string[],
       modified: source.modified ?? [], related: input.relatedMemoryIds ?? [], terms: words(title + ' ' + content, 48),
+      relatedSymbols: input.relatedSymbolIds, symbolMode: input.symbolMode,
       ...(clearEpoch !== undefined ? { clearEpoch, observedAt: anchor.at } : {}),
       task: evidence[0].taskId, taskTitle: source.type === 'turn' ? 'Observed development turn' : 'Development task', outcome: source.outcome ?? '',
       evidence, ...(source.replaces ? { replaces: source.replaces } : {}),
@@ -351,6 +391,13 @@ export class Intelligence {
     const check = this.sessionGuard(rt, !options.user, true);
     const scope = await this.scope(rt, !options.user, check, options.user ? undefined : anchor);
     const record = memoryInput.parse(input);
+    if (record.relatedSymbolIds?.length) {
+      if (record.symbolMode === 'effective' && record.scope !== 'worktree') {
+        throw new Error('Link effective code symbols only from a worktree-scoped memory.');
+      }
+      const linked = await this.code.resolveMemorySymbols(rt, record.relatedSymbolIds, record.symbolMode, !options.user);
+      record.relatedFiles = [...new Set([...(record.relatedFiles ?? []), ...linked])].slice(0, 16);
+    }
     const ids = record.sourceEvidenceIds ?? [];
     if (ids.some(id => {
       const item = rt.get(id);
@@ -361,7 +408,7 @@ export class Intelligence {
       ids: options.itemId && !ids.length ? [options.itemId] : ids,
       replaces: options.replaces && memoryId.parse(options.replaces),
     });
-    await this.recheckScope(rt, scope, check);
+    await this.recheckScope(rt, scope, check, !!record.relatedSymbolIds?.length);
     const result = await this.query<SavedMemory>(scope, { type: 'save', draft }, check);
     this.notifyChanged(rt);
     return result;
