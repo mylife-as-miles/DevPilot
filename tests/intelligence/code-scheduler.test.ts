@@ -10,7 +10,7 @@ it('reconciles opted-in scopes, invalidates observed edits, and resumes paused u
   const dir = await mkdtemp(path.join(os.tmpdir(), 'devpilot-code-scheduler-'));
   const cwd = path.join(dir, 'project');
   const source = path.join(cwd, 'summary.ts');
-  const memory = new Intelligence(path.join(dir, 'profile'), undefined, { onScreen: () => true });
+  const memory = new Intelligence(path.join(dir, 'profile'), undefined, { current: () => true, onScreen: () => true });
   const rt = new SessionRuntime({
     cwd, provider: 'codex', id: 'code-schedule', title: '', titleSource: 'user', model: 'fixture', mode: 'default', status: 'idle',
     createdAt: 1, updatedAt: 1, usage: { inputTokens: 0, outputTokens: 0, turns: 0 },
