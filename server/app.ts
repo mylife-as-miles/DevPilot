@@ -2991,8 +2991,9 @@ export class App {
     const personal = card?.type === 'user' && !card.until && !syntheticOf(card);
     const agentChange = rt.meta.agentHandover;
     const transferId = rt.meta.agentHandover?.structuredId ?? rt.meta.moveNote?.handoverId;
-    if (transferId && (requireHandover || personal && !card.remote && !card.phoneSender && !steerNow && !isSlashCommand(item.text))) {
-      structured = await this.intelligence.handover.offer(rt, transferId, item.id);
+    const structuredId = (requireHandover || personal && !card.remote && !card.phoneSender && !steerNow && !isSlashCommand(item.text)) ? transferId : undefined;
+    if (structuredId) {
+      structured = await this.intelligence.handover.offer(rt, structuredId, item.id);
       if (structured && !structured.valid()) { structured.release(true); structured = undefined; }
       try { maySend(); } catch (error) { structured?.release(true); throw error; }
     }
@@ -3158,7 +3159,7 @@ export class App {
         this.wakeProcesses.set(rt, { handle, generation: rt.processGeneration, at });
         rt.update({ lossWake: { ...rt.meta.lossWake, attempts: [...recentLossWakes(rt, at), at], ...(survived ? { crashes: 0 } : {}) } });
       }
-      const [knowledge, codeContext] = personal && !structured ? await Promise.all([
+      const [knowledge, codeContext] = personal && !structuredId ? await Promise.all([
         this.intelligence.possible ? this.intelligence.beforePrompt(rt, card) : undefined,
         this.intelligence.beforeCodePrompt(rt, card),
       ]) : [];
