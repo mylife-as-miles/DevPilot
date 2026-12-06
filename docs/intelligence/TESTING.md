@@ -1,0 +1,65 @@
+# Verification and measurements
+
+## Reproduce the checks
+
+```sh
+pnpm typecheck
+pnpm intelligence:smoke
+pnpm intelligence:demo
+pnpm exec vitest run tests/intelligence tests/track-tool.test.ts
+pnpm desktop:build
+pnpm exec tsx scripts/intelligence-ui-smoke.ts
+pnpm exec tsx scripts/intelligence-benchmark.ts 250
+```
+
+The Chromium smoke uses an isolated profile and the standalone server with bundled assets. Set `DEVPILOT_CHROMIUM` to the local browser executable if needed. The packaged smoke takes the actual packaged Electron executable path and runs two independent native workers using the packaged resources.
+
+```sh
+node scripts/intelligence-electron-smoke.mjs release-intelligence/linux-unpacked/devpilot
+xvfb-run -a node scripts/intelligence-desktop-smoke.mjs release-intelligence/linux-unpacked/devpilot
+```
+
+The native smoke created a parameterized graph, committed a relationship, rolled back a separate write, exited, reopened and queried the same store. Graph tests verified migration on reopen, evidence merging, file-to-task-to-decision traversal, tombstones, corrections, branch and worktree isolation, independent clones, in-volume relocation and competing writer handling. The invalid-store test preserved the original bytes and let normal prompt preparation continue.
+
+The adapter tests execute Claude's actual registered MCP handlers and Codex's actual dynamic tool request handler with controlled transport responses. Both write to real RelateDB. The Codex test also captures the provider-bound prompt from an independent Devpilot session and checks that the rendered user card retains the original text. The Chromium smoke verifies the Context rail's enablement, empty state, creation, provenance, filtering, archive, deletion and disablement.
+
+The final focused run passed 83 tests. It includes the knowledge worker, provider paths, delegation, remote permission checks and timeline privacy. The timeline tests write a session file and verify that built-in knowledge payloads stay outside it while unrelated calls preserve their data.
+
+The Linux x64 bundle and unpacked package were built with Electron 45.3.2. An isolated copy of the packaged resources loaded its own native libraries, stored a graph, exited and retrieved it after a second launch. The full packaged application also created and searched a memory through its real bridge after a GUI restart under Xvfb with the app's sandbox settings. The standalone application and Context rail were exercised in Chromium. The Windows x64, macOS x64 and arm64, and Linux arm64 jobs are configured in `intelligence.yml` for native and packaged smoke verification.
+
+## Provider evidence
+
+| Provider | Native search and evidence | Native writes | Automatic context | Verification |
+| --- | --- | --- | --- | --- |
+| Claude Code | SDK MCP | SDK MCP | Personal input and delegated task | Registered MCP handlers executed with real storage. Live sign-in unavailable. |
+| Codex | Dynamic tool RPC | Dynamic tool RPC | Personal input and delegated task | Dynamic RPC handler and provider-bound prompt verified with real storage. Live attempt reached the CLI and failed on token refresh. |
+| OpenCode | ACP prompt context | Future adapter work | Personal input | Adapter prompt delivery and original message preservation verified with a mocked ACP transport. OpenCode binary unavailable for live verification. |
+
+The controlled replay preserved one Claude memory for Codex and two active memories for the later Claude session. The context blocks measured 677 and 1,022 bytes in the initial run. The disabled replay delivered 0 bytes. Token counts were not available for the replay.
+
+## Regression baseline
+
+Before changes, the six targeted provider, synthetic-message and remote permission suites passed 356 tests. The final full run with `TEMP=/tmp` passed 5,045 tests, failed 30 and skipped 29. The 30 failures matched the original checkout test for test. These tests cover platform-dependent paths, console availability, worktrees, locale, filesystem timing and an upstream historical revision absent from this repository's fresh Git history.
+
+## Local benchmark
+
+Linux x64 Cloud environment with four available CPUs on AMD EPYC 9V74. The workload contains 250 synthetic project facts with file links, 25 warm searches and 25 fresh-session preparations in a non-Git folder. Latencies include the asynchronous backend, worker IPC and any identity resolution for that folder.
+
+| Metric | Measured |
+| --- | --- |
+| Cold enable, native open and schema | 412.56 ms |
+| Memory write p50 / p95 | 12.20 / 42.96 ms |
+| Graph search p50 / p95 | 4.47 / 49.74 ms |
+| Prompt preparation p50 / p95 | 6.49 / 16.46 ms |
+| Context packing p95 | 0.24 ms |
+| Bridge event-loop delay p99 / peak | 39.78 / 72.94 ms |
+| Bridge RSS | 70.25 MiB |
+| RelateDB owner RSS | 75.39 MiB |
+| Bridge CPU during the run | 2,091.11 ms |
+| Owner CPU average during the run | 46.9% of one CPU |
+
+The event-loop monitor samples every 10 ms. The benchmark is a local workload measurement. Heavy parallel work, cold owners and Git metadata discovery can change these numbers.
+
+The same benchmark with 1,000 memories measured 159.45 ms cold enable, 16.92 ms write p95, 4.55 ms search p95 and 6.81 ms preparation p95. The bridge and owner used 91.94 MiB and 90.08 MiB RSS respectively. The bridge event-loop delay was 13.05 ms p99 and 61.83 ms peak. The owner averaged 44.9% of one CPU during the workload.
+
+A separate 250-memory run concurrent with regression tests measured 82.56 ms search p95 and a 172.23 ms peak bridge event-loop delay. The measurements show scheduling variation on the shared host and should not be read as a scaling curve.

@@ -68,6 +68,7 @@ import { BROWSER_HINT, BROWSER_TOOL_IDS, browserTabEnabled, cleanToolInput, stre
 import { DEVICE_HINT, DEVICE_TOOL_IDS, deviceEnabled } from './device-tool';
 import { WIDGET_FENCE_HINT, WIDGET_SERVER, WIDGET_TOOL_ID, widgetsEnabled } from './widget-tool';
 import { agentOfTool, agentToolId, callModel, delegateOrder, type AgentCall } from './agent-tool';
+import { KNOWLEDGE_TOOLS, knowledgeToolId } from './knowledge-tool';
 import { PROFILE_TOOL_ID } from './profile-tool';
 import { TRACK_TOOL_ID } from './track-tool';
 import { LIMITS_TOOL_ID } from './limits-tool';
@@ -769,8 +770,17 @@ export class ClaudeProvider implements Provider {
           return rt ? usageLimits(rt) : Promise.resolve({ ok: false, text: 'No session is attached yet.' });
         }
       : undefined;
-    const own = this.widgets() || browser || device || delegates.length > 0 || !!profile || !!track || !!limits;
+    const callKnowledge = this.ctx.knowledge;
+    const knowledge = callKnowledge && !meta.options?.readOnly ? {
+      names: KNOWLEDGE_TOOLS.filter(spec => !spec.write || meta.mode !== 'plan').map(spec => spec.name),
+      call: (name: typeof KNOWLEDGE_TOOLS[number]['name'], input: unknown, itemId?: string) => {
+        const rt = owner.session?.runtime();
+        return rt ? callKnowledge(rt, name, input, itemId) : Promise.resolve({ ok: false, text: 'No project session is attached.' });
+      },
+    } : undefined;
+    const own = this.widgets() || browser || device || delegates.length > 0 || !!profile || !!track || !!limits || !!knowledge;
     const allowed = [...(this.widgets() ? [WIDGET_TOOL_ID] : []), ...(browser ? BROWSER_TOOL_IDS : []), ...(device ? DEVICE_TOOL_IDS : []), ...delegates.map(agentToolId), ...(profile ? [PROFILE_TOOL_ID] : []), ...(track ? [TRACK_TOOL_ID] : []), ...(limits ? [LIMITS_TOOL_ID] : [])];
+    allowed.push(...(knowledge?.names.map(knowledgeToolId) ?? []));
     const runAgent = this.ctx.runAgent;
     const delegate =
       delegates.length && runAgent
@@ -814,7 +824,7 @@ export class ClaudeProvider implements Provider {
       // Generative UI: an in-process server with the show_widget tool, allowed without asking.
       // The user's own MCP servers still load from their settings.
       ...(own
-        ? { mcpServers: { [WIDGET_SERVER]: widgetServer({ widgets: this.widgets(), session: browser ? () => owner.session?.runtime() : undefined, device: device ? () => owner.session?.runtime() : undefined, delegate, profile, track, limits }) }, allowedTools: allowed }
+        ? { mcpServers: { [WIDGET_SERVER]: widgetServer({ widgets: this.widgets(), session: browser ? () => owner.session?.runtime() : undefined, device: device ? () => owner.session?.runtime() : undefined, delegate, profile, track, limits, knowledge }) }, allowedTools: allowed }
         : {}),
       canUseTool: (name, toolInput, o) =>
         owner.session ? owner.session.canUseTool(name, toolInput, o) : Promise.resolve({ behavior: 'deny', message: 'No session is attached yet.' } as PermissionResult),

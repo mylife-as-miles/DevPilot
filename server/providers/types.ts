@@ -15,6 +15,7 @@ import type {
 } from '../../shared/protocol';
 import type { SessionRuntime } from '../core/runtime';
 import type { AgentCall } from './agent-tool';
+import type { KnowledgeCall } from './knowledge-tool';
 import type { ProfileAccess } from '../services/profile';
 import type { TitlePrompt } from '../core/titles';
 
@@ -43,6 +44,7 @@ export interface ProviderContext {
   otherAgents?: () => ProviderId[];
   /** The user's profile: its prompt text and the remember_about_user tool (see services/profile.ts). Absent in bare tests. */
   profile?: () => ProfileAccess;
+  knowledge?: KnowledgeCall;
   /** The Customize chat's brief (`services/custom.ts`), appended to the prompt of a session with `SessionMeta.custom` only. */
   customBrief?: () => string;
   /** Runs a sub-agent of another agent for `rt`, nested under the tool step `itemId` (see `agent-tool.ts`). */

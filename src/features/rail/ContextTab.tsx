@@ -1,3 +1,4 @@
+import { MemoryPanel } from '@/features/knowledge/MemoryPanel';
 import { HistoryStatus } from '@/features/session/HistoryStatus';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { ContextBreakdown, ProviderId } from '@shared/protocol';
@@ -11,6 +12,7 @@ import { openUsage, readLimitsNow, refreshLimits, sendMessage } from '@/state/ac
 import { useLimitsTicker } from '@/features/usage/ticker';
 import { accountKey, useStore } from '@/state/store';
 import { IconButton, Tip } from '@/ui';
+import { gitKey, useGit } from './git-state';
 
 /** Context categories in steps of ivory, brightest first: the interface stays monochrome. */
 const STEPS = [0.9, 0.66, 0.48, 0.35, 0.26, 0.19, 0.14, 0.1];
@@ -24,6 +26,7 @@ interface Segment {
 
 export function ContextTab({ sessionId, active }: { sessionId: string; active: boolean }) {
   const session = useStore((s) => s.sessions[sessionId]);
+  const branch = useGit(s => s.repos[gitKey(session?.cwd ?? '')]?.status?.branch);
   const caps = useStore((s) => s.data[sessionId]?.caps);
   const reading = useStore(s => !!s.data[sessionId]?.incomplete);
   const provider = session?.provider;
@@ -95,6 +98,7 @@ export function ContextTab({ sessionId, active }: { sessionId: string; active: b
       </div>
     <div className="rail-scroll scroll">
       <div className="rail-stack cx-stack">
+        {!import.meta.env.SABLE_WEB && <MemoryPanel key={JSON.stringify([sessionId, session.cwd, branch])} sessionId={sessionId} active={active} settled={session.usage.turns} />}
         {/* One flat list on the panel, no card: the ring and its figure at a heading's size, then the
             categories, the session's figures and the plan's limits as rows of label and figure. */}
         <section className="cx-sec" aria-label="Context window">

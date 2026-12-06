@@ -9,6 +9,8 @@
 
 // ───────────────────────────── providers & auth ─────────────────────────────
 
+import type { MemoryDetail, MemoryInput, MemoryMatch, MemoryPolicy, MemorySearch, MemoryStatus } from './intelligence';
+
 export type ProviderId = 'claude' | 'codex' | 'opencode' | 'demo';
 
 export interface AuthState {
@@ -2116,6 +2118,7 @@ export interface PendingPrompts {
 // ─────────────────────────────────── events ─────────────────────────────────
 
 export type BridgeEvent =
+  | { type: 'intelligence.updated'; sessionId: string }
   | { type: 'provider.updated'; provider: ProviderInfo }
   /** `url`: the sign-in link opened in the browser; `codeUrl`: the one whose page shows a code to paste (`auth.code`). */
   | { type: 'auth.progress'; provider: ProviderId; accountId?: string; state: 'started' | 'url' | 'done' | 'error' | 'cancelled' | 'timeout'; url?: string; codeUrl?: string; message?: string }
@@ -3263,6 +3266,13 @@ export interface RpcMethods {
   /** The folder's scripts (package.json, a simple Makefile, pyproject.toml), read fresh when their files changed (server/services/scripts.ts). */
   'project.scripts': { params: { cwd: string }; result: ProjectScripts };
 
+  'intelligence.status': { params: { sessionId: string }; result: MemoryStatus };
+  'intelligence.policy': { params: { sessionId: string; policy: Partial<MemoryPolicy> }; result: MemoryStatus };
+  'intelligence.search': { params: { sessionId: string; search: MemorySearch }; result: MemoryMatch[] };
+  'intelligence.detail': { params: { sessionId: string; id: string }; result: MemoryDetail | null };
+  'intelligence.save': { params: { sessionId: string; memory: MemoryInput; replaces?: string }; result: { id: string; disposition: 'created' | 'merged' | 'superseded' } };
+  'intelligence.change': { params: { sessionId: string; id: string; action: 'confirm' | 'archive' | 'forget' | 'dispute' }; result: { ok: boolean } };
+  'intelligence.clear': { params: { sessionId: string; confirm: true }; result: { ok: boolean } };
   'memory.list': { params: { cwd: string; provider: ProviderId }; result: MemoryFile[] };
 
   /** The user's profile (written once from what is known when there is none yet). */

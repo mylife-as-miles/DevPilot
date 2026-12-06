@@ -28,6 +28,14 @@ Devpilot is a desktop app for working with coding agents. It runs the Claude Cod
 
 ![Settings, Usage](docs/usage.png)
 
+## Persistent project memory
+
+Enable **Context → Project memory** in a project session to share local knowledge across Claude Code, Codex and their accounts. RelateDB connects decisions and conventions to tasks, files and evidence, so a fresh conversation can retrieve relevant constraints even after Devpilot restarts. OpenCode can receive the same bounded context through ACP.
+
+The project opts in before capture or retrieval. You can search by category or agent, inspect the source, confirm a fact, record a correction, archive it or delete it. Choose **Settings** within Project memory to disable capture, retrieval or the whole feature.
+
+Run `pnpm intelligence:demo` for a repeatable Claude-to-Codex and Codex-to-Claude transfer through real local RelateDB. [Demonstration and desktop walkthrough](docs/intelligence/DEMO.md)
+
 ## Everything else
 
 Review comments on diffs: comment on lines in the Changes tab or an edit step, then send all of them to the agent as one review.

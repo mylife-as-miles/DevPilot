@@ -11,3 +11,5 @@ release-next
 dist-resources
 release-sable
 release-*
+**/intelligence/projects/*/knowledge/
+**/intelligence/policies.json

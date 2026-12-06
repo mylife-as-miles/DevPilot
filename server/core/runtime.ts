@@ -30,6 +30,8 @@ import { approvedShare, handOver, type ApprovedShare } from './handed';
 import { anonymousDelegateStep, resultDigest, restoreWorkingDelegate, savedDelegateEnds } from './delegate-result';
 import { backgroundAgentName } from './limit-policy';
 import { lateEnd } from '../util/deadline';
+import { projectMemoryToolResult, projectMemoryToolTitle } from '../../shared/project-memory-tools';
+import { LIGHT } from './trim';
 
 export type Emit = (event: BridgeEvent) => void;
 
@@ -56,6 +58,21 @@ export interface BackgroundLimit {
 }
 
 type NewItem<T extends TimelineItem> = T extends TimelineItem ? Omit<T, 'id' | 'ts'> & { id?: string; ts?: number } : never;
+
+// Project memory owns its data. Timeline rows retain the operation and outcome only.
+const PROJECT_MEMORY_PAYLOAD = ['input', 'inputText', 'output', 'more', LIGHT] as const;
+
+function projectMemoryStep<T extends TimelineItem>(item: T, provider: SessionMeta['provider']): T {
+  if (item.type !== 'tool') return item;
+  const title = projectMemoryToolTitle(item.name, provider);
+  if (!title) return item;
+  const result = item.result && projectMemoryToolResult(item.result.isError === true || item.status === 'error');
+  if (item.title === title && !Object.keys(item.detail ?? {}).length && isDeepStrictEqual(item.result, result) &&
+      !PROJECT_MEMORY_PAYLOAD.some(key => Object.hasOwn(item, key))) return item;
+  const clean = { ...item, title, detail: {}, ...(result && { result }) };
+  for (const key of PROJECT_MEMORY_PAYLOAD) Reflect.deleteProperty(clean, key);
+  return clean;
+}
 
 
 export { runsTask, worksInBackground };
@@ -508,6 +525,7 @@ export class SessionRuntime {
         names.push(taskName(s));
         s = { ...s, task: { ...s.task, state: 'lost', why: 'restart' } };
       }
+      s = projectMemoryStep(s, this.meta.provider);
       if (s !== i) changed.push(i.id);
       return s;
     });
@@ -535,7 +553,14 @@ export class SessionRuntime {
     this.items = items;
     this.todos = todos;
     if (queue) this.queue = queue;
-    this.index = new Map(items.map((i) => [i.id, i]));
+    this.index = new Map(items.map((item, at) => {
+      const clean = projectMemoryStep(item, this.meta.provider);
+      if (clean !== item) {
+        if (this.items === items) this.items = items.slice();
+        this.items[at] = clean;
+      }
+      return [item.id, clean];
+    }));
     this.working.clear();
     this.running.clear();
     this.serving.clear();
@@ -546,7 +571,7 @@ export class SessionRuntime {
     this.owedDelegateReports.clear();
     for (const timer of this.foregroundResults.values()) clearTimeout(timer);
     this.foregroundResults.clear();
-    for (const i of items) {
+    for (const i of this.items) {
       if (i.type === 'tool' && i.delegateCaller !== undefined && i.delegateAttempt?.tool) this.trackToolReceipt(i);
       if (i.type === 'tool' && (i.delegateCaller !== undefined || i.delegateReport === 'pending' || i.delegateReport === 'working')) this.owedDelegateReports.add(i.id);
       if (i.type === 'tool' && i.delegateReport === 'pending' && !this.reservedDelegateReports.has(i.id)) this.pendingDelegateReports.add(i.id);
@@ -1228,7 +1253,7 @@ export class SessionRuntime {
   }
 
   add<T extends TimelineItem>(item: NewItem<T>): T {
-    const full = { ...item, id: item.id ?? randomUUID(), ts: item.ts ?? Date.now() } as unknown as T;
+    const full = projectMemoryStep({ ...item, id: item.id ?? randomUUID(), ts: item.ts ?? Date.now() } as unknown as T, this.meta.provider);
     if (full.type === 'tool' && full.kind === 'share' && full.status === 'done' && !full.handed) full.handed = this.hand(full);
     if (runsTask(full)) {
       const serving = taskServing(full);
@@ -1255,13 +1280,13 @@ export class SessionRuntime {
   }
 
   delta(id: string, field: 'text' | 'inputText' | 'output', delta: string) {
-    const item = this.index.get(id) as Record<string, unknown> | undefined;
-    if (!item || !delta) return;
+    const step = this.index.get(id);
+    if (!step || !delta || (step.type === 'tool' && projectMemoryToolTitle(step.name, this.meta.provider))) return;
+    const item = step as unknown as Record<string, unknown>;
     item[field] = ((item[field] as string | undefined) ?? '') + delta;
     this.markDirty(id);
     this.emit({ type: 'item.delta', sessionId: this.id, id, field, delta });
     this.onDirty(this, 'items');
-    const step = this.index.get(id);
     if (field === 'text' && step?.type === 'text' && this.liveTurn?.textChanged(step)) this.refreshLive();
     if (field === 'output' && runsTask(step) && step.task.kind === 'command') {
       // Include the preceding partial line when a banner crosses a stream boundary.
@@ -1275,6 +1300,17 @@ export class SessionRuntime {
   patch<T extends TimelineItem>(id: string, patch: Partial<T>) {
     const item = this.index.get(id);
     if (!item) return;
+    if (item.type === 'tool') {
+      const incoming = patch as Partial<ToolItem>;
+      const title = projectMemoryToolTitle(incoming.name ?? item.name, this.meta.provider);
+      if (title) {
+        const clean = { ...patch, title, detail: {}, ...(incoming.result && {
+          result: projectMemoryToolResult(incoming.result.isError === true || incoming.status === 'error'),
+        }) };
+        for (const key of PROJECT_MEMORY_PAYLOAD) Reflect.deleteProperty(clean, key);
+        patch = clean;
+      }
+    }
     if (item.type === 'user' && (patch as Partial<UserItem>).state === 'sent') this.clearSteerWaits(id);
     // A step that ends: the time it spent waiting for the user does not count as its own.
     const endedAt = (patch as Partial<ToolItem>).endedAt;
@@ -1540,10 +1576,10 @@ export class SessionRuntime {
     // acts in their new order for the next live event. A rewind discards the rest.
     if (previous && this.turnActive) {
       this.liveTurn = new TurnLiveIndex();
-      for (const item of items) if (previous.has(item.id)) this.liveTurn.put(item);
+      for (const item of this.items) if (previous.has(item.id)) this.liveTurn.put(item);
     }
     this.onWakeEligibilityChanged?.();
-    this.emit({ type: 'timeline.reset', sessionId: this.id, items: items.map((i) => ({ ...i })) });
+    this.emit({ type: 'timeline.reset', sessionId: this.id, items: this.items.map((i) => ({ ...i })) });
     this.onDirty(this, 'items');
     // Re-publish the effective counts after the silent load.
     this.meta.background = before;

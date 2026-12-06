@@ -938,6 +938,8 @@ const PHONE_CLEARABLE = new Set<string>([
 /** An event as a phone gets it, or null when it does not need it. */
 export function phoneEvent(event: BridgeEvent, kindOf?: (sessionId: string, id: string) => string | undefined): BridgeEvent | PhoneReset | null {
   switch (event.type) {
+    case 'intelligence.updated':
+      return null;
     case 'session.updated':
       return { ...event, patch: sessionPatchForJson(event.patch, PHONE_CLEARABLE) };
     case 'item.added':

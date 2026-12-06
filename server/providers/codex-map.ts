@@ -29,6 +29,7 @@ import { describeDevice, deviceOp } from './device-tool';
 import { agentOfTool, callModel, describeAgentCall } from './agent-tool';
 import { describeProfileCall, isProfileTool } from './profile-tool';
 import { describeTrackCall, isTrackTool } from './track-tool';
+import { projectMemoryToolResult, projectMemoryToolTitle } from '../../shared/project-memory-tools';
 import { describeLimitsCall, isLimitsTool } from './limits-tool';
 import type {
   RateLimitResetCreditsSummary,
@@ -652,6 +653,14 @@ export function draftItem(item: ThreadItem, opts: { streaming?: boolean } = {}):
     }
     case 'dynamicToolCall': {
       const status = item.success === false ? 'error' : toolStatus(item.status);
+      const projectMemory = !item.namespace && projectMemoryToolTitle(item.tool, 'codex');
+      if (projectMemory) return tool({
+        name: item.tool,
+        kind: 'other',
+        title: projectMemory,
+        status,
+        ...(status !== 'running' ? { result: projectMemoryToolResult(status === 'error'), endedAt: done(status) } : {}),
+      });
       const text = item.contentItems?.map((c) => c.text ?? `[${c.type}]`).join('\n');
       // Generative UI: the call is the widget (its arguments are complete when the item starts).
       if (isWidgetTool(item.tool)) {

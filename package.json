@@ -30,6 +30,8 @@
     "desktop:icon": "node scripts/make-icon.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "intelligence:smoke": "node scripts/intelligence-smoke.mjs",
+    "intelligence:demo": "tsx scripts/intelligence-demo.ts",
     "test:watch": "vitest"
   },
   "devDependencies": {
@@ -76,9 +78,18 @@
       "dist/**",
       "dist-electron/**",
       "package.json",
-      "!**/*.map"
+      "!**/*.map",
+      "!node_modules/**"
     ],
     "extraResources": [
+      {
+        "from": "dist-resources/intelligence",
+        "to": "intelligence"
+      },
+      {
+        "from": "dist-resources/intelligence/node_modules",
+        "to": "intelligence/node_modules"
+      },
       {
         "from": "dist-resources/claude",
         "to": "claude"
@@ -166,5 +177,8 @@
       "uninstallDisplayName": "Devpilot",
       "deleteAppDataOnUninstall": false
     }
+  },
+  "dependencies": {
+    "@relate/relate": "1.5.0"
   }
 }

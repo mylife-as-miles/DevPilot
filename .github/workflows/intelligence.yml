@@ -1,0 +1,73 @@
+name: RelateDB native memory
+
+on:
+  push:
+    branches:
+      - feature/relate-intelligence-memory
+  pull_request:
+    paths:
+      - 'server/intelligence/**'
+      - 'scripts/intelligence*'
+      - 'server/providers/**'
+      - 'server/services/intelligence.ts'
+      - 'shared/intelligence.ts'
+      - 'tests/intelligence/**'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'scripts/build-electron.mjs'
+      - 'scripts/stage-intelligence.mjs'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/intelligence.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            platform: linux
+            executable: release-intelligence/linux-unpacked/devpilot
+          - runner: ubuntu-24.04-arm
+            platform: linux
+            executable: release-intelligence/linux-arm64-unpacked/devpilot
+          - runner: windows-latest
+            platform: win
+            executable: release-intelligence/win-unpacked/Devpilot.exe
+          - runner: macos-15-intel
+            platform: mac
+            executable: release-intelligence/mac/Devpilot.app/Contents/MacOS/Devpilot
+          - runner: macos-15
+            platform: mac
+            executable: release-intelligence/mac-arm64/Devpilot.app/Contents/MacOS/Devpilot
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm intelligence:smoke
+      - run: pnpm desktop:build
+      - run: pnpm exec electron-builder --${{ matrix.platform }} dir --publish never --config.directories.output=release-intelligence
+      - run: node scripts/intelligence-electron-smoke.mjs "${{ matrix.executable }}"
+      - name: Verify the packaged desktop across restarts
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          if ! command -v xvfb-run || ! command -v xauth; then
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends --yes xvfb xauth
+          fi
+          xvfb-run -a node scripts/intelligence-desktop-smoke.mjs "${{ matrix.executable }}"

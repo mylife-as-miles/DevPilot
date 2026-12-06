@@ -8,6 +8,7 @@
 // dist-resources/claude/ (a hard link, so no copy of its ~370 MB) and shipped by electron-builder as
 // an extra resource. electron/main.ts points SABLE_CLAUDE_BIN at it.
 import { build } from 'esbuild';
+import { stageIntelligence } from './stage-intelligence.mjs';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -59,7 +60,17 @@ for (const k of ${JSON.stringify(lazyKeys[a.path])}) Object.defineProperty(modul
   },
 };
 
+const intelligenceOut = path.join(root, 'dist-resources/intelligence');
+stageIntelligence(root, intelligenceOut);
+
 await Promise.all([
+  build({
+    ...common,
+    entryPoints: ['server/intelligence/owner.ts'],
+    outfile: path.join(intelligenceOut, 'owner.cjs'),
+    external: ['@relate/relate'],
+    sourcemap: false,
+  }),
   build({
     ...common,
     entryPoints: ['electron/main.ts'],
@@ -89,6 +100,10 @@ await Promise.all([
     external: ['electron'],
   }),
 ]);
+
+// The dev Electron executable resolves the same worker from dist-electron, and the installer runs
+// it directly from resources/intelligence so neither the script nor its libraries live in ASAR.
+copyFileSync(path.join(intelligenceOut, 'owner.cjs'), path.join(out, 'intelligence-owner.cjs'));
 
 /*
  * The entry (package.json main): Node's compile cache for the bundle, then the bundle. Compiling the

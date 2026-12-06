@@ -71,6 +71,8 @@ import { DelegateJournal, type DelegateRecord } from './core/delegate-journal';
 import type { DelegateReceipts, Provider, ProviderContext, ProviderSession } from './providers/types';
 import { atCap, findAccountFolders, folderLabel, labelFromAuth, pickNextAccount } from './accounts/folders';
 import { bigContext, changedFiles, COMPACT_OPENER, COMPACT_TIMEOUT_MS, contextClause, isSlashCommand, lostClause, moveContextWords, moveNote, shortTokens, type MoveOutcome } from './core/move-context';
+import { Intelligence } from './intelligence/service';
+import { callKnowledge } from './providers/knowledge-tool';
 import { handoverText } from './accounts/handover';
 import { ConversationCopies } from './accounts/dedupe';
 import { itemsSince, lastSwitch, legOf, rootBefore, undoableSwitch, withLeg, workedIn } from './core/agent-switch';
@@ -574,6 +576,7 @@ export class App {
   private consoles: boolean;
   /** Work agents started outside their tools and asked Sable to watch (`track_work`). */
   private tracker: WorkTracker;
+  readonly intelligence: Intelligence;
 
   constructor(opts: AppOptions) {
     this.consoles = !!opts.openConsole || process.platform === 'win32';
@@ -605,6 +608,8 @@ export class App {
     this.compactTimeoutMs = opts.compactTimeoutMs ?? COMPACT_TIMEOUT_MS;
     this.backgroundLimitMs = opts.backgroundLimitMs;
     this.store = new Store(opts.home, (session, id) => this.sessions.get(session)?.get(id));
+    this.intelligence = new Intelligence(this.store.dir, sessionId => this.emit({ type: 'intelligence.updated', sessionId }));
+    this.onDispose(() => this.intelligence.dispose());
     this.tracker = new WorkTracker({ session: id => this.sessions.get(id), log: (...args) => this.log(...args) }, opts.trackProbe);
     this.delegateJournal = new DelegateJournal(this.store.dir);
     this.phoneReceipts = new PhoneReceipts(this.store.dir);
@@ -1007,6 +1012,12 @@ export class App {
       settings: () => this.store.state.settings,
       otherAgents: () => this.otherAgents(),
       profile: () => profileOf(this),
+      knowledge: (rt, name, input, itemId) => {
+        const parent = this.intelligence.parentOf(rt);
+        const owner = parent ?? rt;
+        if (this.disposed || this.sessions.get(owner.id) !== owner) return Promise.resolve({ ok: false, text: 'No project session is attached.' });
+        return callKnowledge(this.intelligence, rt, name, input, itemId);
+      },
       customBrief: () => customOf(this).brief(),
       trackWork: (session, args, itemId) => {
         const rt = this.sessions.get(session.id);
@@ -1028,6 +1039,7 @@ export class App {
             accountFor: (id) => this.defaultAccountId(id),
             defaultModel: (id) => this.store.state.settings.defaultModels[id],
             modeFor: subAgentMode,
+            intelligence: this.intelligence,
             log: this.log,
           },
           rt,
@@ -1889,7 +1901,10 @@ export class App {
       if (this.fillEffort(rt) && rt.handle) void this.applyEffort(rt, rt.handle);
     };
     rt.canBeginTurn = () => !this.disposed && !this.updates?.installing;
-    rt.onTurnEnd = (r, error, opts) => this.afterTurn(r, error, opts?.hold, opts?.backgroundLimit);
+    rt.onTurnEnd = (r, error, opts) => {
+      if (!this.compacting.has(r.id)) this.intelligence.end(r, error);
+      this.afterTurn(r, error, opts?.hold, opts?.backgroundLimit);
+    };
     // Background work met a plan limit with no turn running: the chat's limit, decided once (limit-policy.ts).
     rt.onBackgroundLimit = (r, hit) => this.limitInBackground(r, hit);
     rt.onStoppedLimit = (r, notice) => { void this.onLimitHit(r, notice, false, 0, true).catch(err => this.log('stopped limit failed', (err as Error).message)); };
@@ -1945,6 +1960,7 @@ export class App {
       if (r.meta.queuePaused) r.update({ queuePaused: undefined });
       // A compaction before a move is no round of an until loop, nor a turn Spare started.
       if (this.compacting.has(r.id)) return;
+      this.intelligence.begin(r);
       this.until.turnStarted(r);
       this.spare.turnStarted(r);
     };
@@ -3104,10 +3120,18 @@ export class App {
         this.wakeProcesses.set(rt, { handle, generation: rt.processGeneration, at });
         rt.update({ lossWake: { ...rt.meta.lossWake, attempts: [...recentLossWakes(rt, at), at], ...(survived ? { crashes: 0 } : {}) } });
       }
+      const knowledge = personal && this.intelligence.possible
+        ? await this.intelligence.beforePrompt(rt, card)
+        : undefined;
+      if (knowledge) {
+        maySend();
+        if (knowledge.text) out.item = { ...out.item, text: out.item.text + knowledge.text };
+      }
       if (!confirms) issueReport?.();
       if (wakeEntry) this.refusableWakes.set(rt, wakeEntry);
       const sending = handle.send(browser ? this.withBrowserPage(rt, out.item) : out.item, { issueReport, steerNow, personal, personalOffset: personal && card.text === item.text ? out.personalOffset ?? 0 : undefined, delegateReport: reportWake, check: maySend, taken: confirms ? taken : undefined, release, uncertain });
       await (reports.length ? withDeadline(sending, 90_000, 'Report offer') : sending);
+      if (knowledge) this.intelligence.delivered(rt, knowledge);
       if (!confirms) taken?.();
     } catch (err) {
       release?.();

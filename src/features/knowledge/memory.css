@@ -1,0 +1,28 @@
+.project-memory { display: grid; gap: 9px; font-size: 12px; }
+.pm-head, .pm-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pm-head { justify-content: space-between; }
+.pm-head h3, .pm-detail h4 { margin: 0; font: inherit; font-weight: 600; }
+.pm-settings, .pm-filter, .pm-detail { display: grid; gap: 8px; }
+.pm-settings label, .pm-filter label { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
+.pm-filter input[type=search], .pm-detail input, .pm-detail textarea, .project-memory select {
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--fill-1);
+  color: var(--text);
+  font: inherit;
+}
+.pm-filter select { max-width: 100%; }
+.pm-list, .pm-evidence { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }
+.pm-entry { display: grid; gap: 4px; width: 100%; overflow-wrap: anywhere; text-align: left; padding: 7px; border-radius: var(--r-sm); }
+.pm-entry:hover, .pm-entry[aria-expanded=true] { background: var(--fill-1); }
+.pm-entry:active { background: var(--fill-2); }
+.pm-entry:focus-visible { outline: var(--focus-w) solid var(--focus); }
+.pm-entry > span, .pm-meta, .pm-evidence span { color: var(--text-2); }
+.pm-detail { padding: 9px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.pm-detail p { margin: 0; }
+.pm-detail label, .pm-evidence li { display: grid; gap: 4px; }
+.pm-detail textarea { min-height: 90px; resize: vertical; }
+.pm-content { white-space: pre-wrap; }
+.pm-error { color: var(--red); margin: 0; }

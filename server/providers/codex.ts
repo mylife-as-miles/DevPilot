@@ -51,6 +51,8 @@ import { CodexRpc, RpcError, UnissuedRpcError, resolveCodexCommand, type ExitInf
 import { withDeadline } from '../util/deadline';
 import { serviceTierFor } from './codex-map';
 import { AGENT_INPUT_SCHEMA, AGENT_TOOLS, agentOfTool, delegateOrder, agentToolDescription, readAgentCall } from './agent-tool';
+import { z } from 'zod';
+import { KNOWLEDGE_TOOLS, knowledgeTool } from './knowledge-tool';
 import { PROFILE_DESCRIPTION, PROFILE_INPUT_SCHEMA, PROFILE_TOOL, isProfileTool, profileDynamicAnswer } from './profile-tool';
 import { TRACK_DESCRIPTION, TRACK_INPUT_SCHEMA, TRACK_TOOL, isTrackTool, trackDynamicAnswer } from './track-tool';
 import { LIMITS_DESCRIPTION, LIMITS_INPUT_SCHEMA, LIMITS_TOOL, isLimitsTool, limitsDynamicAnswer } from './limits-tool';
@@ -934,11 +936,16 @@ export class CodexProvider implements Provider {
    * so the page-acting ones go in one (`sable_browser`); a call to them arrives as
    * `{ namespace: 'sable_browser', tool: 'browser_click' }`, and `browserOp` reads the plain tool name.
    */
-  dynamicTools(meta?: Pick<SessionMeta, 'options'> & { id?: string }): CodexDynamicTool[] | undefined {
+  dynamicTools(meta?: Pick<SessionMeta, 'options'> & Partial<Pick<SessionMeta, 'mode'>> & { id?: string }): CodexDynamicTool[] | undefined {
     const tools: CodexDynamicTool[] = [];
     if (widgetsEnabled(this.ctx.settings?.())) tools.push({ type: 'function', name: WIDGET_TOOL, description: WIDGET_DESCRIPTION, inputSchema: WIDGET_INPUT_SCHEMA });
     // The user's profile: one short fact at a time, merged by Sable (never secrets).
     if (this.profileOn()) tools.push({ type: 'function', name: PROFILE_TOOL, description: PROFILE_DESCRIPTION, inputSchema: PROFILE_INPUT_SCHEMA });
+    if (meta && !meta.options?.readOnly && this.ctx.knowledge) for (const spec of KNOWLEDGE_TOOLS) {
+      if (spec.write && preset(meta.mode).sandbox === 'read-only') continue;
+      const { $schema: _schema, ...inputSchema } = z.toJSONSchema(spec.schema, { target: 'draft-07' });
+      tools.push({ type: 'function', name: spec.name, description: spec.description, inputSchema });
+    }
     // track_work: work the agent started outside its tools, watched by Sable (a chat's own agent only).
     if (meta && !meta.id?.startsWith('sub-') && !meta.options?.readOnly && this.ctx.trackWork) tools.push({ type: 'function', name: TRACK_TOOL, description: TRACK_DESCRIPTION, inputSchema: TRACK_INPUT_SCHEMA });
     // usage_limits: the plan windows of the chat's account, so the agent can pace its work (a chat's own agent only).
@@ -3069,6 +3076,11 @@ class CodexSession implements ProviderSession {
           if (dop) return await deviceDynamicAnswer(this.rt, dop, p?.arguments, ac.signal);
           // A fact for the user's profile: Sable merges it (and refuses secrets).
           if (isProfileTool(typeof p?.tool === 'string' ? p.tool : undefined)) return profileDynamicAnswer(this.provider.rememberAboutUser(p?.arguments));
+          if (!p?.namespace && knowledgeTool(p?.tool) && this.provider.ctx.knowledge && !this.rt.meta.options?.readOnly) {
+            const itemId = p.turnId && p.callId ? `${p.turnId}:${p.callId}` : undefined;
+            const result = await this.provider.ctx.knowledge(this.rt, p.tool, p.arguments, itemId);
+            return { contentItems: [{ type: 'inputText', text: result.text }], success: result.ok };
+          }
           // Work the agent started outside its tools: Sable watches the process it names.
           if (!p?.namespace && isTrackTool(typeof p?.tool === 'string' ? p.tool : undefined)) return trackDynamicAnswer(this.provider.trackWork(this.rt, p?.arguments, p.turnId && p.callId ? `${p.turnId}:${p.callId}` : undefined));
           // The plan windows of the chat's account: answered from the reading Sable holds.
