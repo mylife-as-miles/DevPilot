@@ -154,12 +154,22 @@ export class SemanticGraph {
         !count(manifest.fileCount, CODE_MAX_FILES) || !count(manifest.sourceBytes, CODE_MAX_SOURCE_BYTES) ||
         !count(manifest.changeCount) || Object.keys(manifest.excluded).length > 64) throw new Error('Invalid code index manifest.');
     safeText(manifest.fingerprint, 180);
+    if (manifest.rulesKey && !/^[a-f\d]{64}$/.test(manifest.rulesKey)) throw new Error('Invalid code indexing rules.');
     for (const [key, value] of Object.entries(manifest.excluded)) {
       safeText(key, 80);
       if (!count(value)) throw new Error('Invalid code exclusion count.');
     }
-    // Changed paths appear in the scoped intake response, never in persisted generation metadata.
-    const { changes: _changes, ...metadata } = manifest;
+    if (!Array.isArray(manifest.changes) || manifest.changes.length > 240 || manifest.changes.length > manifest.changeCount) {
+      throw new Error('Invalid code change manifest.');
+    }
+    for (const change of manifest.changes) {
+      filePath(change.path);
+      if (change.previousPath) filePath(change.previousPath);
+      const allowed = ['added', 'modified', 'deleted', 'renamed'];
+      if (change.staged && !allowed.includes(change.staged) || change.working && !allowed.includes(change.working)) {
+        throw new Error('Invalid code change state.');
+      }
+    }
     const view = this.viewId(manifest.mode);
     const previous = await this.view(view);
     const [budget] = await this.query<{ total: number }>('MATCH (g:SemanticGeneration) RETURN count(g) AS total');
@@ -187,7 +197,7 @@ export class SemanticGraph {
       CREATE (g:SemanticGeneration {id:$id, view:$view, scopeId:$scopeId, mode:$mode, commit:$commit,
         state:'staging', startedAt:$now, manifest:$manifest, files:0, bytes:0, metadata:0, symbols:0, edges:0,
         unresolved:0, reused:0, languages:[], limited:false})`,
-    { id, view, mode: manifest.mode, now: Date.now(), manifest: JSON.stringify(metadata) });
+    { id, view, mode: manifest.mode, now: Date.now(), manifest: JSON.stringify(manifest) });
     return retired ? { retired } : {};
   }
 
@@ -294,9 +304,10 @@ export class SemanticGraph {
     const retired = view.active || undefined;
     if (retired) await this.revoke(retired);
     const index: CodeGenerationSummary = {
-      generation: id, mode: g.mode, commit: g.commit, fingerprint: manifest.fingerprint, complete: manifest.complete && !g.limited,
+      generation: id, mode: g.mode, commit: g.commit, fingerprint: manifest.fingerprint, rulesKey: manifest.rulesKey,
+      complete: manifest.complete && !g.limited,
       files, symbols: g.symbols, parsed: files, reused: g.reused, edges: g.edges, unresolved: g.unresolved,
-      indexedAt: Date.now(), changes: manifest.changeCount, excluded: manifest.excluded, languages: g.languages,
+      indexedAt: Date.now(), changes: manifest.changeCount, changeDetails: manifest.changes, excluded: manifest.excluded, languages: g.languages,
     };
     await this.query(`
       MATCH (v:SemanticView {id:$view}), (g:SemanticGeneration {id:$id})

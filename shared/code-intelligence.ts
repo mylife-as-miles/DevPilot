@@ -58,6 +58,7 @@ export interface CodeManifest {
   commit: string;
   mode: CodeMode;
   fingerprint: string;
+  rulesKey?: string;
   complete: boolean;
   fileCount: number;
   sourceBytes: number;
@@ -122,11 +123,13 @@ export interface CodeGenerationSummary extends CodeIndexSummary {
   generation: string;
   mode: CodeMode;
   fingerprint: string;
+  rulesKey?: string;
   complete: boolean;
   edges: number;
   unresolved: number;
   reused: number;
   changes: number;
+  changeDetails?: CodeChange[];
   excluded: Record<string, number>;
   languages: CodeLanguage[];
 }
@@ -195,6 +198,19 @@ export interface CodeHistoryItem {
   change: CodeChangeKind;
   path: string;
   previousPath?: string;
+}
+
+export interface CodeHistoryWindow {
+  head: string;
+  items: CodeHistoryItem[];
+  shallow: boolean;
+  limit: number;
+}
+
+export interface CodeEvidenceComparison {
+  basis: string;
+  head: string;
+  files: { path: string; state: 'unchanged' | 'changed' | 'removed' | 'unknown' }[];
 }
 
 export type CodeProductionStatus = CodeIndexStatus & {
