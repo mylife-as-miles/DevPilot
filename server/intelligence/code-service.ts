@@ -5,12 +5,14 @@ import path from 'node:path';
 import { z } from 'zod';
 import { MAX_CODE_RESULTS, type CodeFileResult, type CodeFileView, type CodeIndexSummary, type CodeSearchResult, type CodeSymbolMatch } from '../../shared/codebase';
 import {
-  CODE_DEPTH, CODE_RELATIONS, DEFAULT_CODE_POLICY, type CodeExplore, type CodeFileInspection, type CodeFileInspectionResult,
+  CODE_DEPTH, CODE_RELATIONS, DEFAULT_CODE_POLICY, type CodeContextDelivery, type CodeExplore, type CodeFileInspection, type CodeFileInspectionResult,
   type CodeGenerationSummary, type CodeHistoryWindow, type CodeImpactResult, type CodeIndexPolicy, type CodeMode, type CodeProductionStatus,
   type CodeProgress, type CodePublication, type CodeSymbolInspection, type CodeSymbolResult,
 } from '../../shared/code-intelligence';
 import type { SessionRuntime } from '../core/runtime';
+import { isSlashCommand } from '../core/move-context';
 import { writeDurable } from '../util/durable';
+import { CODE_CONTEXT_WAIT_MS, codeContextCandidates, codeFileContext, codeSymbolContext, packCodeContext } from './code-context';
 import { scanCodeHistory, streamCodebase } from './code-worker';
 import { privateDirectory } from './filesystem';
 import type { GraphRequest, GraphResult } from './graph';
@@ -38,7 +40,7 @@ const prefix = z.string().trim().min(1).max(240).transform(value => relativeFile
 const prefixes = z.array(prefix).max(32);
 const policySchema = z.object({
   enabled: z.boolean(), automatic: z.boolean(), paused: z.boolean(),
-  include: prefixes, exclude: prefixes, untracked: z.boolean(),
+  include: prefixes, exclude: prefixes, untracked: z.boolean(), context: z.boolean().optional(),
 }).strict();
 const projectId = z.string().regex(/^[a-f\d]{64}$/);
 
@@ -50,6 +52,7 @@ const TICK_MS = 1000;
 const DEBOUNCE_MS = 1500;
 const RECONCILE_MS = 45_000;
 const ACTIVE_MS = 8 * 60_000;
+const MAX_PROMPT_LOOKUPS = 4;
 
 type Scoped = { rt: SessionRuntime; scope: ProjectScope; check: () => void };
 type Settings = Record<string, CodeIndexPolicy>;
@@ -66,6 +69,7 @@ type Active = { rt: WeakRef<SessionRuntime>; at: number; due: number; root?: str
 type EventStamp = { serial: number; at: number };
 type Meta = { error: string };
 type Query = <T extends GraphResult>(scope: ProjectScope, operation: GraphRequest, check?: () => void) => Promise<T>;
+type ContextResult = { text: string; delivery: CodeContextDelivery; accept(): void };
 
 function sameScope(a: ProjectScope, b: ProjectScope) {
   return a.id === b.id && a.branch === b.branch && a.worktree === b.worktree && a.root === b.root && a.commitSha === b.commitSha;
@@ -111,6 +115,9 @@ export class CodeIntelligence {
   private cache: Settings = {};
   private settingsTail = Promise.resolve();
   private allowAutomatic: boolean;
+  private allowContext: boolean;
+  private promptLookups = 0;
+  private delivered = new WeakMap<SessionRuntime, { key: string; ids: Set<string> }>();
   private closed = false;
   private active = new Map<string, Active>();
   private timer?: NodeJS.Timeout;
@@ -130,6 +137,7 @@ export class CodeIntelligence {
       private onScreen: (rt: SessionRuntime) => boolean) {
     this.file = path.join(root, 'code-policies.json');
     this.allowAutomatic = existsSync(this.file);
+    this.allowContext = this.allowAutomatic;
   }
 
   private policies() {
@@ -145,6 +153,7 @@ export class CodeIntelligence {
   private updateCache(policies: Settings) {
     this.cache = policies;
     this.allowAutomatic = Object.values(policies).some(policy => policy.enabled && policy.automatic && !policy.paused);
+    this.allowContext = Object.values(policies).some(policy => policy.enabled && policy.context);
   }
 
   private async readPolicies(): Promise<Settings> {
@@ -529,6 +538,73 @@ export class CodeIntelligence {
     await this.verify(scoped);
     check();
     return this.read<CodeHistoryWindow>(ready, { type: 'code.historySave', path: file, window });
+  }
+
+  async beforePrompt(rt: SessionRuntime, text: string): Promise<ContextResult | undefined> {
+    if (!this.allowContext || this.closed || this.promptLookups >= MAX_PROMPT_LOOKUPS || rt.turnActive ||
+        rt.meta.options?.readOnly || isSlashCommand(text)) return;
+    const candidates = codeContextCandidates(text);
+    if (!candidates.paths.length && !candidates.terms.length) return;
+
+    const started = performance.now();
+    let expired = false;
+    let timer: NodeJS.Timeout | undefined;
+    const cutoff = new Promise<undefined>(resolve => {
+      timer = setTimeout(() => { expired = true; resolve(undefined); }, CODE_CONTEXT_WAIT_MS);
+    });
+    const checkDeadline = () => {
+      if (expired || performance.now() - started >= CODE_CONTEXT_WAIT_MS) throw new Error('Code context lookup expired.');
+    };
+    this.promptLookups++;
+    const search = this.promptContext(rt, candidates, checkDeadline).catch(() => undefined).finally(() => { this.promptLookups--; });
+    try {
+      return await Promise.race([search, cutoff]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async promptContext(rt: SessionRuntime, candidates: ReturnType<typeof codeContextCandidates>, checkDeadline: () => void): Promise<ContextResult | undefined> {
+    const scoped = await this.resolve(rt, true);
+    const { scope } = scoped;
+    const checkAccess = () => {
+      this.allowed(scoped);
+      if (!this.policy(scope).context || rt.meta.options?.readOnly) throw new Error('Automatic code context is disabled.');
+    };
+    const check = () => { checkDeadline(); checkAccess(); };
+    check();
+    const current = () => this.query<CodeGenerationSummary | null>(scope, { type: 'code.semanticStatus', mode: 'committed' }, check);
+    const index = await current();
+    check();
+    if (!index?.complete || this.stale(scoped, 'committed', index)) return;
+    const key = digest(scope.id, scope.worktree, scope.branch, index.generation, rt.meta.provider, rt.meta.accountId ?? '', String(rt.processGeneration));
+    const previous = this.delivered.get(rt);
+    const seen = previous?.key === key ? previous.ids : new Set<string>();
+    const files = candidates.paths.filter(file => !seen.has('file:' + file)).map(path =>
+      this.query<CodeFileInspection | null>(scope, { type: 'code.inspect', mode: 'committed', path }, check)
+        .then(result => result ? [codeFileContext(result)] : []));
+    const symbols = candidates.terms.map(query =>
+      this.query<CodeSymbolResult[]>(scope, { type: 'code.semanticSearch', mode: 'committed', query, limit: 4 }, check)
+        .then(matches => matches.map(result => codeSymbolContext(result, query))));
+    const observed = (await Promise.all([...files, ...symbols])).flat();
+    const packet = packCodeContext(index, observed.filter(row => row !== undefined), seen);
+    if (!packet) return;
+    check();
+    await this.verify(scoped);
+    const latest = await current();
+    check();
+    if (latest?.generation !== index.generation || !latest.complete || this.stale(scoped, 'committed', latest)) return;
+
+    return {
+      text: packet.text,
+      delivery: { generation: index.generation, commit: index.commit, at: Date.now(), paths: packet.paths, text: packet.text },
+      accept: () => {
+        try { checkAccess(); } catch { return; }
+        const current = this.delivered.get(rt);
+        const ids = [...(current?.key === key ? current.ids : seen), ...packet.ids].slice(-64);
+        this.delivered.set(rt, { key, ids: new Set(ids) });
+      },
+    };
   }
 
   activate(rt: SessionRuntime, changed = false) {
