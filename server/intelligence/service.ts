@@ -14,6 +14,7 @@ import { writeDurable } from '../util/durable';
 import { DatabaseOwners } from './database';
 import { privateDirectory } from './filesystem';
 import { graphScope, type ClearEpoch, type Draft, type GraphRequest, type GraphResult, type GraphStats, type SavedMemory } from './graph';
+import { IntelligentHandover } from './handover-service';
 import { CodeIntelligence } from './code-service';
 import { scanCodeFreshness } from './code-worker';
 import { containedFile, digest, projectScope, relativeFile, safeText, visibleText, words, type ProjectScope } from './scope';
@@ -81,6 +82,7 @@ export class Intelligence {
   private invalidated = new Map<string, number>();
   private seen = new WeakMap<SessionRuntime, SeenContext>();
   readonly code: CodeIntelligence;
+  readonly handover: IntelligentHandover;
   private lastBoundary = 0;
   private capturing = 0;
 
@@ -94,6 +96,28 @@ export class Intelligence {
       sanitise(await this.owners.execute<T>(graphScope(scope), request, check)),
     (rt, agent) => this.sessionGuard(rt, agent), rt => this.notifyChanged(rt),
     session?.current ?? (() => true), session?.onScreen ?? (() => false));
+    this.handover = new IntelligentHandover(this.root,
+      async <T extends GraphResult>(scope: ProjectScope, request: GraphRequest, check?: () => void) =>
+        sanitise(await this.owners.execute<T>(graphScope(scope), request, check)),
+      (rt, agent, write) => {
+        const check = this.sessionGuard(rt, agent, write);
+        return () => {
+          check();
+          if (session && !session.current(rt)) throw new Error('The handover session is no longer open.');
+        };
+      }, rt => this.notifyChanged(rt), this.code,
+      async scope => {
+        const enabled = (await this.policy(scope)).enabled;
+        let revision = this.health.get(scope.id)?.revision;
+        if (!revision) {
+          revision = Symbol();
+          this.health.set(scope.id, { ...this.health.get(scope.id), revision });
+          if (this.health.size > 100) this.health.delete(this.health.keys().next().value!);
+        }
+        return { enabled, generation: revision };
+      },
+      scope => this.health.get(scope.id)?.revision,
+      (rt, query, files) => this.search(rt, { query: visibleText(query).slice(0, 600), files, limit: 6 }, true));
     this.active = existsSync(this.policies);
   }
 
@@ -141,6 +165,7 @@ export class Intelligence {
       this.settings = Promise.resolve(next);
       this.policyCache = next;
       this.active = Object.values(next).some(row => row.enabled);
+      this.health.set(scope.id, { ...this.health.get(scope.id), revision: Symbol() });
     });
     this.policyTail = write.catch(() => {});
     await write;
@@ -583,6 +608,7 @@ export class Intelligence {
     this.closed = true;
     await this.policyTail;
     await this.code.dispose();
+    await this.handover.dispose();
     await this.owners.dispose();
   }
 }

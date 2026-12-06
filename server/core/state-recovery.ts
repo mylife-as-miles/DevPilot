@@ -26,6 +26,7 @@ const RECORD_FIELDS = [
   'id', 'provider', 'providerSessionId', 'cwd', 'title', 'titleSource', 'titleAuthored', 'titleAsked', 'model', 'effort', 'mode',
   'fast', 'speed', 'chat', 'ultracode', 'createdAt', 'updatedAt', 'pinned', 'archived', 'muted', 'branch', 'accountId', 'options',
   'lane', 'retainedLanes', 'agents', 'custom', 'movedFrom', 'returnAt', 'returnModels',
+  'agentHandover', 'moveNote',
 ] as const satisfies readonly (keyof SessionMeta)[];
 
 export type ChatRecord = Partial<Pick<SessionMeta, typeof RECORD_FIELDS[number]>> & { id: string; savedAt: number };

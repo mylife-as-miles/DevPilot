@@ -645,6 +645,7 @@ export interface SessionMeta {
    */
   moveNote?: {
     line: string;
+    handoverId?: string;
     /**
      * The move could not carry the conversation: the next message also starts with a summary of the
      * chat before this item (kept here, not in memory, so a restart or a send that never reached the

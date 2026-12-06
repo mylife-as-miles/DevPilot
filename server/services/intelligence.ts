@@ -19,6 +19,13 @@ export function registerIntelligence(app: App) {
     await service.clear(app.runtime(sessionId));
     return { ok: true };
   });
+  const handover = service.handover;
+  app.register('handover.overview', ({ sessionId }) => handover.overview(app.runtime(sessionId)));
+  app.register('handover.configure', ({ sessionId, policy }) => handover.configure(app.runtime(sessionId), policy));
+  app.register('handover.editTask', ({ sessionId, edit }) => handover.editTask(app.runtime(sessionId), edit));
+  app.register('handover.checkpoint', ({ sessionId }) => handover.checkpoint(app.runtime(sessionId)));
+  app.register('handover.preview', ({ sessionId, id }) => handover.inspect(app.runtime(sessionId), id));
+  app.register('handover.cancel', ({ sessionId, id }) => handover.cancel(app.runtime(sessionId), id));
   const code = service.code;
   app.register('codebase.status', ({ sessionId, mode }) => code.status(app.runtime(sessionId), mode));
   app.register('codebase.build', ({ sessionId, mode }) => code.build(app.runtime(sessionId), mode));

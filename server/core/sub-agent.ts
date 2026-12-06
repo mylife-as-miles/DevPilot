@@ -317,17 +317,20 @@ export async function runSubAgent(
         child.handle = handle;
         if (stopped || workEnded) return;
         const task = child.add<UserItem>({ type: 'user', text: call.prompt, state: 'sent' });
-        const [context, codeContext] = await Promise.all([
+        const [context, codeContext, continuity] = await Promise.all([
           deps.intelligence?.possible ? deps.intelligence.beforePrompt(child, task) : undefined,
           deps.intelligence?.beforeCodePrompt(child, task),
+          !opts.readOnly ? deps.intelligence?.handover.delegation(parent, child, task.text) : undefined,
         ]);
         if (stopped || workEnded) return;
         sent = true;
-        const supplement = (context?.text ?? '') + (codeContext?.text ?? '');
+        const base = (continuity ?? '') + (context?.text ?? '');
+        const structural = codeContext && Buffer.byteLength(base + codeContext.text) <= 12_000 ? codeContext : undefined;
+        const supplement = base + (structural?.text ?? '');
         if (supplement) await handle.send({ ...task, text: task.text + supplement }, { personal: true, personalOffset: 0 });
         else await handle.send(task);
         if (context) deps.intelligence?.delivered(child, context);
-        if (codeContext) deps.intelligence?.deliveredCode(child, codeContext);
+        if (structural) deps.intelligence?.deliveredCode(child, structural);
       }, err => { opening = false; throw err; });
       await withDeadline(Promise.race([start, ended]), 90_000, 'Opening and sending the sub-agent task');
       if (!sent) return { ok: false, text: 'Stopped before the sub-agent started.' };
@@ -413,8 +416,12 @@ export async function runSubAgent(
             prepared = undefined;
           }
         }
-        if (late) void late.then(() => { prepared?.(); announce(true); }, err => { unsaved(err, true); announce(true); });
+        const recorded = () => {
+          if (mine(true) && !byPerson) deps.intelligence?.handover.contribution(parent, child, deliveryId, outcome);
+        };
+        if (late) void late.then(() => { recorded(); prepared?.(); announce(true); }, err => { unsaved(err, true); announce(true); });
         else {
+          if (!saveError) recorded();
           prepared?.();
           announce();
         }
