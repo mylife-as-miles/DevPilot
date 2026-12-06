@@ -86,8 +86,8 @@ export class Intelligence {
     this.root = path.resolve(home, 'intelligence');
     this.policies = path.join(this.root, 'policies.json');
     this.owners = new DatabaseOwners(this.root);
-    this.code = new CodeIntelligence(this.root, async (scope, request, check) =>
-      sanitise(await this.owners.execute(graphScope(scope), request, check)),
+    this.code = new CodeIntelligence(this.root, async <T extends GraphResult>(scope: ProjectScope, request: GraphRequest, check?: () => void) =>
+      sanitise(await this.owners.execute<T>(graphScope(scope), request, check)),
     (rt, agent) => this.sessionGuard(rt, agent), rt => this.notifyChanged(rt),
     session?.current ?? (() => true), session?.onScreen ?? (() => false));
     this.active = existsSync(this.policies);

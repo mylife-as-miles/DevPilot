@@ -32,7 +32,7 @@ export const codeExploreInput = z.object({
   limit: z.number().int().min(1).max(MAX_CODE_RESULTS).optional(),
 }).strict().refine(input => Boolean(input.path) !== Boolean(input.symbolId), 'Choose one file or symbol.');
 
-const prefix = queryPath.trim().transform(value => relativeFile(value.replace(/[\\/]+$/, '')))
+const prefix = z.string().trim().min(1).max(240).transform(value => relativeFile(value.replace(/[\\/]+$/, '')))
   .refine((value): value is string => !!value, 'Choose a safe project-relative path prefix.');
 const prefixes = z.array(prefix).max(32);
 const policySchema = z.object({
@@ -62,7 +62,8 @@ type Build = {
   notified: number;
 };
 type Active = { rt: WeakRef<SessionRuntime>; at: number; due: number; root?: string };
-type Meta = { error?: string; stale?: boolean };
+type EventStamp = { serial: number; at: number };
+type Meta = { error: string };
 type Query = <T extends GraphResult>(scope: ProjectScope, operation: GraphRequest, check?: () => void) => Promise<T>;
 
 function sameScope(a: ProjectScope, b: ProjectScope) {
@@ -82,8 +83,25 @@ function safePath(value: string) {
 function selectedMode(value?: CodeMode): CodeMode { return codeMode.parse(value ?? 'committed'); }
 function isSemantic(index: CodeIndexSummary): index is CodeGenerationSummary { return 'generation' in index; }
 
-function sameRules(a: CodeIndexPolicy, b: CodeIndexPolicy) {
-  return a.untracked === b.untracked && a.include.join('\0') === b.include.join('\0') && a.exclude.join('\0') === b.exclude.join('\0');
+function rules(policy: Readonly<CodeIndexPolicy>, mode: CodeMode) {
+  return {
+    include: [...new Set(policy.include)].sort(), exclude: [...new Set(policy.exclude)].sort(),
+    untracked: mode === 'effective' && policy.untracked,
+  };
+}
+
+function rulesKey(policy: Readonly<CodeIndexPolicy>, mode: CodeMode) {
+  return digest('code-filter-v1', JSON.stringify(rules(policy, mode)));
+}
+
+function rulesMatch(index: CodeIndexSummary, policy: CodeIndexPolicy, mode: CodeMode) {
+  const available = isSemantic(index) && index.rulesKey || rulesKey(DEFAULT_CODE_POLICY, mode);
+  return available === rulesKey(policy, mode);
+}
+
+function contains(root: string, candidate: string) {
+  const relative = path.relative(root, candidate);
+  return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
 }
 
 export class CodeIntelligence {
@@ -100,6 +118,11 @@ export class CodeIntelligence {
   private clearing = new Set<string>();
   private cleanup = new Set<Promise<void>>();
   private metadata = new Map<string, Meta>();
+  private changes = new Map<string, EventStamp>();
+  private captures = new Map<string, number>();
+  private observers = new Map<string, { rt: WeakRef<SessionRuntime>; root: string }>();
+  private checkout = new WeakMap<SessionRuntime, { cwd: string; root: string }>();
+  private serial = 0;
 
   constructor(private root: string, private query: Query, private guard: (rt: SessionRuntime, agent: boolean) => () => void,
       private notify: (rt: SessionRuntime) => void, private isCurrent: (rt: SessionRuntime) => boolean,
@@ -149,6 +172,7 @@ export class CodeIntelligence {
     check();
     await this.policies();
     check();
+    this.checkout.set(rt, { cwd: rt.meta.cwd, root: scope.root });
     return { rt, scope, check };
   }
 
@@ -174,6 +198,33 @@ export class CodeIntelligence {
     if (this.metadata.size > 100) this.metadata.delete(this.metadata.keys().next().value!);
   }
 
+  private noteChange(cwd: string) {
+    if (!cwd || this.closed) return;
+    const key = path.resolve(cwd);
+    this.changes.delete(key);
+    this.changes.set(key, { serial: ++this.serial, at: Date.now() });
+    if (this.changes.size > 100) this.changes.delete(this.changes.keys().next().value!);
+    for (const [id, observer] of this.observers) {
+      const rt = observer.rt.deref();
+      if (!rt || !this.isCurrent(rt)) this.observers.delete(id);
+      else if (this.onScreen(rt) && contains(observer.root, key)) this.notify(rt);
+    }
+  }
+
+  private lastChange(scope: ProjectScope) {
+    for (const [cwd, event] of [...this.changes].reverse()) if (contains(scope.root, cwd)) return event;
+  }
+
+  private stale(scoped: Scoped, mode: CodeMode, index: CodeIndexSummary) {
+    const { scope } = scoped;
+    if (index.commit !== scope.commitSha || !rulesMatch(index, this.policy(scope), mode)) return true;
+    if (mode !== 'effective' || !isSemantic(index)) return false;
+    const event = this.lastChange(scope);
+    if (!event) return false;
+    const captured = this.captures.get(index.generation);
+    return captured === undefined ? event.at >= index.indexedAt : event.serial > captured;
+  }
+
   private async index(scoped: Scoped, mode: CodeMode): Promise<CodeIndexSummary | null> {
     const check = () => this.allowed(scoped);
     const semantic = await this.query<CodeGenerationSummary | null>(scoped.scope, { type: 'code.semanticStatus', mode }, check);
@@ -192,7 +243,12 @@ export class CodeIntelligence {
     await this.verify(scoped);
     const currentCommit = scope.commitSha;
     if (!index) return { state: 'not-indexed', currentCommit, ...details };
-    return { state: index.commit !== currentCommit || meta?.stale ? 'stale' : 'ready', currentCommit, index, ...details };
+    if (mode === 'effective') {
+      this.observers.delete(scoped.rt.id);
+      this.observers.set(scoped.rt.id, { rt: new WeakRef(scoped.rt), root: scope.root });
+      if (this.observers.size > MAX_ACTIVE) this.observers.delete(this.observers.keys().next().value!);
+    }
+    return { state: this.stale(scoped, mode, index) ? 'stale' : 'ready', currentCommit, index, ...details };
   }
 
   async status(rt: SessionRuntime, requested?: CodeMode): Promise<CodeProductionStatus> {
@@ -221,19 +277,17 @@ export class CodeIntelligence {
       await writeDurable(path.join(directory, path.basename(this.file)), JSON.stringify(next), { mode: 0o600 });
       this.settings = Promise.resolve(next);
       this.updateCache(next);
-      const rulesChanged = !sameRules(old, policy);
       for (const job of this.builds.values()) {
         if (job.scope.id !== scoped.scope.id) continue;
-        if (!policy.enabled || rulesChanged || job.automatic && (!policy.automatic || policy.paused)) job.controller.abort();
-      }
-      if (rulesChanged) {
-        this.setMeta(scoped.scope, 'committed', { stale: true });
-        this.setMeta(scoped.scope, 'effective', { stale: true });
+        const changed = rulesKey(old, job.mode) !== rulesKey(policy, job.mode);
+        if (!policy.enabled || changed || job.automatic && (!policy.automatic || policy.paused)) job.controller.abort();
       }
     });
     this.settingsTail = task.catch(() => {});
     await task;
-    this.activate(rt, true);
+    this.activate(rt);
+    const tracked = this.active.get(rt.id);
+    if (tracked) tracked.due = Date.now() + DEBOUNCE_MS;
     this.notify(rt);
     return this.status(rt);
   }
@@ -269,6 +323,8 @@ export class CodeIntelligence {
     const { rt, scope } = scoped;
     const { mode, controller: { signal } } = job;
     const generation = randomUUID();
+    const key = rulesKey(policy, mode);
+    const start = this.lastChange(scope)?.serial ?? 0;
     let staged = false;
     let published = false;
     let pendingStage: Promise<{ retired?: string }> | undefined;
@@ -276,7 +332,7 @@ export class CodeIntelligence {
       signal.throwIfAborted();
       this.allowed(scoped);
       const current = this.policy(scope);
-      if (!sameRules(policy, current) || job.automatic && (!current.automatic || current.paused)) throw new Error('Codebase indexing settings changed.');
+      if (key !== rulesKey(current, mode) || job.automatic && (!current.automatic || current.paused)) throw new Error('Codebase indexing settings changed.');
     };
     const progress = (value: CodeProgress) => {
       job.progress = value;
@@ -287,14 +343,14 @@ export class CodeIntelligence {
     try {
       const current = await this.query<CodeGenerationSummary | null>(scope, { type: 'code.semanticStatus', mode }, check);
       const manifest = await streamCodebase(scope.root, scope.commitSha, {
-        mode, include: policy.include, exclude: policy.exclude, untracked: policy.untracked,
+        mode, ...rules(policy, mode),
       }, {
         progress,
         manifest: async value => {
           await this.verify(scoped);
           check();
-          if (value.fingerprint === current?.fingerprint) return false;
-          pendingStage = this.query<{ retired?: string }>(scope, { type: 'code.stage', generation, manifest: value }, check);
+          if (value.fingerprint === current?.fingerprint && rulesMatch(current, policy, mode)) return false;
+          pendingStage = this.query<{ retired?: string }>(scope, { type: 'code.stage', generation, manifest: { ...value, rulesKey: key } }, check);
           const displaced = await pendingStage;
           staged = true;
           if (displaced?.retired) this.collect(scope, displaced.retired);
@@ -306,17 +362,23 @@ export class CodeIntelligence {
       }, signal);
       await this.verify(scoped);
       check();
+      let active = current?.generation;
       if (staged) {
         progress({ stage: 'publishing', completed: manifest.fileCount, total: manifest.fileCount });
         const result = await this.query<CodePublication>(scope, { type: 'code.publish', generation, files: manifest.fileCount }, check);
         published = true;
+        active = result.index.generation;
         if (result.retired) this.collect(scope, result.retired);
+      }
+      if (mode === 'effective' && active) {
+        this.captures.delete(active);
+        this.captures.set(active, start);
+        if (this.captures.size > 100) this.captures.delete(this.captures.keys().next().value!);
       }
       this.setMeta(scope, mode);
     } catch (error) {
       if (signal.aborted) return;
-      const stale = this.metadata.get(this.metaKey(scope, mode))?.stale;
-      this.setMeta(scope, mode, { stale, error: visibleText((error as Error).message).slice(0, 240) });
+      this.setMeta(scope, mode, { error: visibleText((error as Error).message).slice(0, 240) });
       if (!job.automatic) throw error;
     } finally {
       if (pendingStage && !published) {
@@ -377,7 +439,7 @@ export class CodeIntelligence {
     const scoped = await this.resolve(rt, agent);
     const index = await this.index(scoped, mode);
     if (!index) throw new Error('Build the codebase index from the Context panel first.');
-    if (index.commit !== scoped.scope.commitSha || this.metadata.get(this.metaKey(scoped.scope, mode))?.stale) {
+    if (this.stale(scoped, mode, index)) {
       throw new Error('The codebase index is out of date. Refresh it from the Context panel.');
     }
     return { scoped, index, mode, check: () => this.allowed(scoped) };
@@ -394,6 +456,7 @@ export class CodeIntelligence {
     }
     await this.verify(scoped);
     check();
+    if (this.stale(scoped, mode, index)) throw new Error('The codebase index is out of date. Refresh it from the Context panel.');
     return result;
   }
 
@@ -450,7 +513,10 @@ export class CodeIntelligence {
   }
 
   activate(rt: SessionRuntime, changed = false) {
-    if (!this.allowAutomatic || this.closed || !rt.meta.cwd || rt.meta.archived || rt.meta.chat || rt.meta.custom) return;
+    if (this.closed || !rt.meta.cwd || rt.meta.archived || rt.meta.chat || rt.meta.custom) return;
+    const checkout = this.checkout.get(rt);
+    if (changed) this.noteChange(checkout?.cwd === rt.meta.cwd ? checkout.root : rt.meta.cwd);
+    if (!this.allowAutomatic) return;
     const now = Date.now();
     const previous = this.active.get(rt.id);
     this.active.delete(rt.id);
@@ -461,14 +527,14 @@ export class CodeIntelligence {
   }
 
   gitChanged(cwd: string) {
+    this.noteChange(cwd);
     if (!this.allowAutomatic) return;
     // An arbitrary Git path never grants access. Reuse trusted, already active session scopes.
     for (const active of this.active.values()) {
       const rt = active.rt.deref();
       if (!rt) continue;
       const root = active.root ?? rt.meta.cwd;
-      const relative = path.relative(root, cwd);
-      if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) continue;
+      if (!contains(root, cwd)) continue;
       active.due = Date.now() + DEBOUNCE_MS;
     }
   }
@@ -495,7 +561,7 @@ export class CodeIntelligence {
           if (!policy.enabled || !policy.automatic || policy.paused) { this.active.delete(id); continue; }
           if (this.builds.has(keyOf(scope)) || this.clearing.has(keyOf(scope))) continue;
           const current = await this.query<CodeGenerationSummary | null>(scope, { type: 'code.semanticStatus', mode: 'committed' }, scoped.check);
-          const mode = !current || current.commit !== scope.commitSha || this.metadata.get(this.metaKey(scope, 'committed'))?.stale
+          const mode = !current || this.stale(scoped, 'committed', current)
             ? 'committed' : 'effective';
           if (mode === 'committed') active.due = Date.now() + DEBOUNCE_MS;
           void this.start(scoped, mode, true).catch(() => {});

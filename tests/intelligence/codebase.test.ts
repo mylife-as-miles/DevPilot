@@ -57,9 +57,6 @@ it('indexes committed TypeScript through the local bridge and shares file anchor
     const params = { sessionId };
     const cloneId = (await current.call('session.create', { provider: 'demo', cwd: clone, title: 'Clone', mode: 'default' })).session.id;
     expect(await current.call('codebase.status', params)).toMatchObject({ state: 'not-indexed', policy: { enabled: true, automatic: false } });
-    await current.call('intelligence.policy', { ...params, policy: { enabled: true } });
-    const { id } = await current.call('intelligence.save', { ...params, memory });
-    expect(await current.call('codebase.status', params)).toMatchObject({ state: 'not-indexed', currentCommit: firstCommit });
 
     vi.stubEnv('GIT_DIR', path.join(clone, '.git'));
     vi.stubEnv('GIT_WORK_TREE', clone);
@@ -70,6 +67,9 @@ it('indexes committed TypeScript through the local bridge and shares file anchor
     } finally {
       vi.unstubAllEnvs();
     }
+    expect(await current.call('intelligence.status', params)).toMatchObject({ status: 'disabled' });
+    await current.call('intelligence.policy', { ...params, policy: { enabled: true } });
+    const { id } = await current.call('intelligence.save', { ...params, memory });
     expect(await current.call('codebase.search', { ...params, query: 'quo' })).toMatchObject({
       index: { commit: firstCommit }, matches: [{ name: 'quote', kind: 'function', path: 'src/checkout.ts', line: 2, exported: true }],
     });
@@ -108,6 +108,23 @@ it('indexes committed TypeScript through the local bridge and shares file anchor
     });
     const restored = await current.call('intelligence.save', { ...params, memory });
     expect(restored.id).toBe(id);
+
+    // Committed and effective views honor independent provenance when rules change.
+    expect(await current.call('codebase.build', { ...params, mode: 'effective' })).toMatchObject({ state: 'ready' });
+    current.intelligence.code.activate(current.runtime(sessionId), true);
+    expect(await current.call('codebase.status', { ...params, mode: 'effective' })).toMatchObject({ state: 'stale' });
+    await expect(current.call('codebase.search', { ...params, mode: 'effective', query: 'quo' })).rejects.toThrow(/out of date/i);
+    expect(await current.call('codebase.status', params)).toMatchObject({ state: 'ready' });
+
+    await current.call('codebase.configure', { ...params, policy: { exclude: ['src/rounding.ts'] } });
+    await current.dispose();
+    current = open();
+    expect(await current.call('codebase.status', params)).toMatchObject({ state: 'stale', policy: { exclude: ['src/rounding.ts'] } });
+    await expect(current.call('codebase.file', { ...params, path: 'src/rounding.ts' })).rejects.toThrow(/out of date/i);
+    await expect(current.call('codebase.search', { ...params, query: 'roundAmount' })).rejects.toThrow(/out of date/i);
+    expect(await current.call('codebase.build', params)).toMatchObject({ state: 'ready', index: { files: 1 } });
+    expect(await current.call('codebase.file', { ...params, path: 'src/rounding.ts' })).toMatchObject({ file: null });
+
     expect(await current.call('codebase.clear', { ...params, confirm: true })).toMatchObject({ state: 'not-indexed' });
     expect(await current.call('intelligence.detail', { ...params, id })).toMatchObject({ memory: { title: memory.title } });
   } finally {

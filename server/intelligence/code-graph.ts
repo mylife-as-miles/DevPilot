@@ -44,7 +44,7 @@ export class CodeGraph {
       ${VIEW_FILES} RETURN c.path AS path, c.blob AS blob, c.imports AS imports ORDER BY path LIMIT $limit`, { limit: MAX_CODE_FILES });
     if (!rows.length) return [];
     const files = new Map<string, CodeFileFacts>(rows.map(row => [row.path, { ...row, symbols: [], dependencies: [] }]));
-    const symbols = await this.query<CodeSymbolMatch>(`
+    const symbols = await this.query<CodeSymbol & { path: string }>(`
       ${VIEW_FILES}-[:DECLARES]->(s:CodeSymbol)
       RETURN c.path AS path, ${SYMBOL_FIELDS} ORDER BY path, line, name, kind, exported LIMIT $limit`, { limit: MAX_CODE_SYMBOLS });
     for (const { path, ...symbol } of symbols) files.get(path)?.symbols.push(symbol);
