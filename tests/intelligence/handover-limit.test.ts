@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HandoverPolicy } from '../../shared/handover';
-import type { NoticeItem, ProviderId, RateLimit, UserItem } from '../../shared/protocol';
+import { DEFAULT_ACCOUNT, type NoticeItem, type ProviderId, type RateLimit, type UserItem } from '../../shared/protocol';
 import { App } from '../../server/app';
 import { DemoProvider } from '../../server/providers/demo';
 import type { ProviderContext } from '../../server/providers/types';
@@ -16,6 +16,8 @@ interface Controls {
   next: Partial<Record<Agent, Refusal>>;
   beforeAuth?: (agent: Agent) => Promise<void>;
   afterAccepted?: (agent: Agent) => Promise<void>;
+  used: Map<string, number>;
+  omitFresh: Set<Agent>;
   sent: { agent: Agent; id: string; text: string }[];
 }
 
@@ -37,10 +39,10 @@ function standIn(agent: Agent, controls: Controls) {
       await controls.beforeAuth?.(agent);
       return { id: agent, name, installed: true, auth: { loggedIn: true, plan: 'Pro' } };
     };
-    let percent = 20;
+    const account = `${agent}:${ctx.account?.id ?? DEFAULT_ACCOUNT}`;
     provider.limits = async () => {
-      const limits = windows(percent);
-      ctx.emit({ type: 'limits.updated', provider: agent, limits, meta: { planLimits: true } });
+      const limits = windows(controls.used.get(account) ?? 20);
+      if (!controls.omitFresh.has(agent)) ctx.emit({ type: 'limits.updated', provider: agent, limits, meta: { planLimits: true } });
       return limits;
     };
     const open = provider.open.bind(provider);
@@ -56,7 +58,7 @@ function standIn(agent: Agent, controls: Controls) {
         const refused = controls.next[agent];
         delete controls.next[agent];
         if (refused === 'limit') {
-          percent = 100;
+          controls.used.set(account, 100);
           await provider.limits();
           const text = 'You have reached your usage limit.';
           rt.add<NoticeItem>({ type: 'notice', variant: 'error', text,
@@ -88,7 +90,7 @@ async function setup(policy: Partial<HandoverPolicy> = {}, continueAtLimit = fal
   git('init', '-b', 'main');
   git('add', '.');
   git('-c', 'user.name=Handover test', '-c', 'user.email=handover@example.invalid', 'commit', '-m', 'Fixture');
-  const controls: Controls = { next: { claude: 'limit' }, sent: [] };
+  const controls: Controls = { next: { claude: 'limit' }, sent: [], used: new Map(), omitFresh: new Set() };
   const app = new App({ home, userHome: folder, providers: [standIn('claude', controls), standIn('codex', controls)], quiet: true, backgroundLimitMs: { settle: 0, max: 0 } });
   cleanup.push(() => app.dispose());
   registerIntelligence(app);
@@ -160,8 +162,8 @@ describe('controlled cross-provider limit handover', () => {
     fixture.controls.afterAccepted = async agent => {
       if (agent !== 'codex') return;
       await vi.waitFor(async () => expect(await fixture.overview()).toMatchObject({ task: { owner: 'codex' } }));
-      const latest = (fixture.app as unknown as { limitsCache: Map<string, RateLimit[]> }).limitsCache;
-      latest.set('claude:default', windows(20));
+      fixture.controls.used.set(`claude:${DEFAULT_ACCOUNT}`, 20);
+      await fixture.app.call('provider.limits', { provider: 'claude', force: true });
     };
     await fixture.start();
     await fixture.decided(['claude', 'codex']);
@@ -178,6 +180,16 @@ describe('controlled cross-provider limit handover', () => {
     expect(fixture.rt.meta.provider).toBe('codex');
     expect(fixture.controls.sent.map(item => item.agent)).toEqual(['claude']);
     await expect(fixture.overview()).resolves.toMatchObject({ task: { owner: 'claude' }, transfers: [{ to: 'codex', state: 'prepared' }] });
+  }, 15_000);
+
+  it('leaves cached-only destination quota for the user to resolve', async () => {
+    const fixture = await setup({ fallbackProviders: ['codex'], continueAfterLimit: true });
+    fixture.controls.omitFresh.add('codex');
+    await fixture.start();
+    await fixture.decided();
+    expect(fixture.rt.meta.provider).toBe('claude');
+    expect(fixture.controls.sent.map(item => item.agent)).toEqual(['claude']);
+    await expect(fixture.overview()).resolves.toMatchObject({ transfers: [] });
   }, 15_000);
 
   it('does not transfer on a temporary provider error', async () => {
