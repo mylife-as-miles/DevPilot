@@ -10,6 +10,7 @@ import { App } from '../server/app';
 import { DemoProvider } from '../server/providers/demo';
 import type { Provider, ProviderContext } from '../server/providers/types';
 import { registerIntelligence } from '../server/services/intelligence';
+import type { CodeGenerationSummary } from '../shared/code-intelligence';
 import type { ToolItem, TurnItem } from '../shared/protocol';
 
 const input = process.argv.slice(2);
@@ -105,6 +106,7 @@ try {
     content: 'Retain the published contract for existing consumers.', relatedFiles: [target] } });
   const graph = await current.call('codebase.build', { sessionId });
   assert(graph.state === 'ready' && 'generation' in graph.index);
+  const generation = graph.index as CodeGenerationSummary;
   const store = path.join(home, 'intelligence', 'projects');
   const storeBytesBefore = await sizeOf(store);
   await appendFile(path.join(cwd, target), '\n// Handover benchmark edit\n');
@@ -159,8 +161,8 @@ try {
   }
   await current.dispose();
   app = undefined;
-  console.log(JSON.stringify({ dataset: source ? path.basename(source) : `generated ${count}`, revision: graph.index.commit,
-    coverage: { files: graph.index.files, symbols: graph.index.symbols, relationships: graph.index.edges, complete: graph.index.complete },
+  console.log(JSON.stringify({ dataset: source ? path.basename(source) : `generated ${count}`, revision: generation.commit,
+    coverage: { files: generation.files, symbols: generation.symbols, relationships: generation.edges, complete: generation.complete },
     environment: { platform: process.platform, architecture: process.arch, cpu: os.cpus()[0]?.model,
       availableCpus: os.availableParallelism(), node: process.version, git: git(root, '--version') },
     checkpointMs: summary(checkpoint), previewMs: summary(preview), switchMs: summary(switching), submitAndReceiptMs: summary(delivery),
