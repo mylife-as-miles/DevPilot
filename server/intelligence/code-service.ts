@@ -6,12 +6,12 @@ import { z } from 'zod';
 import { MAX_CODE_RESULTS, type CodeFileResult, type CodeFileView, type CodeIndexSummary, type CodeSearchResult, type CodeSymbolMatch } from '../../shared/codebase';
 import {
   CODE_DEPTH, CODE_RELATIONS, DEFAULT_CODE_POLICY, type CodeExplore, type CodeFileInspection, type CodeFileInspectionResult,
-  type CodeGenerationSummary, type CodeImpactResult, type CodeIndexPolicy, type CodeMode, type CodeProductionStatus,
+  type CodeGenerationSummary, type CodeHistoryWindow, type CodeImpactResult, type CodeIndexPolicy, type CodeMode, type CodeProductionStatus,
   type CodeProgress, type CodePublication, type CodeSymbolInspection, type CodeSymbolResult,
 } from '../../shared/code-intelligence';
 import type { SessionRuntime } from '../core/runtime';
 import { writeDurable } from '../util/durable';
-import { streamCodebase } from './code-worker';
+import { scanCodeHistory, streamCodebase } from './code-worker';
 import { privateDirectory } from './filesystem';
 import type { GraphRequest, GraphResult } from './graph';
 import { digest, projectScope, relativeFile, safeText, visibleText, type ProjectScope } from './scope';
@@ -24,6 +24,7 @@ export const codeSearchInput = z.object({
 }).strict();
 export const codeFileInput = z.object({ path: queryPath, mode: codeMode.optional() }).strict();
 export const codeSymbolInput = z.object({ id: codeSymbolId, mode: codeMode.optional() }).strict();
+export const codeHistoryInput = z.object({ path: queryPath, limit: z.number().int().min(1).max(250).optional() }).strict();
 export const codeExploreInput = z.object({
   path: queryPath.optional(), symbolId: codeSymbolId.optional(),
   direction: z.enum(['incoming', 'outgoing', 'both']).optional(),
@@ -510,6 +511,24 @@ export class CodeIntelligence {
     const result = await this.read<CodeImpactResult | null>(ready, { type: 'code.impact', mode: ready.mode, options });
     if (!result) throw new Error('That file or symbol is unavailable in this codebase generation.');
     return result;
+  }
+
+  async history(rt: SessionRuntime, input: unknown, agent = false): Promise<CodeHistoryWindow> {
+    const args = codeHistoryInput.parse(input);
+    const file = safePath(args.path);
+    const ready = await this.ready(rt, agent, 'committed');
+    const { scoped, check } = ready;
+    const view = isSemantic(ready.index)
+      ? await this.read<CodeFileInspection | null>(ready, { type: 'code.inspect', mode: 'committed', path: file })
+      : await this.read<CodeFileView | null>(ready, { type: 'code.file', path: file });
+    if (!view) throw new Error('Choose a file in the committed codebase index.');
+    const limit = args.limit ?? 100;
+    const cached = await this.read<CodeHistoryWindow | null>(ready, { type: 'code.historyRead', path: file, limit });
+    if (cached) return cached;
+    const window = await scanCodeHistory(scoped.scope.root, scoped.scope.commitSha, file, limit);
+    await this.verify(scoped);
+    check();
+    return this.read<CodeHistoryWindow>(ready, { type: 'code.historySave', path: file, window });
   }
 
   activate(rt: SessionRuntime, changed = false) {

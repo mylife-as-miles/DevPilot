@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { CODE_SYMBOL_KINDS, MAX_CODE_FILES, type CodeFileFacts, type CodeIndexDraft } from '../../shared/codebase';
 import {
   CODE_BATCH_FILES, CODE_LANGUAGES, CODE_MAX_FILES, CODE_MAX_FILE_BYTES, CODE_MAX_SOURCE_BYTES, CODE_RELATIONS, SEMANTIC_KINDS,
-  type CodeBuildOptions, type CodeManifest, type CodeProgress, type SemanticFile,
+  type CodeBuildOptions, type CodeEvidenceComparison, type CodeHistoryWindow, type CodeManifest, type CodeProgress, type SemanticFile,
 } from '../../shared/code-intelligence';
 
 export const MAX_CODE_WORKER_BYTES = 4 * 1024 * 1024;
@@ -35,6 +35,11 @@ export type SemanticWorkerReply =
   | { type: 'done' }
   | { type: 'error'; error: string };
 
+export type CodeMetadataReply =
+  | { type: 'history'; result: CodeHistoryWindow }
+  | { type: 'freshness'; result: CodeEvidenceComparison }
+  | { type: 'error'; error: string };
+
 const hash = z.string().regex(/^[\da-f]{64}$/);
 const objectId = z.string().regex(/^(?:[\da-f]{40}|[\da-f]{64})$/);
 const sourcePath = z.string().min(1).max(300);
@@ -53,6 +58,31 @@ export const semanticRequestSchema = z.object({
     mode, include: z.array(sourcePath).max(32), exclude: z.array(sourcePath).max(32), untracked: z.boolean(),
   }).strict(),
 }).strict();
+
+const historyLimit = z.number().int().min(1).max(250);
+export const metadataRequestSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('history'), root, commit: objectId, path: sourcePath, limit: historyLimit }).strict(),
+  z.object({
+    type: z.literal('freshness'), root, commit: objectId, basis: objectId, files: z.array(sourcePath).min(1).max(16),
+  }).strict(),
+]);
+export type CodeMetadataRequest = z.infer<typeof metadataRequestSchema>;
+
+const historyEntry = z.object({
+  commit: objectId, parents: z.array(objectId).max(16), timestamp: z.number().int().min(0),
+  change: z.enum(['added', 'modified', 'deleted', 'renamed']), path: sourcePath, previousPath: sourcePath.optional(),
+}).strict();
+export const metadataReplySchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('history'), result: z.object({
+    head: objectId, items: z.array(historyEntry).max(250), shallow: z.boolean(), limit: historyLimit,
+  }).strict() }).strict(),
+  z.object({ type: z.literal('freshness'), result: z.object({
+    basis: objectId, head: objectId, files: z.array(z.object({
+      path: sourcePath, state: z.enum(['unchanged', 'changed', 'removed', 'unknown']),
+    }).strict()).max(16),
+  }).strict() }).strict(),
+  z.object({ type: z.literal('error'), error: z.string().min(1).max(240) }).strict(),
+]);
 
 const legacyFile = z.object({
   path: sourcePath, blob: objectId,

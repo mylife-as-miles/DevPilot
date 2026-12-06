@@ -21,7 +21,7 @@ export async function migrate(db: Connection) {
   if (version < 2) for (const label of ['CodeIndex', 'CodeFile', 'CodeSymbol'] as const) {
     await db.queryAsync(`CREATE CONSTRAINT intelligence_${label.toLowerCase()} IF NOT EXISTS FOR (n:${label}) REQUIRE n.id IS UNIQUE`);
   }
-  for (const label of ['SemanticView', 'SemanticGeneration', 'SemanticEntry', 'SemanticArtifact', 'SemanticIdentity'] as const) {
+  for (const label of ['SemanticView', 'SemanticGeneration', 'SemanticEntry', 'SemanticArtifact', 'SemanticIdentity', 'CodeHistoryView', 'CodeChange'] as const) {
     await db.queryAsync(`CREATE CONSTRAINT intelligence_${label.toLowerCase()} IF NOT EXISTS FOR (n:${label}) REQUIRE n.id IS UNIQUE`);
   }
   await db.queryAsync('CREATE INDEX semantic_import_target IF NOT EXISTS FOR (n:SemanticImport) ON (n.target)');

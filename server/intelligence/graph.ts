@@ -1,8 +1,9 @@
 import type { Connection, ParamValue } from '@relate/relate';
 import type { CodeFileFacts, CodeFileView, CodeIndexDraft, CodeIndexSummary, CodeSymbolMatch } from '../../shared/codebase';
-import type { CodeSemanticRequest, CodeSemanticResult } from '../../shared/code-intelligence';
+import type { CodeHistoryWindow, CodeSemanticRequest, CodeSemanticResult } from '../../shared/code-intelligence';
 import type { MemoryDetail, MemoryEvidence, MemoryInput, MemoryMatch, ProjectMemory } from '../../shared/intelligence';
 import { CodeGraph } from './code-graph';
+import { CodeHistoryGraph, type CodeHistoryRequest } from './code-history-graph';
 import { SemanticGraph } from './code-semantic-graph';
 import { digest, visibleText, type ProjectScope } from './scope';
 import { RELATE_VERSION, SCHEMA } from './schema';
@@ -57,13 +58,14 @@ export type GraphRequest =
   | { type: 'code.symbols'; query: string; limit: number }
   | { type: 'code.file'; path: string }
   | { type: 'code.clear' }
-  | CodeSemanticRequest;
+  | CodeSemanticRequest
+  | CodeHistoryRequest;
 
 export type SavedMemory = { id: string; disposition: 'created' | 'merged' | 'superseded' };
 export type GraphStats = { total: number; providers: string[]; version: string; schema: number };
 export type ClearEpoch = { clearEpoch: number };
 export type GraphResult = SavedMemory | GraphStats | ClearEpoch | MemoryMatch[] | MemoryDetail |
-  CodeFileFacts[] | CodeIndexSummary | CodeSymbolMatch[] | CodeFileView | CodeSemanticResult;
+  CodeFileFacts[] | CodeIndexSummary | CodeSymbolMatch[] | CodeFileView | CodeSemanticResult | CodeHistoryWindow;
 
 type Params = Record<string, ParamValue>;
 const SCOPE = `(m.scope = 'project' OR (m.scope = 'branch' AND m.branchKey = $branchKey)
@@ -124,9 +126,12 @@ export class ProjectGraph {
           clearEpoch: clearEpoch + 1, clearedAt: Math.max(clearedAt, request.at ?? Date.now()),
         });
         await this.query('MATCH (m:Memory) MERGE (:Forgotten {id: m.id})');
-        for (const label of ['Evidence', 'Memory', 'Task', 'Session', 'Agent', 'Commit', 'Term']) {
+        for (const label of ['Evidence', 'Memory', 'Task', 'Session', 'Agent', 'Term']) {
           await this.query(`MATCH (n:${label}) DETACH DELETE n`);
         }
+        await this.query(`
+          MATCH (c:Commit) OPTIONAL MATCH (c)<-[:OBSERVED_IN]-(d:CodeChange)
+          WITH c, count(d) AS uses WHERE uses = 0 DETACH DELETE c`);
         await this.code().pruneFiles();
         return null;
       });
@@ -135,7 +140,14 @@ export class ProjectGraph {
       case 'code.status': return this.code().status();
       case 'code.symbols': return this.code().symbols(request.query, request.limit);
       case 'code.file': return this.code().file(request.path, SCOPE);
-      case 'code.clear': return this.atomic(() => this.code().clear());
+      case 'code.clear': return this.atomic(async () => {
+        await new CodeHistoryGraph(this.db, this.scope).clearView();
+        return this.code().clear();
+      });
+      case 'code.historyRead':
+        return new CodeHistoryGraph(this.db, this.scope).read(request.path, request.limit);
+      case 'code.historySave':
+        return this.atomic(() => new CodeHistoryGraph(this.db, this.scope).save(request.path, request.window));
       case 'code.stage': {
         const semantic = new SemanticGraph(this.db, this.scope, SCOPE);
         // Maintenance remains committed if the next build cannot be opened.

@@ -1,18 +1,19 @@
 import path from 'node:path';
 import { CODE_BATCH_BYTES, CODE_BATCH_FILES, type SemanticFile } from '../../shared/code-intelligence';
 import { analyzeCodeSources } from './code-analysis';
+import { compareCodeEvidence, readCodeHistory } from './code-history';
 import { CodeIntakeError, indexCodebase } from './code-intake';
 import { CodeSourceError, collectCodeSources } from './code-source';
 import {
-  legacyRequestSchema, MAX_CODE_WORKER_BYTES, semanticRequestSchema, withinMessageLimit,
-  type CodeWorkerReply, type SemanticWorkerReply, type SemanticWorkerRequest,
+  legacyRequestSchema, MAX_CODE_WORKER_BYTES, metadataRequestSchema, semanticRequestSchema, withinMessageLimit,
+  type CodeMetadataReply, type CodeWorkerReply, type SemanticWorkerReply, type SemanticWorkerRequest,
 } from './code-worker-protocol';
 
 function reply(message: CodeWorkerReply | string) {
   process.send?.(message, error => process.exit(error ? 1 : 0));
 }
 
-function encode(frame: SemanticWorkerReply) {
+function encode(frame: SemanticWorkerReply | CodeMetadataReply) {
   const json = JSON.stringify(frame);
   if (!withinMessageLimit(json, CODE_BATCH_BYTES)) throw new Error('A code analysis batch exceeds the worker limit.');
   return json;
@@ -66,8 +67,19 @@ process.once('message', async (message) => {
   if (typeof message === 'string') {
     try {
       if (!withinMessageLimit(message, CODE_BATCH_BYTES)) throw new Error();
-      await semantic(semanticRequestSchema.parse(JSON.parse(message)));
-      reply(encode({ type: 'done' }));
+      const payload = JSON.parse(message);
+      if (payload?.type === 'analyze') {
+        await semantic(semanticRequestSchema.parse(payload));
+        reply(encode({ type: 'done' }));
+      } else {
+        const data = metadataRequestSchema.parse(payload);
+        if (data.type === 'history') reply(encode({
+          type: 'history', result: await readCodeHistory(data.root, data.commit, data.path, data.limit),
+        }));
+        else reply(encode({
+          type: 'freshness', result: await compareCodeEvidence(data.root, data.commit, data.basis, data.files),
+        }));
+      }
     } catch (error) {
       const message = error instanceof CodeSourceError ? error.message
         : 'Devpilot could not finish analyzing the selected code snapshot.';

@@ -6,11 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MAX_CODE_FILES, type CodeFileFacts, type CodeIndexDraft } from '../../shared/codebase';
-import { CODE_BATCH_BYTES, type CodeBuildOptions, type CodeManifest } from '../../shared/code-intelligence';
+import { CODE_BATCH_BYTES, type CodeBuildOptions, type CodeEvidenceComparison, type CodeHistoryWindow, type CodeManifest } from '../../shared/code-intelligence';
 import { trustedPathDirs } from '../util/which';
 import {
-  legacyReplySchema, MAX_CODE_WORKER_BYTES, semanticReplySchema, semanticRequestSchema, withinMessageLimit,
-  type CodeStreamHooks, type CodeWorkerRequest, type SemanticWorkerRequest,
+  legacyReplySchema, MAX_CODE_WORKER_BYTES, metadataReplySchema, metadataRequestSchema,
+  semanticReplySchema, semanticRequestSchema, withinMessageLimit,
+  type CodeMetadataRequest, type CodeStreamHooks, type CodeWorkerRequest, type SemanticWorkerRequest,
 } from './code-worker-protocol';
 
 const MAX_SCANS = 2;
@@ -211,4 +212,43 @@ export async function streamCodebase(root: string, commit: string, options: Code
     if (signal?.aborted) abort();
     else send(json);
   });
+}
+
+async function readMetadata(payload: CodeMetadataRequest) {
+  const input = JSON.stringify(metadataRequestSchema.parse(payload));
+  if (!withinMessageLimit(input, CODE_BATCH_BYTES)) throw new Error('Code history arguments exceed the worker limit.');
+  const child = await launch(payload.root, 192);
+  return new Promise<CodeHistoryWindow | CodeEvidenceComparison>((resolve, reject) => {
+    const failed = () => {
+      clearTimeout(timer);
+      stop(child);
+      reject(new Error('Devpilot could not read the local Git revision.'));
+    };
+    const timer = setTimeout(failed, 12_000);
+    let reply: unknown;
+    child.once('message', message => { reply = message; });
+    child.once('error', failed);
+    child.once('close', status => {
+      clearTimeout(timer);
+      if (status !== 0 || !withinMessageLimit(reply, CODE_BATCH_BYTES)) return failed();
+      try {
+        const result = metadataReplySchema.parse(JSON.parse(reply as string));
+        if (result.type !== payload.type || result.result.head !== payload.commit) return failed();
+        resolve(result.result);
+      } catch { failed(); }
+    });
+    child.send(input, error => { if (error) failed(); });
+  });
+}
+
+export async function scanCodeHistory(root: string, commit: string, file: string, limit?: number) {
+  const result = await readMetadata({ type: 'history', root, commit, path: file, limit: limit ?? 100 });
+  if (!('items' in result)) throw new Error('Invalid code history result.');
+  return result;
+}
+
+export async function scanCodeFreshness(root: string, commit: string, basis: string, files: string[]) {
+  const result = await readMetadata({ type: 'freshness', root, commit, basis, files });
+  if (!('files' in result)) throw new Error('Invalid code freshness result.');
+  return result;
 }

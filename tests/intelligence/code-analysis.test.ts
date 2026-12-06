@@ -11,7 +11,7 @@ function snapshot(sources: Record<string, string>, configs: Record<string, strin
   }));
   return {
     files, configs: Object.entries(configs).map(([path, text]) => ({ path, text })),
-    manifest: { commit: '1'.repeat(40), mode: 'committed', fingerprint: '2'.repeat(64), fileCount: files.length,
+    manifest: { commit: '1'.repeat(40), mode: 'committed', fingerprint: '2'.repeat(64), complete: true, fileCount: files.length,
       sourceBytes: files.reduce((sum, file) => sum + file.bytes, 0), changeCount: 0, changes: [], excluded: {} },
   };
 }
