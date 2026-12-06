@@ -14,6 +14,7 @@ import './handover.css';
 const statuses: Record<TaskStatus, string> = {
   active: 'Active', paused: 'Paused', blocked: 'Blocked', awaiting_verification: 'Awaiting verification', completed: 'Completed', abandoned: 'Abandoned',
 };
+const fallbackProviders = ['claude', 'codex', 'opencode'] as const;
 
 type PanelProps = {
   sessionId: string;
@@ -21,6 +22,7 @@ type PanelProps = {
   provider: ProviderId;
   settled: number;
   working: boolean;
+  pendingId?: string;
   requested?: { id: string };
   onMemory(id: string): void;
 };
@@ -29,8 +31,8 @@ function numberOptions(selected: number, options: number[]) {
   return [...new Set([...options, selected])].sort((a, b) => a - b);
 }
 
-export function HandoverPanel({ sessionId, active, provider, settled, working, requested, onMemory }: PanelProps) {
-  const [expanded, setExpanded] = useState(!!requested);
+export function HandoverPanel({ sessionId, active, provider, settled, working, pendingId, requested, onMemory }: PanelProps) {
+  const [expanded, setExpanded] = useState(!!requested || !!pendingId);
   const [overview, setOverview] = useState<HandoverOverview>();
   const [selection, setSelection] = useState<string>();
   const [change, setChange] = useState<{ kind: 'task' | 'requirement'; candidate?: string }>();
@@ -45,6 +47,8 @@ export function HandoverPanel({ sessionId, active, provider, settled, working, r
   const detail = useRef<HTMLElement>(null);
   const bodyId = useId();
   const visible = active && expanded;
+
+  useEffect(() => { if (pendingId) setExpanded(true); }, [pendingId]);
 
   useEffect(() => {
     if (!active || !requested || requested === lastRequest.current) return;
@@ -219,6 +223,7 @@ export function HandoverPanel({ sessionId, active, provider, settled, working, r
             <label className="ho-row">Checkpoint retention <select className="ho-input" value={overview.policy.retention} onChange={event => void configure({ retention: Number(event.target.value) })}>
               {numberOptions(overview.policy.retention, [12, 24, 48]).map(value => <option key={value} value={value}>{value}</option>)}
             </select></label>
+            <LimitSettings policy={overview.policy} configure={policy => void configure(policy)} />
             <button type="button" className="btn btn-sm btn-ghost ho-fit" onClick={() => void configure({ enabled: false })}>Disable handover</button>
           </fieldset>
         </details>
@@ -236,6 +241,39 @@ export function HandoverPanel({ sessionId, active, provider, settled, working, r
       {error && <p className="pm-error" role="alert">{error}</p>}
     </Modal>
   </section>;
+}
+
+function LimitSettings({ policy, configure }: { policy: HandoverPolicy; configure(policy: Partial<HandoverPolicy>): void }) {
+  const selected = policy.fallbackProviders ?? [];
+
+  function choose(index: number, value: string) {
+    const provider = fallbackProviders.find(candidate => candidate === value);
+    if (!index && !provider) return configure({ fallbackProviders: [], continueAfterLimit: false });
+    const order = [...selected];
+    order.splice(index, 1, ...(provider ? [provider] : []));
+    configure({ fallbackProviders: order });
+  }
+
+  return <details className="ho-group">
+    <summary>Usage-limit fallback</summary>
+    <p className="cx-note">When a provider reaches its limit, DevPilot tries available accounts on that provider first. It can then switch to the first available fallback below.</p>
+    <div className="ho-body">
+      {['First fallback', 'Second fallback', 'Third fallback'].map((label, index) => <label className="ho-row" key={label}>
+        {label} <select className="ho-input" value={selected[index] ?? ''} disabled={index > selected.length}
+          onChange={event => choose(index, event.target.value)}>
+          <option value="">{index ? 'None' : 'Off'}</option>
+          {fallbackProviders.filter(provider => provider === selected[index] || !selected.includes(provider)).map(provider =>
+            <option key={provider} value={provider}>{PROVIDER_NAME[provider]}</option>)}
+        </select>
+      </label>)}
+      <label className="ho-row">Automatic switches per task <select className="ho-input" value={policy.maxAutomaticTransitions ?? 1} disabled={!selected.length}
+        onChange={event => configure({ maxAutomaticTransitions: Number(event.target.value) })}>
+        {[1, 2, 3].map(value => <option key={value} value={value}>{value}</option>)}
+      </select></label>
+      <label><input type="checkbox" checked={!!selected.length && !!policy.continueAfterLimit} disabled={!selected.length}
+        onChange={event => configure({ continueAfterLimit: event.target.checked })} /> Send the interrupted request automatically after switching</label>
+    </div>
+  </details>;
 }
 
 function TaskForm({ kind, candidate, busy, onSave, onCancel }: {

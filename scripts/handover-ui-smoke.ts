@@ -78,9 +78,14 @@ async function start() {
 async function openPanel(page: Page, url: string) {
   await page.goto(url);
   await page.getByText(title, { exact: true }).first().click();
-  await page.keyboard.press('Alt+6');
+  await page.getByRole('combobox', { name: 'Message', exact: true }).waitFor();
   const panel = page.getByRole('region', { name: 'Intelligent handover' });
   const toggle = panel.getByRole('button', { name: 'Intelligent handover', exact: true });
+  if (!await toggle.isVisible()) {
+    const meter = page.getByRole('button', { name: /Open the Context tab/ });
+    if (await meter.isVisible()) await meter.click();
+    else await page.keyboard.press('Alt+6');
+  }
   await toggle.waitFor();
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
   return panel;
@@ -122,6 +127,27 @@ try {
   page = await tab();
   let panel = await openPanel(page, running.url);
   await panel.getByRole('button', { name: 'Enable intelligent handover' }).click();
+  await panel.getByText('Handover settings', { exact: true }).click();
+  await panel.getByText('Usage-limit fallback', { exact: true }).click();
+  const fallback = panel.getByRole('combobox', { name: 'First fallback', exact: true });
+  const continueAfterLimit = panel.getByRole('checkbox', { name: 'Send the interrupted request automatically after switching' });
+  assert(await continueAfterLimit.isDisabled());
+  await fallback.selectOption('codex');
+  await panel.getByRole('combobox', { name: 'Second fallback', exact: true }).selectOption('opencode');
+  await panel.getByRole('combobox', { name: 'Automatic switches per task', exact: true }).selectOption('2');
+  await continueAfterLimit.check();
+  const limitPolicy = await until(async () => {
+    const { policy } = await running!.app.call('handover.overview', { sessionId });
+    return policy.continueAfterLimit ? policy : undefined;
+  }, 'opt-in usage-limit settings');
+  assert.deepEqual(limitPolicy.fallbackProviders, ['codex', 'opencode']);
+  assert.equal(limitPolicy.maxAutomaticTransitions, 2);
+  await fallback.selectOption('');
+  await until(async () => {
+    const { policy } = await running!.app.call('handover.overview', { sessionId });
+    return !policy.continueAfterLimit && !policy.fallbackProviders?.length;
+  }, 'usage-limit fallback disabled');
+  await panel.getByText('Handover settings', { exact: true }).click();
   await panel.getByRole('button', { name: 'Start task', exact: true }).click();
   const form = panel.getByRole('form', { name: 'New task' });
   await form.getByLabel('Task objective').fill(objective);

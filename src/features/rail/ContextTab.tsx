@@ -109,6 +109,7 @@ export function ContextTab({ sessionId, active }: { sessionId: string; active: b
           {session.cwd && !session.chat && !session.custom && !session.options?.readOnly &&
             <HandoverPanel key={`${projectScope}:handover`} sessionId={sessionId} active={active} settled={session.usage.turns}
               provider={session.provider} working={busy || status === 'awaiting'} requested={handoverRequest}
+              pendingId={session.agentHandover?.structuredId ?? session.moveNote?.handoverId}
               onMemory={id => setMemoryRequest({ scope: projectScope, id })} />}
           <CodebasePanel key={`${projectScope}:codebase`} sessionId={sessionId} active={active} gitRevision={gitRevision}
             onMemory={id => setMemoryRequest({ scope: projectScope, id })} />
