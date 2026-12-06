@@ -153,6 +153,18 @@ describe('input', () => {
     expect(buildInput('price is a$review', undefined, skills).filter((i) => i.type === 'skill')).toEqual([]);
   });
 
+  it('builds explicit skill inputs only from the authored span of a decorated prompt', () => {
+    const catalog = [...skills, { name: 'audit', description: 'Audit code', path: '/skills/audit/SKILL.md' }];
+    const words = '$review the change';
+    const prefix = 'Earlier conversation mentioned $audit.\n\n';
+    const suffix = '\n\nProject context quoted $audit.';
+    const input = buildInput(prefix + words + suffix, undefined, catalog, { words, start: prefix.length });
+    expect(input.filter(item => item.type === 'skill')).toEqual([{ type: 'skill', name: 'review', path: '/skills/review/SKILL.md' }]);
+    expect(input[0]).toMatchObject({ type: 'text', text: expect.stringContaining(suffix) });
+    expect(buildInput(prefix + suffix, undefined, catalog, { words: '', start: prefix.length }))
+      .toEqual([expect.objectContaining({ type: 'text' })]);
+  });
+
   it('matches a skill mention followed by punctuation, preferring the longest name', () => {
     const many = [
       { name: 'review', path: '/r' },

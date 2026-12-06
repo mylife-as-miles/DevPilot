@@ -374,9 +374,9 @@ export function buildInput(text: string, attachments: Attachment[] | undefined, 
       body += `\n\n[Attached file: ${a.path}]`;
     }
   }
-  // `$skill` mentions → explicit skill inputs so Codex loads them.
+  // An authored `$skill` mention explicitly selects a skill. Supplemental context can quote mentions.
   const seen = new Set<string>();
-  for (const m of text.matchAll(/(?:^|\s)\$([\w.:-]+)/g)) {
+  for (const m of (personal?.words ?? text).matchAll(/(?:^|\s)\$([\w.:-]+)/g)) {
     const s = matchSkill(m[1], skills);
     if (s?.path && !seen.has(s.name)) {
       seen.add(s.name);
