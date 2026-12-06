@@ -201,6 +201,11 @@ try {
   assert.equal(switchLine?.agentSwitch?.handoverId, prepared.id);
   if (process.env.DEVPILOT_HANDOVER_SCREENSHOT) await panel.screenshot({ path: process.env.DEVPILOT_HANDOVER_SCREENSHOT, animations: 'disabled' });
 
+  const followup = 'List the remaining work.';
+  assert((await running.app.call('session.send', { sessionId, text: followup })).ok);
+  const next = await until(async () => sent.find(entry => entry.provider === 'codex' && entry.text.includes(followup)), 'next personal message');
+  assert(!next.text.includes(objective), 'The accepted handover must not be delivered a second time');
+
   await running.app.call('session.switchAgent', { sessionId, provider: 'claude' });
   const reverse = await until(async () => (await running!.app.call('handover.overview', { sessionId })).transfers.find(transfer => transfer.to === 'claude' && transfer.state === 'prepared'), 'reverse switch');
   await panel.getByRole('button', { name: 'Inspect transfer' }).click();
@@ -208,7 +213,7 @@ try {
   await page.getByRole('dialog', { name: 'Cancel intelligent handover?' }).getByRole('button', { name: 'Cancel handover', exact: true }).click();
   await selection.getByText(/Cancelled · switch/).waitFor();
   assert.equal((await running.app.call('handover.overview', { sessionId })).transfers.find(transfer => transfer.id === reverse.id)?.state, 'cancelled');
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 3);
   assert.deepEqual(errors, []);
   console.log('Chromium verified task editing, evidence, switch preview, restart, accepted delivery receipt, timeline privacy and cancellation through the production bridge. Providers were controlled.');
 } finally {

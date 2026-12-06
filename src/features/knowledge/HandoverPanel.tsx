@@ -22,6 +22,7 @@ type PanelProps = {
   provider: ProviderId;
   settled: number;
   working: boolean;
+  workspaceRevision?: number;
   pendingId?: string;
   requested?: { id: string };
   onMemory(id: string): void;
@@ -31,7 +32,7 @@ function numberOptions(selected: number, options: number[]) {
   return [...new Set([...options, selected])].sort((a, b) => a - b);
 }
 
-export function HandoverPanel({ sessionId, active, provider, settled, working, pendingId, requested, onMemory }: PanelProps) {
+export function HandoverPanel({ sessionId, active, provider, settled, working, workspaceRevision, pendingId, requested, onMemory }: PanelProps) {
   const [expanded, setExpanded] = useState(!!requested || !!pendingId);
   const [overview, setOverview] = useState<HandoverOverview>();
   const [selection, setSelection] = useState<string>();
@@ -83,8 +84,8 @@ export function HandoverPanel({ sessionId, active, provider, settled, working, p
   const transfer = overview?.transfers.find(item => item.id === selection);
   const pending = overview?.transfers.find(item => item.to === provider && canCancelTransfer(item.state));
   const previewId = transfer?.state === 'prepared' ? transfer.id : undefined;
-  const requestPreview = useCallback(() => bridge.call('handover.preview', { sessionId, id: previewId }), [sessionId, previewId, revision]);
-  const preview = useGraphRequest(visible && overview?.policy.enabled && !readError && previewId ? requestPreview : undefined);
+  const requestPreview = useCallback(() => bridge.call('handover.preview', { sessionId, id: previewId }), [sessionId, previewId, revision, workspaceRevision]);
+  const preview = useGraphRequest(visible && overview?.policy.enabled && !readError && previewId ? requestPreview : undefined, 100);
   const selectionReady = !!transfer;
 
   useEffect(() => {
