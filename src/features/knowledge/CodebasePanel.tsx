@@ -169,6 +169,7 @@ export function CodebasePanel({ sessionId, active, gitRevision, onMemory }: {
             {currentCommit && <> Git revision <code title={currentCommit}>{shortCommit(currentCommit)}</code>.</>}
           </p>}
           {index && <IndexProvenance index={index} />}
+          {status.policy.context && mode === 'committed' && index && hasGeneration(index) && !index.complete && <p className="cx-note">Prompt context requires a complete committed graph.</p>}
           {status.state === 'stale' && <p className="cx-note" role="status">
             {index?.commit !== status.currentCommit
               ? <>Current commit <code title={status.currentCommit}>{shortCommit(status.currentCommit)}</code>.</>
