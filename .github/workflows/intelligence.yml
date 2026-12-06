@@ -70,6 +70,9 @@ jobs:
           node-version: 22
       - run: pnpm install --frozen-lockfile
       - run: pnpm intelligence:smoke
+      - name: Replay evidence-backed failure recurrence
+        if: matrix.runner == 'ubuntu-latest'
+        run: pnpm failures:demo
       - run: pnpm desktop:build
       - run: pnpm exec electron-builder --${{ matrix.platform }} dir --publish never --config.directories.output=release-intelligence
       - run: node scripts/intelligence-electron-smoke.mjs "${{ matrix.executable }}"

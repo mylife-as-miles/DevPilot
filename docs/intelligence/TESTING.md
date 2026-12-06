@@ -1,5 +1,19 @@
 # Verification and measurements
 
+## Learning from past failures
+
+The Phase 3 checkpoint passed all 137 selected tests before the migration. The final Phase 5 focused run passed 142. It covers normalization, recurrence, reopening, verification evidence, cross-project and worktree isolation, deletion replay, read-only sessions and paired-client restrictions. The controlled replay runs actual failing and passing test commands, rejects an unrelated pass as verification, and finds a historical episode via a code symbol after opening the project independently. The browser smoke uses built application assets and verifies enablement, evidence inspection, diagnosis correction and deletion through the real bridge. [Design and reproduction](FAILURE-LEARNING.md)
+
+The Linux x64 Electron 45.3.2 package passed its RelateDB and compiler-placement smokes. A fourth desktop launch recovered a real failed check posted through the production Codex adapter with a controlled app-server transport. The sequence also exercised Phase 1 memory and Phase 2 same-size code edits, then accepted the restored Phase 3 handover once. The real-provider preflight found Claude signed out, the Codex credential rejected by a live request and OpenCode unavailable. Windows x64, macOS x64 and arm64, and Linux arm64 await native execution. GitHub rejected all five jobs before execution due to its account billing lock. [GitHub Actions run](https://github.com/mylife-as-miles/DevPilot/actions/runs/47706691619)
+
+Warm exact lookup measured 36.80 ms p95 on a generated 250-file repository and 63.32 ms p95 on the DevPilot checkout. Related-file lookup measured 53.88 ms and 72.71 ms p95 respectively. The concurrent writer completed all 113 sampled writes across the two projects. [Benchmark workloads, tail latency and contention](FAILURE-LEARNING-BENCHMARK.md)
+
+The final full run on application source `a2093a9` passed 5,160 tests in 433 files, with 29 skipped and 15 failures. Every failure matches the named Phase 3 baseline at `8709149`. All 114 intelligence tests passed. The first full run also had a Demo file-review timeout in `seen.test.ts`. That test passed unchanged both in isolation and in the final full rerun. [Regression baseline](REGRESSION.md)
+
+```sh
+TEMP=/tmp pnpm exec vitest run --maxWorkers=3 --reporter=json --outputFile=/tmp/devpilot-failure-regression.json
+```
+
 ## Intelligent handover
 
 The Phase 3 contribution baseline passed all 343 selected tests at `009e88e`. The final packed Linux x64 application used Electron 45.3.2 and RelateDB 1.5.0. It passed the native loader and compiler-placement smoke, then ran three independent desktop launches under Xvfb. The third launch recovered a prepared handover and its checkpoint, preserved Phase 1 and Phase 2 data, and accepted one structured packet through the production Codex adapter with a controlled app-server. The earlier launch captured a same-size working edit and distinguished it from observed Demo-agent edits. [Handover design and reproduction](HANDOVER.md)

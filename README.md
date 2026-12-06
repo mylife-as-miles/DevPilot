@@ -40,6 +40,8 @@ Open **Context → Codebase graph** to index TypeScript and JavaScript. Search d
 
 Enable **Context → Intelligent handover** to checkpoint an open task. A provider switch can carry the objective, observed verification, pending work and related decisions to the next agent. Devpilot records acceptance and shows unfinished transfers after restart. Run `pnpm handover:demo` to replay a Claude-to-Codex transfer using real Git and RelateDB with controlled provider responses. [Handover setup and verification](docs/intelligence/HANDOVER.md)
 
+Use **Context → Engineering experience** to learn from observed test and build failures. Inspect unsuccessful attempts, later comparable verification, and historical applicability before repeating an investigation. Run `pnpm failures:demo` for the controlled recurrence workflow. [Failure learning and privacy](docs/intelligence/FAILURE-LEARNING.md)
+
 ## Everything else
 
 Review comments on diffs: comment on lines in the Changes tab or an edit step, then send all of them to the agent as one review.

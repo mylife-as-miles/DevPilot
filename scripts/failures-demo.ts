@@ -154,8 +154,9 @@ test('expired session preserves unauthorized response', () => assert.equal(sessi
   const connected = await app.call('failures.search', { sessionId: fresh, query: { symbol: symbol.id } });
   assert(connected.some(row => row.via === 'symbol' && row.episode.id === baseline.id));
   await run(app, fresh, 'Investigate the recurring failure in session.test.ts.');
-  const delivered = (await app.call('failures.overview', { sessionId: fresh })).advisory;
-  const boundedPrompt = deliveries.at(-1)?.includes('<failure_experience>') ?? false;
+  const delivered = deliveries.at(-1)?.match(/\n\n<failure_experience>\n[\s\S]+?\n<\/failure_experience>/)?.[0];
+  assert(delivered && delivered.includes(baseline.id), 'The next task must receive the verified historical episode.');
+  assert(Buffer.byteLength(delivered) <= 2800, 'The delivered advisory must fit the prompt budget.');
   await app.call('failures.configure', { sessionId: fresh, policy: { advisories: false } });
   await run(app, fresh, 'Investigate the recurring failure in session.test.ts again.');
   assert(!deliveries.at(-1)?.includes('<failure_experience>'));
@@ -163,7 +164,7 @@ test('expired session preserves unauthorized response', () => assert.equal(sessi
     diagnostic: baseline.signature.diagnostic, evidence: detail?.episode.verification, graphPath: 'SemanticIdentity ← declaration ← artifact ← entry → File ← FailureEpisode',
     persistence: { recurrenceLinked: true, verifiedLessonRecovered: true }, disabled: { contextBytes: 0 },
     enabled: { retrievalMs: Math.round(retrievalMs * 100) / 100, knownFailedAttempts: 1, verifiedMatches: 1,
-      advisoryDelivered: boundedPrompt, contextBytes: Buffer.byteLength(delivered?.text ?? '') } }, null, 2));
+      advisoryDelivered: true, contextBytes: Buffer.byteLength(delivered) } }, null, 2));
 } finally {
   try { await app?.dispose(); } finally { await rm(scratch, { recursive: true, force: true }); }
 }
