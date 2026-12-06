@@ -539,7 +539,7 @@ export class App {
     },
     stop: (rt) => this.stopForGood(rt),
     forecast: (rt) => this.lanes.forecast(rt),
-    land: (rt, message) => this.lanes.land(rt, message),
+    land: (rt, message) => this.landLane(rt, message),
     discard: async rt => {
       if (this.lazy.has(rt.id)) await this.hydrateAsync(rt);
       return this.lanes.discard(rt);
@@ -608,7 +608,13 @@ export class App {
     this.compactTimeoutMs = opts.compactTimeoutMs ?? COMPACT_TIMEOUT_MS;
     this.backgroundLimitMs = opts.backgroundLimitMs;
     this.store = new Store(opts.home, (session, id) => this.sessions.get(session)?.get(id));
-    this.intelligence = new Intelligence(this.store.dir, sessionId => this.emit({ type: 'intelligence.updated', sessionId }));
+    this.intelligence = new Intelligence(this.store.dir, sessionId => this.emit({ type: 'intelligence.updated', sessionId }), {
+      current: rt => {
+        const owner = this.intelligence.parentOf(rt) ?? rt;
+        return !this.disposed && this.sessions.get(owner.id) === owner;
+      },
+      onScreen: rt => this.isOnScreen(rt.id),
+    });
     this.onDispose(() => this.intelligence.dispose());
     this.tracker = new WorkTracker({ session: id => this.sessions.get(id), log: (...args) => this.log(...args) }, opts.trackProbe);
     this.delegateJournal = new DelegateJournal(this.store.dir);
@@ -989,8 +995,20 @@ export class App {
     const touched = new Set([...(before ?? []), ...(ids ?? [])]);
     for (const id of touched) {
       if (before?.has(id) === ids?.has(id)) continue;
-      try { this.sessions.get(id)?.handle?.screenChanged?.(); } catch (err) { this.log('screen change failed', err); }
+      const rt = this.sessions.get(id);
+      if (rt && ids?.has(id)) this.intelligence.code.activate(rt);
+      try { rt?.handle?.screenChanged?.(); } catch (err) { this.log('screen change failed', err); }
     }
+  }
+
+  private async landLane(rt: SessionRuntime, message?: string) {
+    const root = rt.meta.lane?.root;
+    const result = await this.lanes.land(rt, message);
+    if (result.ok) {
+      this.intelligence.code.activate(rt, true);
+      if (root) this.intelligence.code.gitChanged(root);
+    }
+    return result;
   }
 
   private delegateProvider(id: ProviderId, account?: string) {
@@ -7608,7 +7626,7 @@ export class App {
     this.register('git.worktrees', ({ cwd }) => gitWorktrees(cwd));
     this.register('git.draft', ({ sessionId, cwd }) => this.draftCommit(String(sessionId ?? ''), String(cwd ?? '')));
     this.register('lane.forecast', ({ sessionId }) => this.lanes.forecast(this.runtime(sessionId)));
-    this.register('lane.land', ({ sessionId, message }) => this.lanes.land(this.runtime(sessionId), typeof message === 'string' ? message : undefined));
+    this.register('lane.land', ({ sessionId, message }) => this.landLane(this.runtime(sessionId), typeof message === 'string' ? message : undefined));
     this.register('lane.discard', ({ sessionId }) => this.lanes.discard(this.runtime(sessionId)));
     this.register('lane.create', ({ sessionId }) => this.lanes.create(this.runtime(sessionId)));
     this.register('lane.open', ({ sessionId }) => this.lanes.open(this.runtime(sessionId)));

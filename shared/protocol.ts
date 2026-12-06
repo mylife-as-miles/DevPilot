@@ -10,7 +10,8 @@
 // ───────────────────────────── providers & auth ─────────────────────────────
 
 import type { MemoryDetail, MemoryInput, MemoryMatch, MemoryPolicy, MemorySearch, MemoryStatus } from './intelligence';
-import type { CodeFileResult, CodeIndexStatus, CodeSearchResult } from './codebase';
+import type { CodeFileResult, CodeSearchResult } from './codebase';
+import type { CodeExplore, CodeFileInspectionResult, CodeImpactResult, CodeIndexPolicy, CodeMode, CodeProductionStatus, CodeSymbolInspection } from './code-intelligence';
 
 export type ProviderId = 'claude' | 'codex' | 'opencode' | 'demo';
 
@@ -3274,11 +3275,16 @@ export interface RpcMethods {
   'intelligence.save': { params: { sessionId: string; memory: MemoryInput; replaces?: string }; result: { id: string; disposition: 'created' | 'merged' | 'superseded' } };
   'intelligence.change': { params: { sessionId: string; id: string; action: 'confirm' | 'archive' | 'forget' | 'dispute' }; result: { ok: boolean } };
   'intelligence.clear': { params: { sessionId: string; confirm: true }; result: { ok: boolean } };
-  'codebase.status': { params: { sessionId: string }; result: CodeIndexStatus };
-  'codebase.build': { params: { sessionId: string }; result: CodeIndexStatus };
-  'codebase.search': { params: { sessionId: string; query: string; limit?: number }; result: CodeSearchResult };
-  'codebase.file': { params: { sessionId: string; path: string }; result: CodeFileResult };
-  'codebase.clear': { params: { sessionId: string; confirm: true }; result: CodeIndexStatus };
+  'codebase.status': { params: { sessionId: string; mode?: CodeMode }; result: CodeProductionStatus };
+  'codebase.build': { params: { sessionId: string; mode?: CodeMode }; result: CodeProductionStatus };
+  'codebase.configure': { params: { sessionId: string; policy: Partial<CodeIndexPolicy> }; result: CodeProductionStatus };
+  'codebase.cancel': { params: { sessionId: string }; result: CodeProductionStatus };
+  'codebase.search': { params: { sessionId: string; query: string; limit?: number; mode?: CodeMode }; result: CodeSearchResult };
+  'codebase.file': { params: { sessionId: string; path: string; mode?: CodeMode }; result: CodeFileResult };
+  'codebase.inspect': { params: { sessionId: string; path: string; mode?: CodeMode }; result: CodeFileInspectionResult };
+  'codebase.symbol': { params: { sessionId: string; id: string; mode?: CodeMode }; result: CodeSymbolInspection };
+  'codebase.impact': { params: { sessionId: string; options: CodeExplore; mode?: CodeMode }; result: CodeImpactResult };
+  'codebase.clear': { params: { sessionId: string; confirm: true; mode?: CodeMode }; result: CodeProductionStatus };
   'memory.list': { params: { cwd: string; provider: ProviderId }; result: MemoryFile[] };
 
   /** The user's profile (written once from what is known when there is none yet). */

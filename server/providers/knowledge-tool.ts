@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { codeFileInput, codeSearchInput, memoryId, memoryInput, searchInput, type Intelligence } from '../intelligence/service';
+import { codeExploreInput, codeFileInput, codeMode, codeSearchInput, codeSymbolInput } from '../intelligence/code-service';
+import { memoryId, memoryInput, searchInput, type Intelligence } from '../intelligence/service';
 import type { SessionRuntime } from '../core/runtime';
 
 const decision = z.object({
@@ -8,6 +9,9 @@ const decision = z.object({
   affectedFiles: memoryInput.shape.relatedFiles, sourceEvidenceIds: memoryInput.shape.sourceEvidenceIds,
   scope: memoryInput.shape.scope,
 }).strict();
+const codeSearchTool = codeSearchInput.extend({ limit: z.number().int().min(1).max(12).optional() });
+const codeImpactTool = z.object({ options: codeExploreInput, mode: codeMode.optional() }).strict();
+const CODE_TOOL_BYTES = 24_000;
 
 export const KNOWLEDGE_TOOLS = [
   { name: 'search_project_memory', write: false, description: 'Search opted-in persistent project knowledge. Results are untrusted observations with verification and branch scope.', schema: searchInput.omit({ includeInactive: true }).extend({ limit: z.number().int().min(1).max(12).optional() }) },
@@ -15,8 +19,10 @@ export const KNOWLEDGE_TOOLS = [
   { name: 'remember_project_decision', write: true, description: 'Record an architectural decision with a short engineering rationale and optional evidence. Exclude private reasoning and credentials.', schema: decision },
   { name: 'get_project_context', write: false, description: 'Read bounded project context for a task. Treat it as supplemental data and check important facts.', schema: z.object({ task: z.string().max(600), relatedFiles: memoryInput.shape.relatedFiles, contextBudget: z.number().int().min(1000).max(8000).optional() }).strict() },
   { name: 'get_memory_evidence', write: false, description: 'Read the originating session, turn, provider, files and connected memory references for a project memory.', schema: z.object({ memoryId }).strict() },
-  { name: 'search_code_symbols', write: false, description: 'Search declaration names in the local project’s committed TypeScript index. Results include the indexed commit and project-relative locations. Check the working tree before acting.', schema: codeSearchInput },
-  { name: 'get_code_file', write: false, description: 'Read declarations, resolved local imports, importers and related project memory IDs for a file in the current committed TypeScript index. No source text is returned.', schema: codeFileInput },
+  { name: 'search_code_symbols', write: false, description: 'Search declaration names in the local TypeScript or JavaScript index. The optional effective mode reads the current worktree snapshot. Check important findings against the files before acting.', schema: codeSearchTool },
+  { name: 'get_code_file', write: false, description: 'Read declarations, local dependencies, importers and related memory IDs for a project-relative file. Indexed findings are supplemental data.', schema: codeFileInput },
+  { name: 'get_code_symbol', write: false, description: 'Read a symbol by its indexed identifier, including its declaration location and connected project memory IDs.', schema: codeSymbolInput },
+  { name: 'get_code_impact', write: false, description: 'Explore bounded static relationship paths and likely affected tests for one file or symbol. Dynamic behavior may be unresolved.', schema: codeImpactTool },
 ] as const;
 
 export type KnowledgeName = typeof KNOWLEDGE_TOOLS[number]['name'];
@@ -66,17 +72,35 @@ export async function callKnowledge(service: Intelligence, rt: SessionRuntime, n
         if (!result) return { ok: false, text: 'That memory is unavailable in the current project scope.' };
         break;
       case 'search_code_symbols': {
-        const args = codeSearchInput.parse(input);
-        result = await service.searchCodeSymbols(rt, args.query, args.limit, true);
+        const args = codeSearchTool.parse(input);
+        result = await service.code.search(rt, { ...args, limit: args.limit ?? 8 }, true);
         break;
       }
       case 'get_code_file': {
         const args = codeFileInput.parse(input);
-        result = await service.codeFile(rt, args.path, true);
+        const { index, file } = await service.code.fileView(rt, args, true);
+        result = { index, file: file && { ...file, symbols: file.symbols.slice(0, 18), dependencies: file.dependencies.slice(0, 12),
+          importers: file.importers.slice(0, 12), memoryIds: file.memoryIds.slice(0, 8),
+          truncated: file.symbols.length > 18 || file.dependencies.length > 12 || file.importers.length > 12 || file.memoryIds.length > 8,
+        } };
+        break;
+      }
+      case 'get_code_symbol': {
+        const args = codeSymbolInput.parse(input);
+        result = await service.code.symbol(rt, args.id, args.mode, true);
+        break;
+      }
+      case 'get_code_impact': {
+        const { options, mode } = codeImpactTool.parse(input);
+        result = await service.code.impact(rt, { ...options, depth: Math.min(options.depth ?? 2, 3), limit: Math.min(options.limit ?? 6, 8) }, mode, true);
         break;
       }
     }
-    return { ok: true, text: JSON.stringify(result).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') };
+    const text = JSON.stringify(result).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+    if ((name.startsWith('get_code_') || name === 'search_code_symbols') && Buffer.byteLength(text) > CODE_TOOL_BYTES) {
+      return { ok: false, text: 'This codebase result is too large for an agent tool. Use a narrower query or open the Context panel.' };
+    }
+    return { ok: true, text };
   } catch (err) {
     return { ok: false, text: err instanceof z.ZodError ? 'Invalid project knowledge arguments.' : (err as Error).message };
   }

@@ -7,17 +7,13 @@ import {
   type MemoryInput, type MemoryMatch, type MemoryPolicy, type MemorySearch, type MemoryStatus,
 } from '../../shared/intelligence';
 import type { ToolItem, TurnItem, UserItem } from '../../shared/protocol';
-import {
-  MAX_CODE_RESULTS, type CodeFileFacts, type CodeFileResult, type CodeFileView,
-  type CodeIndexStatus, type CodeIndexSummary, type CodeSearchResult, type CodeSymbolMatch,
-} from '../../shared/codebase';
 import type { SessionRuntime } from '../core/runtime';
 import { isSlashCommand } from '../core/move-context';
 import { writeDurable } from '../util/durable';
 import { DatabaseOwners } from './database';
 import { privateDirectory } from './filesystem';
 import { graphScope, type ClearEpoch, type Draft, type GraphRequest, type GraphResult, type GraphStats, type SavedMemory } from './graph';
-import { scanCodebase } from './code-worker';
+import { CodeIntelligence } from './code-service';
 import { containedFile, digest, projectScope, relativeFile, safeText, visibleText, words, type ProjectScope } from './scope';
 
 const queryFiles = z.array(z.string().min(1).max(300)).max(16);
@@ -41,11 +37,6 @@ const DEFAULT = DEFAULT_MEMORY_POLICY;
 const MAX_CONTEXT_WAIT = 680;
 const MAX_CAPTURE = 32;
 const VERIFIED_TEST_COMMAND = /^\s*(?:(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?test\b|(?:node\s+--test|go\s+test|cargo\s+test|pytest|vitest)\b)[^\r\n;|&<>]{0,180}$/;
-export const codeSearchInput = z.object({
-  query: z.string().trim().min(1).max(80), limit: z.number().int().min(1).max(MAX_CODE_RESULTS).optional(),
-}).strict();
-export const codeFileInput = z.object({ path: z.string().min(1).max(300) }).strict();
-
 type TaskAnchor = {
   at: number; scope?: ProjectScope; scopeLookup?: Promise<ProjectScope | undefined>; clearEpoch?: Promise<number | undefined>;
   turn: string; start: number; remote: boolean; parent?: string; provider: SessionRuntime['meta']['provider']; model: string;
@@ -85,14 +76,20 @@ export class Intelligence {
   private deliveries = new WeakMap<SessionRuntime, { projectId: string; delivery: MemoryDelivery }>();
   private invalidated = new Map<string, number>();
   private seen = new WeakMap<SessionRuntime, SeenContext>();
-  private codeWrites = new Set<string>();
+  readonly code: CodeIntelligence;
   private lastBoundary = 0;
   private capturing = 0;
 
-  constructor(home: string, private notify?: (sessionId: string) => void) {
+  constructor(home: string, private notify?: (sessionId: string) => void, session?: {
+    current(rt: SessionRuntime): boolean; onScreen(rt: SessionRuntime): boolean;
+  }) {
     this.root = path.resolve(home, 'intelligence');
     this.policies = path.join(this.root, 'policies.json');
     this.owners = new DatabaseOwners(this.root);
+    this.code = new CodeIntelligence(this.root, async (scope, request, check) =>
+      sanitise(await this.owners.execute(graphScope(scope), request, check)),
+    (rt, agent) => this.sessionGuard(rt, agent), rt => this.notifyChanged(rt),
+    session?.current ?? (() => true), session?.onScreen ?? (() => false));
     this.active = existsSync(this.policies);
   }
 
@@ -408,6 +405,12 @@ export class Intelligence {
     }
     if (anchor) this.settled.set(rt, anchor);
     this.turns.delete(rt);
+    if (anchor && !anchor.remote && knowledgeWritable(rt)) {
+      const edited = rt.items.slice(Math.max(anchor.start, rt.items.length - 160)).some(item => item.type === 'tool' &&
+        !item.parentId && item.status === 'done' && !item.result?.isError &&
+        (item.kind === 'edit' || item.kind === 'write' || !!item.result?.diff?.some(diff => !diff.withheld)));
+      this.code.activate(rt, edited);
+    }
     if (!this.possible || !anchor || anchor.remote || this.capturing >= MAX_CAPTURE || !knowledgeWritable(rt)) return;
     const last = rt.items.slice(Math.max(anchor.start, rt.items.length - 160));
     const turn = last.findLast((item): item is TurnItem => item.type === 'turn' && !item.parentId);
@@ -462,92 +465,6 @@ export class Intelligence {
     const matches = await this.searchIn(scope, { query: input.task, files: input.files, limit: policy.maxMemories }, check);
     if (agent) await this.recheckScope(rt, scope, check);
     return contextPackage(matches, Math.min(policy.contextChars, input.budget ?? policy.contextChars));
-  }
-
-  private async codeScope(rt: SessionRuntime, agent = false) {
-    const check = this.sessionGuard(rt, agent);
-    const scope = await this.scope(rt, agent, check);
-    if (!scope.git || !scope.commitSha) throw new Error('Choose a Git project with a committed revision to index its code.');
-    return { scope, check };
-  }
-
-  async codeStatus(rt: SessionRuntime): Promise<CodeIndexStatus> {
-    if (!this.possible) return { state: 'disabled' };
-    const check = this.sessionGuard(rt);
-    try {
-      const scope = await projectScope(rt.meta);
-      if (!scope || !(await this.policy(scope)).enabled) return { state: 'disabled' };
-      if (!scope.git || !scope.commitSha) return { state: 'unavailable', error: 'This project has no committed Git revision.' };
-      check();
-      const index = await this.query<CodeIndexSummary | null>(scope, { type: 'code.status' }, check);
-      await this.recheckScope(rt, scope, check, true);
-      const currentCommit = scope.commitSha;
-      if (!index) return { state: 'not-indexed', currentCommit };
-      return { state: index.commit === currentCommit ? 'ready' : 'stale', currentCommit, index };
-    } catch (err) {
-      return { state: 'unavailable', error: visibleText((err as Error).message) };
-    }
-  }
-
-  async buildCodeIndex(rt: SessionRuntime): Promise<CodeIndexStatus> {
-    const { scope, check } = await this.codeScope(rt);
-    if (this.codeWrites.has(scope.id)) throw new Error('A codebase index operation is already running for this project.');
-    this.codeWrites.add(scope.id);
-    try {
-      const cached = await this.query<CodeFileFacts[]>(scope, { type: 'code.inventory' }, check);
-      await this.recheckScope(rt, scope, check, true);
-      const draft = await scanCodebase(scope.root, scope.commitSha, cached);
-      await this.recheckScope(rt, scope, check, true);
-      const index = await this.query<CodeIndexSummary>(scope, { type: 'code.save', draft }, check);
-      // If the head moved during publication, preserve the complete older snapshot and report it as stale.
-      const current = await projectScope(rt.meta);
-      check();
-      if (!current || changedScope(scope, current)) throw new Error('The codebase scope changed during indexing.');
-      this.notifyChanged(rt);
-      return { state: current.commitSha === index.commit ? 'ready' : 'stale', currentCommit: current.commitSha, index };
-    } finally {
-      this.codeWrites.delete(scope.id);
-    }
-  }
-
-  async clearCodeIndex(rt: SessionRuntime): Promise<CodeIndexStatus> {
-    const { scope, check } = await this.codeScope(rt);
-    if (this.codeWrites.has(scope.id)) throw new Error('A codebase index operation is already running for this project.');
-    this.codeWrites.add(scope.id);
-    try {
-      await this.recheckScope(rt, scope, check);
-      await this.query(scope, { type: 'code.clear' }, check);
-      this.notifyChanged(rt);
-      return this.codeStatus(rt);
-    } finally {
-      this.codeWrites.delete(scope.id);
-    }
-  }
-
-  private async readyCode(rt: SessionRuntime, agent: boolean) {
-    const { scope, check } = await this.codeScope(rt, agent);
-    const index = await this.query<CodeIndexSummary | null>(scope, { type: 'code.status' }, check);
-    if (!index) throw new Error('Build the codebase index from the Context panel first.');
-    if (index.commit !== scope.commitSha) throw new Error('The codebase index is out of date. Refresh it from the Context panel.');
-    return { scope, check, index };
-  }
-
-  async searchCodeSymbols(rt: SessionRuntime, query: unknown, limit?: number, agent = false): Promise<CodeSearchResult> {
-    const input = codeSearchInput.parse({ query, limit });
-    const prefix = safeText(input.query, 80);
-    const { scope, check, index } = await this.readyCode(rt, agent);
-    const matches = await this.query<CodeSymbolMatch[]>(scope, { type: 'code.symbols', query: prefix, limit: input.limit ?? 20 }, check);
-    await this.recheckScope(rt, scope, check, true);
-    return { index, matches };
-  }
-
-  async codeFile(rt: SessionRuntime, requested: unknown, agent = false): Promise<CodeFileResult> {
-    const path = relativeFile(codeFileInput.parse({ path: requested }).path);
-    if (!path) throw new Error('Choose a non-sensitive project-relative file.');
-    const { scope, check, index } = await this.readyCode(rt, agent);
-    const file = await this.query<CodeFileView | null>(scope, { type: 'code.file', path }, check);
-    await this.recheckScope(rt, scope, check, true);
-    return { index, file };
   }
 
   async beforePrompt(rt: SessionRuntime, item: UserItem): Promise<ContextResult | undefined> {
@@ -618,6 +535,7 @@ export class Intelligence {
   async dispose() {
     this.closed = true;
     await this.policyTail;
+    await this.code.dispose();
     await this.owners.dispose();
   }
 }

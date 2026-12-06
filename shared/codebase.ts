@@ -1,3 +1,5 @@
+import type { CodeSymbolResult, SemanticSymbol } from './code-intelligence';
+
 export const MAX_CODE_FILES = 350;
 export const MAX_CODE_SYMBOLS = 4000;
 export const MAX_CODE_FILE_SYMBOLS = 100;
@@ -36,13 +38,11 @@ export interface CodeIndexSummary {
   indexedAt: number;
 }
 
-export interface CodeSymbolMatch extends CodeSymbol {
-  path: string;
-}
+export type CodeSymbolMatch = CodeSymbol & { path: string } | CodeSymbolResult;
 
 export interface CodeFileView {
   path: string;
-  symbols: CodeSymbol[];
+  symbols: (CodeSymbol | SemanticSymbol)[];
   dependencies: string[];
   importers: string[];
   memoryIds: string[];

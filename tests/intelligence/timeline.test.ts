@@ -34,6 +34,8 @@ it.each([
   ['codex', 'get_project_context', 'Read project context'],
   ['claude', 'mcp__sable__get_code_file', 'Read code file relationships'],
   ['codex', 'search_code_symbols', 'Search code symbols'],
+  ['claude', 'mcp__sable__get_code_impact', 'Explore code impact'],
+  ['codex', 'get_code_symbol', 'Read a code symbol'],
 ] as const)('keeps %s knowledge contents out of live steps, events and mobile projections (%s)', (provider, name, title) => {
   const { rt, events } = runtime(provider);
   const raw = { ...privateTool(name), status: 'running' as const };

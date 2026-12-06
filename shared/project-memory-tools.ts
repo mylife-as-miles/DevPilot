@@ -8,6 +8,8 @@ const TITLES = {
   get_memory_evidence: 'Read memory evidence',
   search_code_symbols: 'Search code symbols',
   get_code_file: 'Read code file relationships',
+  get_code_symbol: 'Read a code symbol',
+  get_code_impact: 'Explore code impact',
 } as const;
 
 const MCP_PREFIX = 'mcp__sable__';

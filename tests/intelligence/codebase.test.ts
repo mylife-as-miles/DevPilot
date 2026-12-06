@@ -56,8 +56,7 @@ it('indexes committed TypeScript through the local bridge and shares file anchor
     const sessionId = (await current.call('session.create', { provider: 'demo', cwd, title: 'Checkout', mode: 'default' })).session.id;
     const params = { sessionId };
     const cloneId = (await current.call('session.create', { provider: 'demo', cwd: clone, title: 'Clone', mode: 'default' })).session.id;
-    expect(await current.call('codebase.status', params)).toEqual({ state: 'disabled' });
-    await expect(current.call('codebase.build', params)).rejects.toThrow(/disabled/i);
+    expect(await current.call('codebase.status', params)).toMatchObject({ state: 'not-indexed', policy: { enabled: true, automatic: false } });
     await current.call('intelligence.policy', { ...params, policy: { enabled: true } });
     const { id } = await current.call('intelligence.save', { ...params, memory });
     expect(await current.call('codebase.status', params)).toMatchObject({ state: 'not-indexed', currentCommit: firstCommit });
@@ -96,7 +95,7 @@ it('indexes committed TypeScript through the local bridge and shares file anchor
     const nextCommit = git(cwd, 'rev-parse', 'HEAD');
     expect(await current.call('codebase.status', params)).toMatchObject({ state: 'stale', currentCommit: nextCommit, index: { commit: firstCommit } });
     await expect(current.call('codebase.search', { ...params, query: 'quo' })).rejects.toThrow(/out of date/i);
-    expect(await current.call('codebase.build', params)).toMatchObject({ state: 'ready', index: { commit: nextCommit, parsed: 1 } });
+    expect(await current.call('codebase.build', params)).toMatchObject({ state: 'ready', index: { commit: nextCommit, reused: 1 } });
 
     await current.dispose();
     current = open();
@@ -118,7 +117,7 @@ it('indexes committed TypeScript through the local bridge and shares file anchor
 
 it('keeps codebase operations outside both remote method allowlists', () => {
   expect(PHONE_METHODS.some(method => method.startsWith('codebase.'))).toBe(false);
-  for (const name of ['status', 'search', 'file', 'build', 'clear'] as const) {
+  for (const name of ['status', 'search', 'file', 'build', 'configure', 'cancel', 'inspect', 'symbol', 'impact', 'clear'] as const) {
     expect(WEB_DESK[`codebase.${name}`].allow).toBe(false);
   }
 });

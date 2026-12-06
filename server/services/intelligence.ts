@@ -18,12 +18,18 @@ export function registerIntelligence(app: App) {
     await service.clear(app.runtime(sessionId));
     return { ok: true };
   });
-  app.register('codebase.status', ({ sessionId }) => service.codeStatus(app.runtime(sessionId)));
-  app.register('codebase.build', ({ sessionId }) => service.buildCodeIndex(app.runtime(sessionId)));
-  app.register('codebase.search', ({ sessionId, query, limit }) => service.searchCodeSymbols(app.runtime(sessionId), query, limit));
-  app.register('codebase.file', ({ sessionId, path }) => service.codeFile(app.runtime(sessionId), path));
-  app.register('codebase.clear', ({ sessionId, confirm }) => {
+  const code = service.code;
+  app.register('codebase.status', ({ sessionId, mode }) => code.status(app.runtime(sessionId), mode));
+  app.register('codebase.build', ({ sessionId, mode }) => code.build(app.runtime(sessionId), mode));
+  app.register('codebase.configure', ({ sessionId, policy }) => code.configure(app.runtime(sessionId), policy));
+  app.register('codebase.cancel', ({ sessionId }) => code.cancel(app.runtime(sessionId)));
+  app.register('codebase.search', ({ sessionId, query, limit, mode }) => code.search(app.runtime(sessionId), { query, limit, mode }));
+  app.register('codebase.file', ({ sessionId, path, mode }) => code.fileView(app.runtime(sessionId), { path, mode }));
+  app.register('codebase.inspect', ({ sessionId, path, mode }) => code.inspect(app.runtime(sessionId), path, mode));
+  app.register('codebase.symbol', ({ sessionId, id, mode }) => code.symbol(app.runtime(sessionId), id, mode));
+  app.register('codebase.impact', ({ sessionId, options, mode }) => code.impact(app.runtime(sessionId), options, mode));
+  app.register('codebase.clear', ({ sessionId, confirm, mode }) => {
     if (confirm !== true) throw new Error('Confirm removing this codebase index.');
-    return service.clearCodeIndex(app.runtime(sessionId));
+    return code.clear(app.runtime(sessionId), mode);
   });
 }

@@ -758,5 +758,9 @@ export function registerGit(app: App) {
   app.register('git.status', ({ cwd }) => gitStatus(cwd));
   app.register('git.diff', ({ cwd, path: file, staged }) => gitDiff(cwd, file, staged));
   app.register('git.branches', ({ cwd }) => gitBranches(cwd));
-  app.register('git.commit', ({ cwd, message }) => gitCommit(cwd, typeof message === 'string' ? message : ''));
+  app.register('git.commit', async ({ cwd, message }) => {
+    const result = await gitCommit(cwd, typeof message === 'string' ? message : '');
+    if (result.ok) app.intelligence.code.gitChanged(cwd);
+    return result;
+  });
 }
