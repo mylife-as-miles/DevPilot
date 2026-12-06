@@ -17,6 +17,7 @@ import {
 const MAX_SCANS = 2;
 const SCAN_MS = 30_000;
 const ANALYSIS_MS = 240_000;
+const ANALYSIS_HEAP_MB = 1152;
 const DETACHED = process.platform !== 'win32';
 const SCAN_FAILED = 'Devpilot could not scan the selected Git commit.';
 let scans = 0;
@@ -139,7 +140,7 @@ export async function streamCodebase(root: string, commit: string, options: Code
   if (!path.isAbsolute(payload.root)) throw new Error('The codebase needs an absolute repository path.');
   const json = JSON.stringify(payload);
   if (!withinMessageLimit(json, CODE_BATCH_BYTES)) throw new Error('The codebase options exceed the worker limit.');
-  const child = await launch(root, 640, signal);
+  const child = await launch(root, ANALYSIS_HEAP_MB, signal);
   return new Promise((resolve, reject) => {
     let manifest: CodeManifest | undefined;
     let done = false;
@@ -202,8 +203,9 @@ export async function streamCodebase(root: string, commit: string, options: Code
     }
     child.on('message', message => { void receive(message).catch(fail); });
     child.once('error', () => fail(new Error(SCAN_FAILED)));
-    child.once('close', status => {
+    child.once('close', (status, endedBy) => {
       if (settled) return;
+      if (endedBy === 'SIGABRT') return fail(new Error('The code analysis worker stopped. Try indexing fewer directories.'));
       if (status !== 0 || !done || !manifest) return fail(new Error(SCAN_FAILED));
       finish();
       resolve(manifest);

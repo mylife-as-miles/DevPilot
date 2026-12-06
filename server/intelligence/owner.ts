@@ -81,6 +81,7 @@ process.on('message', async ({ seq, scope, request }: OwnerRequest) => {
       : stage === 'open' ? 'The project memory store could not be opened.'
       : stage === 'schema' ? 'The project memory schema could not be initialized.'
       : /^(?:A related memory|That memory|Choose an active memory|Memory is outside)/.test(message) ? message
+      : message === 'The code generation exceeds the project metadata budget. Index fewer directories.' ? message
       : 'RelateDB could not complete the memory operation.';
     process.send?.({ seq, error }, () => { if (stage !== 'query' || !usable) process.exit(1); });
   } finally {

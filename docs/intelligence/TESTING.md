@@ -1,5 +1,13 @@
 # Verification and measurements
 
+## Production codebase intelligence
+
+The production continuation starts from `2a15239` and retains Phase 1's checkpoint at `acda4c8`. The contribution baseline passed all 169 targeted tests before changes. The production tests cover schema 1 and 2 migration, staged generations, cancellation, partial coverage, shared file and symbol anchors, project and worktree isolation, path filtering after restart, scheduler pause and resume, case-specific semantic resolution and prompt delivery. [Codebase architecture and commands](CODEBASE.md)
+
+The Linux x64 Electron 45.3.2 package passed the isolated native-resource smoke and the desktop restart smoke. It recovered a TypeScript-to-JavaScript call site and its linked memory, indexed a same-size and same-mtime worktree edit, and retained the original committed view. The Chromium smoke exercised real Git and RelateDB through Devpilot’s bridge, including history, evidence freshness, and the actual delivered code context.
+
+The new developer command `pnpm codebase:demo` is a deterministic replay. It uses Claude and Codex session identities and the production tool dispatcher. Live authenticated provider behavior and native runs on Windows, macOS and Linux arm64 remain outstanding.
+
 ## Reproduce the checks
 
 ```sh

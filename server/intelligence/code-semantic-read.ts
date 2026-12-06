@@ -166,11 +166,17 @@ export class SemanticReader {
     const incoming = direction === 'incoming';
     const params = { generation: this.index.generation, keys, limit: EDGE_LIMIT };
     if (!symbols) {
+      if (incoming) return this.query<Neighbor>(`
+        UNWIND $keys AS key
+        MATCH (site:SemanticImport {target:key})<-[:OBSERVED_IMPORT]-(:SemanticArtifact)
+          <-[:USES_ARTIFACT]-(target:SemanticEntry)<-[:HAS_SEMANTIC_ENTRY]-${GEN}
+        RETURN key AS origin, target.path AS path, target.layer AS layer, target.test AS test, target.unresolved AS unresolved,
+          'imports' AS via, site.line AS line, site.column AS column ORDER BY origin, path, line, column LIMIT $limit`, params);
       return this.query<Neighbor>(`
         UNWIND $keys AS key
         MATCH ${ENTRIES}-[:USES_ARTIFACT]->(:SemanticArtifact)-[:OBSERVED_IMPORT]->(site:SemanticImport)
-        WHERE ${incoming ? 'site.target' : 'e.path'} = key
-        MATCH (g)-[:HAS_SEMANTIC_ENTRY]->(target:SemanticEntry) WHERE target.path = ${incoming ? 'e.path' : 'site.target'}
+        WHERE e.path = key
+        MATCH (g)-[:HAS_SEMANTIC_ENTRY]->(target:SemanticEntry) WHERE target.path = site.target
         RETURN key AS origin, target.path AS path, target.layer AS layer, target.test AS test, target.unresolved AS unresolved,
           'imports' AS via, site.line AS line, site.column AS column ORDER BY origin, path, line, column LIMIT $limit`, params);
     }

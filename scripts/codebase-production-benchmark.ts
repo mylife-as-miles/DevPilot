@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { execFile, execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
@@ -74,17 +74,31 @@ async function bytesOf(directory: string): Promise<number> {
   return bytes;
 }
 
-async function descendantRss(pid: number, depth = 0): Promise<number> {
-  if (process.platform !== 'linux' || depth >= 4) return 0;
-  const [status, threads] = await Promise.all([
-    readFile(`/proc/${pid}/status`, 'utf8').catch(() => ''),
-    readdir(`/proc/${pid}/task`).catch(() => []),
-  ]);
-  const childLists = await Promise.all(threads.map(thread =>
-    readFile(`/proc/${pid}/task/${thread}/children`, 'utf8').catch(() => '')));
-  const children = [...new Set(childLists.join(' ').trim().split(/\s+/).map(Number).filter(id => id > 0))];
-  return Number(status.match(/^VmRSS:\s+(\d+)/m)?.[1] ?? 0) * 1024 +
-    (await Promise.all(children.map(id => descendantRss(id, depth + 1)))).reduce((a, b) => a + b, 0);
+function descendantRss(root: number): Promise<number> {
+  if (process.platform !== 'linux') return Promise.resolve(0);
+  return new Promise(resolve => execFile('/bin/ps', ['-eo', 'pid=,ppid=,rss='], {
+    encoding: 'utf8', timeout: 800, maxBuffer: 512_000,
+  }, (error, stdout) => {
+    if (error) return resolve(0);
+    const children = new Map<number, number[]>();
+    const rss = new Map<number, number>();
+    for (const line of stdout.trim().split('\n')) {
+      const [pid, parent, kib] = line.trim().split(/\s+/).map(Number);
+      if (!pid || !Number.isFinite(kib)) continue;
+      const siblings = children.get(parent) ?? [];
+      siblings.push(pid);
+      children.set(parent, siblings);
+      rss.set(pid, kib);
+    }
+    const pending = [root];
+    let total = 0;
+    while (pending.length) {
+      const pid = pending.pop()!;
+      total += rss.get(pid) ?? 0;
+      pending.push(...(children.get(pid) ?? []));
+    }
+    resolve(total * 1024);
+  }));
 }
 
 function indexed(result: CodeProductionStatus) {
@@ -131,7 +145,7 @@ async function benchmark(size: number) {
       sampling = true;
       peakBridge = Math.max(peakBridge, process.memoryUsage.rss());
       void descendantRss(process.pid).then(bytes => { peakTree = Math.max(peakTree, bytes); }).finally(() => { sampling = false; });
-    }, 60);
+    }, 120);
     const concurrent: number[] = [];
     const competingWrites: number[] = [];
     let busy = true;

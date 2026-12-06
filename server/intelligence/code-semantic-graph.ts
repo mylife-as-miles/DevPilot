@@ -216,9 +216,12 @@ export class SemanticGraph {
     const prepared = files.map(file => {
       validateFile(file);
       if (generation.mode === 'committed' && file.layer !== 'committed') throw new Error('Invalid committed code layer.');
-      const { layer: _layer, ...facts } = file;
+      const { layer: _layer, relations, ...facts } = file;
       const payload = JSON.stringify(facts);
-      return { file, payload, artifact: digest(payload), entry: digest(id, file.path), metadata: Buffer.byteLength(payload) };
+      // Sites persist as native graph relationships. Copying their string IDs and locations into
+      // the file payload also would charge and store the same information twice.
+      const artifact = digest(payload, JSON.stringify(relations));
+      return { file, payload, artifact, entry: digest(id, file.path), metadata: Buffer.byteLength(payload) + relations.length * 48 };
     });
     const entries = await this.query<{ entry: string; artifact: string; layer: string }>(`
       UNWIND $ids AS id MATCH (e:SemanticEntry {id:id})-[:USES_ARTIFACT]->(a:SemanticArtifact)
@@ -235,9 +238,11 @@ export class SemanticGraph {
     const bytes = generation.bytes + fresh.reduce((sum, row) => sum + row.file.bytes, 0);
     const addedMetadata = fresh.reduce((sum, row) => sum + row.metadata, 0);
     const [budget] = await this.query<{ metadata: number }>('MATCH (g:SemanticGeneration) RETURN sum(g.metadata) AS metadata');
-    if (generation.files + fresh.length > manifest.fileCount || bytes > manifest.sourceBytes ||
-        generation.metadata + addedMetadata > MAX_METADATA || budget.metadata + addedMetadata > PROJECT_METADATA) {
-      throw new Error('The code generation exceeds its declared or project storage budget.');
+    if (generation.files + fresh.length > manifest.fileCount || bytes > manifest.sourceBytes) {
+      throw new Error('The code generation exceeded its declared manifest.');
+    }
+    if (generation.metadata + addedMetadata > MAX_METADATA || budget.metadata + addedMetadata > PROJECT_METADATA) {
+      throw new Error('The code generation exceeds the project metadata budget. Index fewer directories.');
     }
     const cached = await this.query<{ id: string }>(`
       UNWIND $ids AS id MATCH (a:SemanticArtifact {id:id}) RETURN a.id AS id`, { ids: fresh.map(row => row.artifact) });
