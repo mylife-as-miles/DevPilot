@@ -8,7 +8,7 @@ import type { CodeGenerationSummary } from '../../shared/code-intelligence';
 import {
   DEFAULT_HANDOVER_POLICY, HANDOVER_MAX_BYTES, HANDOVER_VERSION, type CheckpointReason, type HandoverCheckpoint,
   type HandoverCode, type HandoverManifest, type HandoverMemory, type HandoverOverview, type HandoverPolicy,
-  type HandoverState, type HandoverTask, type HandoverTransfer, type HandoverWorkspace, type TaskRequirement,
+  type HandoverState, type HandoverTask, type HandoverTransfer, type HandoverWorkspace, type TaskProgress, type TaskRequirement,
 } from '../../shared/handover';
 import type { MemoryMatch } from '../../shared/intelligence';
 import type { ProviderId, SessionMeta, Todo, UserItem } from '../../shared/protocol';
@@ -294,8 +294,10 @@ export class IntelligentHandover {
       checkpoint.symbols = [...new Set([...checkpoint.symbols, ...prior.symbols])].slice(0, 10);
       checkpoint.candidateRequirement ??= prior.candidateRequirement;
     }
-    if (contribution) checkpoint.progress = [{ text: contribution.text, source: 'delegate',
-      state: contribution.outcome === 'done' ? 'unknown' : 'blocked' }, ...checkpoint.progress].slice(0, 18);
+    if (contribution) {
+      const progress: TaskProgress = { text: contribution.text, source: 'delegate', state: contribution.outcome === 'done' ? 'unknown' : 'blocked' };
+      checkpoint.progress = [progress, ...checkpoint.progress].slice(0, 18);
+    }
     await this.verify(rt, resolved, true);
     const saved = await this.query<HandoverCheckpoint | null>(scope, { type: 'handover.checkpoint', checkpoint, retention: policy.retention }, check);
     if (saved) this.notify(rt);

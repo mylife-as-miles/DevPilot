@@ -5922,7 +5922,7 @@ export class App {
       ultracode: keeps ? target!.ultracode : undefined,
       options: keeps ? target!.options : withDefaultOptions(provider, settings.sessionOptions?.[provider]),
       movedFrom: undefined,
-      ...(opts.limit ? { limitWait: undefined, queuePaused: true as const } : {}),
+      ...(opts.limit ? { limitWait: undefined, queuePaused: 'ended' as const } : {}),
       returnModels: undefined,
       returnAt: undefined,
       remote: undefined,
