@@ -5,7 +5,8 @@ import {
   type CodeMode, type CodeNode, type CodePath, type CodeRelationKind, type CodeSymbolResult,
 } from '@shared/code-intelligence';
 import { showRailFile } from '@/state/actions';
-import { codebase, hasGeneration, indexIdentity } from './codebase-client';
+import { codebase, hasGeneration, indexIdentity, useGraphRequest } from './codebase-client';
+import { CodeFileHistory } from './CodeGraphProvenance';
 
 const SEARCH_LIMIT = 24;
 const MEMORY_TITLE_LIMIT = 8;
@@ -13,26 +14,6 @@ const layerNames: Record<CodeLayer, string> = { committed: 'Committed', staged: 
 const readable = (value: string) => value.replaceAll('_', ' ');
 
 type Target = { type: 'file'; path: string } | { type: 'symbol'; path: string; id: string; name: string };
-type Load<T> = () => Promise<T>;
-
-function useGraphRequest<T>(load: Load<T> | undefined, delay = 0, onError?: () => void) {
-  const [result, setResult] = useState<{ load: Load<T>; value?: T; error?: string }>();
-  useEffect(() => {
-    if (!load) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      load().then(value => {
-        if (live) setResult({ load, value });
-      }).catch((error: Error) => {
-        if (!live) return;
-        setResult({ load, error: error.message });
-        onError?.();
-      });
-    }, delay);
-    return () => { live = false; clearTimeout(timer); };
-  }, [load, delay, onError]);
-  return result?.load === load ? result : undefined;
-}
 
 function checkIndex<T extends { index: CodeIndexSummary }>(expected: string, result: T): T {
   if (indexIdentity(result.index) !== expected) throw new Error('The codebase graph changed. Check its status and try again.');
@@ -97,7 +78,7 @@ export function CodeGraphExplorer({ sessionId, mode, active, index, onUpdate, on
     <details className="cg-links">
       <summary>Find a file by path</summary>
       <form className="cg-controls" onSubmit={inspectFile}>
-        <input className="cg-input" aria-label="Project-relative file path" placeholder="src/checkout.ts" maxLength={500} required value={path} onChange={event => setPath(event.target.value)} />
+        <input className="cg-input" aria-label="Project-relative file path" placeholder="src/checkout.ts" maxLength={300} required value={path} onChange={event => setPath(event.target.value)} />
         <button type="submit" className="btn btn-sm">Inspect file</button>
       </form>
     </details>
@@ -134,6 +115,7 @@ export function CodeGraphExplorer({ sessionId, mode, active, index, onUpdate, on
       {file && <FileDetails file={file} inspect={inspect} />}
       {symbol && <SymbolDetails symbol={symbol} inspect={inspect} />}
       {legacy && <LegacyFileDetails file={legacy} inspect={inspect} />}
+      {(file || legacy) && <CodeFileHistory key={current.path} sessionId={sessionId} path={current.path} active={active} head={index.commit} onUpdate={onUpdate} />}
       {(file || symbol || legacy) && <LinkedMemories key={JSON.stringify(memoryIds)} ids={memoryIds ?? []} sessionId={sessionId} active={active} onOpen={onMemory} />}
       {(file || symbol) && <ImpactExplorer key={JSON.stringify(current)} sessionId={sessionId} mode={mode} active={active} expected={expected} current={current} onUpdate={onUpdate} openNode={openNode} onMemory={onMemory} />}
     </section>}

@@ -6,6 +6,7 @@ import { bridge } from '@/lib/bridge';
 import { Modal } from '@/ui';
 import { codebase, hasGeneration, indexIdentity } from './codebase-client';
 import { CodeGraphExplorer } from './CodeGraphExplorer';
+import { CodeContextIndicator } from './CodeGraphProvenance';
 import './codebase.css';
 
 const modeNames: Record<CodeMode, string> = { committed: 'Committed', effective: 'Working tree' };
@@ -191,6 +192,7 @@ export function CodebasePanel({ sessionId, active, gitRevision, onMemory }: {
             <summary>Index settings</summary>
             <CodeIndexSettings key={JSON.stringify(status.policy)} policy={status.policy} busy={!!operation || cancelPending} save={policy => void change('configure', policy)} />
           </details>
+          {status.policy.enabled && status.policy.context && !scanRunning && <CodeContextIndicator sessionId={sessionId} status={status} active={visible} />}
         </>}
         {readyIndex && <CodeGraphExplorer key={`${mode}:${indexIdentity(readyIndex)}`} sessionId={sessionId} mode={mode} active={visible}
           index={readyIndex} onUpdate={reload} onMemory={onMemory} />}
@@ -223,7 +225,7 @@ function IndexProvenance({ index }: { index: CodeIndexSummary }) {
       {generation.changes} changed {generation.changes === 1 ? 'path' : 'paths'} · <span title={generation.fingerprint}>Captured snapshot {generation.fingerprint.slice(0, 12)}</span>
     </p>}
     {generation && !generation.complete && <p className="cx-note" role="status">Partial coverage. Some sources or relationships could not be indexed.</p>}
-    {!!generation?.unresolved && <p className="cx-note">{generation.unresolved} unresolved references</p>}
+    {!!generation?.unresolved && <p className="cx-note">{generation.unresolved} unresolved {generation.unresolved === 1 ? 'reference' : 'references'}</p>}
     {!!excluded.length && <details className="cg-links">
       <summary>Excluded paths · {excluded.reduce((total, [, count]) => total + count, 0)}</summary>
       <ul className="cg-list">{excluded.map(([reason, count]) => <li key={reason}>{reason.replace(/[_-]/g, ' ')} · {count}</li>)}</ul>
@@ -245,16 +247,17 @@ function CodeIndexSettings({ policy, busy, save }: { policy: CodeIndexPolicy; bu
   const [automatic, setAutomatic] = useState(policy.automatic);
   const [paused, setPaused] = useState(policy.paused);
   const [untracked, setUntracked] = useState(policy.untracked);
+  const [context, setContext] = useState(policy.context === true);
   const [include, setInclude] = useState(policy.include.join('\n'));
   const [exclude, setExclude] = useState(policy.exclude.join('\n'));
   const helpId = useId();
   const changed = enabled !== policy.enabled || automatic !== policy.automatic || paused !== policy.paused ||
-    untracked !== policy.untracked || include !== policy.include.join('\n') || exclude !== policy.exclude.join('\n');
+    untracked !== policy.untracked || context !== (policy.context === true) || include !== policy.include.join('\n') || exclude !== policy.exclude.join('\n');
   const paths = (text: string) => [...new Set(text.split('\n').map(path => path.trim()).filter(Boolean))];
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (changed && !busy) save({ enabled, automatic, paused, untracked, include: paths(include), exclude: paths(exclude) });
+    if (changed && !busy) save({ enabled, automatic, paused, untracked, context, include: paths(include), exclude: paths(exclude) });
   }
 
   return <form className="cg-settings" aria-label="Code indexing settings" onSubmit={submit}>
@@ -264,9 +267,10 @@ function CodeIndexSettings({ policy, busy, save }: { policy: CodeIndexPolicy; bu
       <label><input type="checkbox" checked={automatic} disabled={!enabled} onChange={e => setAutomatic(e.target.checked)} /> Update automatically</label>
       <label><input type="checkbox" checked={paused} disabled={!enabled || !automatic} onChange={e => setPaused(e.target.checked)} /> Pause automatic updates</label>
       <label><input type="checkbox" checked={untracked} disabled={!enabled} onChange={e => setUntracked(e.target.checked)} /> Include untracked files in the working tree view</label>
+      <label><input type="checkbox" checked={context} disabled={!enabled} onChange={e => setContext(e.target.checked)} /> Send relevant code graph context with agent prompts</label>
       <p className="cx-note" id={helpId}>Use a project-relative file or directory prefix per line. Leave Include paths blank to use the whole project.</p>
-      <label className="cg-field">Include paths <textarea className="cg-input" disabled={!enabled} value={include} rows={2} maxLength={8192} aria-describedby={helpId} onChange={e => setInclude(e.target.value)} /></label>
-      <label className="cg-field">Exclude paths <textarea className="cg-input" disabled={!enabled} value={exclude} rows={2} maxLength={8192} aria-describedby={helpId} onChange={e => setExclude(e.target.value)} /></label>
+      <label className="cg-field">Include paths <textarea className="cg-input" disabled={!enabled} value={include} rows={2} maxLength={9631} aria-describedby={helpId} onChange={e => setInclude(e.target.value)} /></label>
+      <label className="cg-field">Exclude paths <textarea className="cg-input" disabled={!enabled} value={exclude} rows={2} maxLength={9631} aria-describedby={helpId} onChange={e => setExclude(e.target.value)} /></label>
       <button className="btn btn-sm" disabled={!changed}>Save index settings</button>
     </fieldset>
   </form>;

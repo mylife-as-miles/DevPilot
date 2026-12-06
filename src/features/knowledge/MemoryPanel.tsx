@@ -5,6 +5,7 @@ import {
 } from '@shared/intelligence';
 import { bridge } from '@/lib/bridge';
 import { Modal } from '@/ui';
+import { CodeMemoryFreshness } from './CodeGraphProvenance';
 import './memory.css';
 
 const label = (value: string) => value.replaceAll('_', ' ');
@@ -233,6 +234,7 @@ export function MemoryPanel({ sessionId, active, settled, requestedMemory }: {
             {item.branch && <span>{item.branch} {item.commitSha && `· ${item.commitSha.slice(0, 12)}`}</span>}
           </li>)}
         </ul>
+        {!!detail.memory.files.length && detail.evidence.some(item => item.commitSha) && <CodeMemoryFreshness key={detail.memory.id} sessionId={sessionId} id={detail.memory.id} active={active} />}
         {!!detail.related.length && <div className="pm-actions">{detail.related.map(related => <button key={related.relation + related.id} className="btn btn-sm btn-ghost" onClick={() => void open(related.id)}>{related.relation} · {related.title}</button>)}</div>}
         <div className="pm-actions">
           {detail.memory.lifecycle === 'active' && <>

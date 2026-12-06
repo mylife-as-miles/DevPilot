@@ -39,6 +39,7 @@
 .cg-field textarea { resize: vertical; }
 .cg-settings button, .cg-impact-form > button { justify-self: start; }
 .cg-signature { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cg-delivery { max-height: 240px; overflow: auto; margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cg-meta-row { padding: 4px 7px; }
 .cg-path { border-inline-start: 1px solid var(--line); padding-inline-start: 6px; }
 .cg-path li > .pm-meta { display: block; padding-inline-start: 7px; }
