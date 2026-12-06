@@ -58,6 +58,7 @@ export interface CodeManifest {
   commit: string;
   mode: CodeMode;
   fingerprint: string;
+  complete: boolean;
   fileCount: number;
   sourceBytes: number;
   changeCount: number;
@@ -114,13 +115,14 @@ export interface SemanticFile extends CodeSourceMeta {
   unresolvedCalls: CodePosition[];
   diagnostics: number;
   test: boolean;
+  limited?: boolean;
 }
 
 export interface CodeGenerationSummary extends CodeIndexSummary {
   generation: string;
   mode: CodeMode;
   fingerprint: string;
-  complete: true;
+  complete: boolean;
   edges: number;
   unresolved: number;
   reused: number;
