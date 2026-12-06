@@ -40,7 +40,7 @@ const SOURCE_ERRORS = {
 export class CodeSourceError extends Error {}
 const failure = (key: keyof typeof SOURCE_ERRORS) => new CodeSourceError(SOURCE_ERRORS[key]);
 
-type Exclusion = 'protected' | 'scope' | 'generated' | 'nonSource' | 'nonRegular' | 'oversized' | 'encoding' | 'unreadable' | 'conflict' | 'configurationLimit';
+type Exclusion = 'protected' | 'scope' | 'generated' | 'nonSource' | 'nonRegular' | 'nestedCheckout' | 'oversized' | 'encoding' | 'unreadable' | 'conflict' | 'configurationLimit';
 type Selected = CodeLanguage | 'config';
 type BlobEntry = { oid: string; mode: string; sparse?: boolean };
 type Materialized = { oid: string; bytes: number; text: string; layer: CodeLayer };
@@ -119,6 +119,54 @@ async function physicalRoot(input: string): Promise<FolderRoot> {
   const actual = await lstat(real, { bigint: true });
   if (path.relative(real, input) || !actual.isDirectory()) throw failure('repository');
   return { real, dev: actual.dev, ino: actual.ino };
+}
+
+type OverlayDirectory = { kind: 'local'; dev: bigint; ino: bigint } | { kind: 'nested' | 'missing' | 'unreadable' };
+
+function overlayBoundary(root: FolderRoot) {
+  const original = new Map<string, Promise<OverlayDirectory>>();
+  function inspect(directory: string, cache: typeof original): Promise<OverlayDirectory> {
+    if (directory === '.') return Promise.resolve({ kind: 'local', dev: root.dev, ino: root.ino });
+    const known = cache.get(directory);
+    if (known) return known;
+    const scan = (async (): Promise<OverlayDirectory> => {
+      const parent = await inspect(path.posix.dirname(directory), cache);
+      if (parent.kind !== 'local') return parent;
+      const full = path.join(root.real, ...directory.split('/'));
+      let info;
+      try { info = await lstat(full, { bigint: true }); }
+      catch (error) { return { kind: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable' }; }
+      if (!info.isDirectory()) return { kind: 'unreadable' };
+      try {
+        // The marker itself can be a directory, a linked-worktree pointer, or a symlink. Never follow it.
+        await lstat(path.join(full, '.git'));
+        return { kind: 'nested' };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return { kind: 'unreadable' };
+        return { kind: 'local', dev: info.dev, ino: info.ino };
+      }
+    })();
+    cache.set(directory, scan);
+    return scan;
+  }
+  return {
+    inspect: (name: string) => inspect(path.posix.dirname(name), original),
+    async verify() {
+      // The worktree is sampled file by file. Check for changed ancestor identity or a new checkout
+      // boundary before publishing. The contained opener independently verifies every source handle.
+      // A local process with write access can still alter transient markers between observations.
+      const fresh = new Map<string, Promise<OverlayDirectory>>();
+      const directories = [...original];
+      for (let start = 0; start < directories.length; start += OPEN_BATCH) {
+        await Promise.all(directories.slice(start, start + OPEN_BATCH).map(async ([directory, initial]) => {
+          const before = await initial;
+          if (before.kind !== 'local') return;
+          const now = await inspect(directory, fresh);
+          if (now.kind !== 'local' || before.dev !== now.dev || before.ino !== now.ino) throw failure('repository');
+        }));
+      }
+    },
+  };
 }
 
 async function fileStamp(file: string) {
@@ -294,6 +342,7 @@ async function collect(git: LocalCodeGit, folder: FolderRoot, commit: string, op
   let conflicts = new Set<string>();
   const untracked = new Set<string>();
   const effective = options.mode === 'effective';
+  const overlay = effective ? overlayBoundary(folder) : undefined;
   if (effective) {
     indexStamp = await copyIndex(git, commit, options.untracked);
     const index = stagedCatalog(await git.revision(['ls-files', '--cached', '--stage', '-t', '-z'], CATALOG_BYTES, '', 'listing'), commit.length);
@@ -330,6 +379,7 @@ async function collect(git: LocalCodeGit, folder: FolderRoot, commit: string, op
     if (isRegular(previous)) before.set(value, previous!);
     if (regular) index.set(value, current!);
     if (!regular && !untracked.has(value)) continue;
+    if (!regular && overlay && (await overlay.inspect(value)).kind === 'nested') { omit('nestedCheckout'); continue; }
     if (kind === 'config' && ++configCount > CONFIG_FILES) { unknown.add(value); omit('configurationLimit'); continue; }
     if (kind !== 'config' && ++sourceCount > CODE_MAX_FILES) throw failure('files');
     selected.set(value, kind);
@@ -350,7 +400,11 @@ async function collect(git: LocalCodeGit, folder: FolderRoot, commit: string, op
   const items = [...selected.entries()];
   for (let start = 0; start < items.length; start += OPEN_BATCH) {
     const batch = items.slice(start, start + OPEN_BATCH);
-    const data = effective ? await Promise.all(batch.map(([value, kind]) => readLocal(folder, value, kind === 'config' ? CONFIG_BYTES : CODE_MAX_FILE_BYTES))) : [];
+    const data = overlay ? await Promise.all(batch.map(async ([value, kind]) => {
+      const location = await overlay.inspect(value);
+      if (location.kind !== 'local') return { skip: location.kind } as const;
+      return readLocal(folder, value, kind === 'config' ? CONFIG_BYTES : CODE_MAX_FILE_BYTES);
+    })) : [];
     for (const [i, [value, kind]] of batch.entries()) {
       const entry = index.get(value);
       const original = before.get(value);
@@ -366,7 +420,8 @@ async function collect(git: LocalCodeGit, folder: FolderRoot, commit: string, op
         working.set(value, { oid: changeOid, mode });
         reserve(disk.data.length);
         receive({ path: value, oid, kind, layer: changeOid === entry?.oid ? layer : 'working_tree' }, disk.data);
-      } else if (!disk || disk.skip === 'missing' && entry?.sparse) {
+      } else if (!disk || disk.skip === 'nested' || disk.skip === 'missing' && entry?.sparse) {
+        if (disk?.skip === 'nested') omit('nestedCheckout');
         if (entry) {
           working.set(value, entry);
           pending.push({ path: value, oid: entry.oid, layer, kind });
@@ -378,6 +433,7 @@ async function collect(git: LocalCodeGit, folder: FolderRoot, commit: string, op
     }
   }
   await boundedBlobs(git, pending, omit, reserve, receive);
+  await overlay?.verify();
   if (effective && indexStamp !== await fileStamp(path.join(git.worktree, 'index'))) throw failure('indexChanged');
   const now = await physicalRoot(folder.real);
   if (now.dev !== folder.dev || now.ino !== folder.ino) throw failure('repository');

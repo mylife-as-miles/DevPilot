@@ -175,6 +175,32 @@ describe('code source catalog', () => {
     expect(JSON.stringify(draft)).not.toContain(text);
   });
 
+  it('keeps outer pinned and staged blobs while excluding working files in an independent nested checkout', async () => {
+    const root = await repository();
+    const inner = path.join(root, 'inner');
+    await write(root, 'outer.ts', 'export const outer = true;');
+    await write(root, 'inner/tracked.ts', 'export const outerPinned = true;');
+    await write(root, 'inner/not-staged.js', 'export const outerPinnedUnchanged = true;');
+    const sha = commit(root);
+    await write(root, 'inner/tracked.ts', 'export const outerStaging = true;');
+    git(root, 'add', '--', 'inner/tracked.ts');
+    git(inner, 'init', '--quiet', '--initial-branch=main');
+    await write(root, 'inner/tracked.ts', 'export const childWorking = true;');
+    await write(root, 'inner/not-staged.js', 'export const childExport = true;');
+    await write(root, 'inner/src/child-only.ts', 'export const childOnly = true;');
+    commit(inner);
+
+    const draft = await collectCodeSources(root, sha, options('effective', { untracked: true }));
+    expect(draft.files.map(({ path, text, layer }) => [path, text, layer])).toEqual([
+      ['inner/not-staged.js', 'export const outerPinnedUnchanged = true;', 'committed'],
+      ['inner/tracked.ts', 'export const outerStaging = true;', 'staged'],
+      ['outer.ts', 'export const outer = true;', 'committed'],
+    ]);
+    expect(draft.manifest).toMatchObject({ complete: true, excluded: { nestedCheckout: 3 },
+      changes: [{ path: 'inner/tracked.ts', staged: 'modified' }] });
+    expect(JSON.stringify(draft)).not.toMatch(/childWorking|childExport|childOnly|child-only/);
+  });
+
   it('cannot be pointed at a foreign Git index, blob store or commit using the inherited environment', async () => {
     const root = await repository();
     const foreign = await repository();
