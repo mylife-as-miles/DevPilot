@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import type { CodeIndexSummary } from '@shared/codebase';
+import type { CodeFileView, CodeIndexSummary } from '@shared/codebase';
 import {
   CODE_DEPTH, CODE_RELATIONS, type CodeExplore, type CodeFileInspection, type CodeLayer,
   type CodeMode, type CodeNode, type CodePath, type CodeRelationKind, type CodeSymbolResult,
 } from '@shared/code-intelligence';
 import { showRailFile } from '@/state/actions';
-import { codebase, indexIdentity } from './codebase-client';
+import { codebase, hasGeneration, indexIdentity } from './codebase-client';
 
 const SEARCH_LIMIT = 24;
 const MEMORY_TITLE_LIMIT = 8;
@@ -49,20 +49,23 @@ export function CodeGraphExplorer({ sessionId, mode, active, index, onUpdate, on
   const requested = query.trim();
   const current = trail.at(-1);
   const expected = indexIdentity(index);
+  const semanticIndex = hasGeneration(index);
   const detailRef = useRef<HTMLElement>(null);
   const detailsId = useId();
   const loadSearch = useCallback(async () => checkIndex(expected, await codebase.search(sessionId, mode, requested, SEARCH_LIMIT)), [expected, sessionId, mode, requested]);
   const search = useGraphRequest(active && requested ? loadSearch : undefined, 200, onUpdate);
   const loadTarget = useCallback(async () => {
     if (!current) return;
+    if (!semanticIndex) return { type: 'legacy' as const, data: checkIndex(expected, await codebase.file(sessionId, mode, current.path)) };
     return current.type === 'file'
       ? { type: 'file' as const, data: checkIndex(expected, await codebase.inspect(sessionId, mode, current.path)) }
       : { type: 'symbol' as const, data: checkIndex(expected, await codebase.symbol(sessionId, mode, current.id)) };
-  }, [sessionId, mode, current, expected]);
+  }, [sessionId, mode, current, expected, semanticIndex]);
   const result = useGraphRequest(active && current ? loadTarget : undefined, 0, onUpdate);
   const file = result?.value?.type === 'file' ? result.value.data.file : undefined;
   const symbol = result?.value?.type === 'symbol' ? result.value.data.symbol : undefined;
-  const memoryIds = result?.value?.type === 'symbol' ? result.value.data.memoryIds : file?.memoryIds;
+  const legacy = result?.value?.type === 'legacy' ? result.value.data.file : undefined;
+  const memoryIds = result?.value?.type === 'symbol' ? result.value.data.memoryIds : (file ?? legacy)?.memoryIds;
 
   useEffect(() => {
     if (active && current) detailRef.current?.scrollIntoView({ block: 'nearest' });
@@ -127,15 +130,38 @@ export function CodeGraphExplorer({ sessionId, mode, active, index, onUpdate, on
       </header>
       {!result && <p className="cx-note" role="status">Reading {current.type} relationships</p>}
       {result?.error && <p className="pm-error" role="alert">{result.error}</p>}
-      {(file === null || symbol === null) && <p className="cx-note">This {current.type} is outside the indexed graph.</p>}
+      {(file === null || symbol === null || legacy === null) && <p className="cx-note">This {current.type} is outside the indexed graph.</p>}
       {file && <FileDetails file={file} inspect={inspect} />}
       {symbol && <SymbolDetails symbol={symbol} inspect={inspect} />}
-      {(file || symbol) && <>
-        <LinkedMemories key={JSON.stringify(memoryIds)} ids={memoryIds ?? []} sessionId={sessionId} active={active} onOpen={onMemory} />
-        <ImpactExplorer key={JSON.stringify(current)} sessionId={sessionId} mode={mode} active={active} expected={expected} current={current} onUpdate={onUpdate} openNode={openNode} onMemory={onMemory} />
-      </>}
+      {legacy && <LegacyFileDetails file={legacy} inspect={inspect} />}
+      {(file || symbol || legacy) && <LinkedMemories key={JSON.stringify(memoryIds)} ids={memoryIds ?? []} sessionId={sessionId} active={active} onOpen={onMemory} />}
+      {(file || symbol) && <ImpactExplorer key={JSON.stringify(current)} sessionId={sessionId} mode={mode} active={active} expected={expected} current={current} onUpdate={onUpdate} openNode={openNode} onMemory={onMemory} />}
     </section>}
   </>;
+}
+
+function LegacyFileDetails({ file, inspect }: { file: CodeFileView; inspect: (target: Target) => void }) {
+  return <>
+    <p className="cx-note">Refresh this index to use symbol and impact exploration.</p>
+    <button type="button" className="btn btn-sm btn-ghost" onClick={() => showRailFile(file.path)}>Open working copy</button>
+    <FileLinks label="Dependencies" paths={file.dependencies} inspect={inspect} />
+    <FileLinks label="Importers" paths={file.importers} inspect={inspect} />
+    {!!file.symbols.length && <details className="cg-links">
+      <summary>Symbols · {file.symbols.length}</summary>
+      <ul className="cg-list">{file.symbols.map((symbol, i) => <li key={`${symbol.name}:${symbol.line}:${i}`}>
+        {symbol.name} <span className="pm-meta">· {symbol.kind} · line {symbol.line}</span>
+      </li>)}</ul>
+    </details>}
+  </>;
+}
+
+function FileLinks({ label, paths, inspect }: { label: string; paths: string[]; inspect: (target: Target) => void }) {
+  return paths.length ? <details className="cg-links">
+    <summary>{label} · {paths.length}</summary>
+    <ul className="cg-list">{paths.map(path => <li key={path}>
+      <button type="button" className="pm-entry" onClick={() => inspect({ type: 'file', path })}>{path}</button>
+    </li>)}</ul>
+  </details> : <p className="cx-note">No {label.toLowerCase()} in this snapshot.</p>;
 }
 
 function FileDetails({ file, inspect }: { file: CodeFileInspection; inspect: (target: Target) => void }) {
@@ -160,12 +186,7 @@ function FileDetails({ file, inspect }: { file: CodeFileInspection; inspect: (ta
         </li>;
       })}</ul>
     </details> : <p className="cx-note">No dependencies in this snapshot.</p>}
-    {file.importers.length ? <details className="cg-links">
-      <summary>Importers · {file.importers.length}</summary>
-      <ul className="cg-list">{file.importers.map(path => <li key={path}>
-        <button type="button" className="pm-entry" onClick={() => inspect({ type: 'file', path })}>{path}</button>
-      </li>)}</ul>
-    </details> : <p className="cx-note">No importers in this snapshot.</p>}
+    <FileLinks label="Importers" paths={file.importers} inspect={inspect} />
     {file.symbols.length > 0 && <details className="cg-links">
       <summary>Symbols · {file.symbols.length}</summary>
       <ul className="cg-list">{file.symbols.map(symbol => <li key={symbol.id}>

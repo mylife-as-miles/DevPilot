@@ -175,7 +175,7 @@ export function CodebasePanel({ sessionId, active, gitRevision, onMemory }: {
           </p>}
           {status.lastError && status.lastError !== actionError && <p className="pm-error" role="alert">{status.lastError}</p>}
           {scanRunning && <ScanProgress progress={status.progress} cancelling={cancelPending} />}
-          {status.policy.paused && status.policy.enabled && <p className="cx-note">Automatic indexing is paused.</p>}
+          {status.policy.paused && status.policy.automatic && status.policy.enabled && <p className="cx-note">Automatic indexing is paused.</p>}
           <div className="pm-actions">
             {currentCommit && status.policy.enabled && <button type="button" className="btn btn-sm" disabled={!!operation || scanRunning || cancelPending} onClick={() => void change('build')}>
               {scanRunning ? 'Building graph…' : index ? 'Refresh graph' : 'Build graph'}
@@ -220,7 +220,7 @@ function IndexProvenance({ index }: { index: CodeIndexSummary }) {
       {generation && ` · ${generation.edges} ${generation.edges === 1 ? 'relationship' : 'relationships'}`}</p>
     <p className="cx-note">Indexed commit <code title={index.commit}>{shortCommit(index.commit)}</code> · <time dateTime={date.toISOString()}>{date.toLocaleString()}</time></p>
     {generation?.mode === 'effective' && <p className="cx-note">
-      {generation.changes} changed {generation.changes === 1 ? 'path' : 'paths'} · <span title={generation.fingerprint}>Snapshot {generation.fingerprint.slice(0, 12)}</span>
+      {generation.changes} changed {generation.changes === 1 ? 'path' : 'paths'} · <span title={generation.fingerprint}>Captured snapshot {generation.fingerprint.slice(0, 12)}</span>
     </p>}
     {generation && !generation.complete && <p className="cx-note" role="status">Partial coverage. Some sources or relationships could not be indexed.</p>}
     {!!generation?.unresolved && <p className="cx-note">{generation.unresolved} unresolved references</p>}

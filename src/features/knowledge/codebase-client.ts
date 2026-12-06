@@ -17,6 +17,7 @@ export const codebase = {
   cancel: (sessionId: string) => bridge.call('codebase.cancel', { sessionId }),
   clear: (sessionId: string, mode: CodeMode) => bridge.call('codebase.clear', { sessionId, mode, confirm: true }),
   search: (sessionId: string, mode: CodeMode, query: string, limit: number) => bridge.call('codebase.search', { sessionId, mode, query, limit }),
+  file: (sessionId: string, mode: CodeMode, path: string) => bridge.call('codebase.file', { sessionId, mode, path }),
   inspect: (sessionId: string, mode: CodeMode, path: string) => bridge.call('codebase.inspect', { sessionId, mode, path }),
   symbol: (sessionId: string, mode: CodeMode, id: string) => bridge.call('codebase.symbol', { sessionId, mode, id }),
   impact: (sessionId: string, mode: CodeMode, options: CodeExplore) => bridge.call('codebase.impact', { sessionId, mode, options }),
