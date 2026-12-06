@@ -13,10 +13,10 @@ export type HandoverGraphRequest =
   | { type: 'handover.overview'; sessionId: string; id?: string }
   | { type: 'handover.task'; task: HandoverTask }
   | { type: 'handover.checkpoint'; checkpoint: HandoverCheckpoint; retention: number }
-  | { type: 'handover.prepare'; transfer: HandoverTransfer; retention?: number }
+  | { type: 'handover.prepare'; transfer: HandoverTransfer; retention?: number; maxAutomatic?: number }
   | { type: 'handover.owner'; sessionId: string; taskId?: string; from: ProviderId; to: ProviderId; at: number }
   | { type: 'handover.transition'; sessionId: string; id: string; from: HandoverState[]; to: HandoverState; at: number;
-      submissionId?: string; receipt?: HandoverReceipt }
+      submissionId?: string; receipt?: HandoverReceipt; destinationLeg?: string }
   | { type: 'handover.memory'; sessionId: string; checkpointId: string; limit: number; symbols?: boolean };
 
 export type HandoverGraphResult = Overview | HandoverTask | HandoverCheckpoint | HandoverTransfer | HandoverMemory[] | null;
@@ -29,11 +29,13 @@ const MAX_HISTORY = 48;
 const MAX_TASKS = 12;
 const MAX_CHECKPOINTS = 64;
 const MAX_MEMORIES = 10;
+const MAX_AUTOMATIC = 6;
 const checkedText = (max: number) => z.string().min(1).max(max).refine(text =>
   visibleText(text) === text && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text));
 const idSchema = z.string().regex(/^[a-z\d_.:/-]{1,180}$/i);
 const relativePath = checkedText(300).refine(file => relativeFile(file) === file);
 const sha = z.string().regex(/^(?:[\da-f]{40}|[\da-f]{64})$/i);
+const legIdentity = z.string().regex(/^[\da-f]{64}$/);
 const count = z.number().int().nonnegative();
 const at = count.refine(Number.isSafeInteger);
 const provider = z.enum(['claude', 'codex', 'opencode', 'demo']);
@@ -71,7 +73,7 @@ const checkpointSchema = z.object({
 const receiptSchema = z.object({
   bytes: count.min(1).max(HANDOVER_MAX_BYTES), taskRevision: count.min(1), checkpointId: idSchema,
   memory: z.array(z.object({ id: idSchema, revision: at }).strict()).max(MAX_MEMORIES), generation: idSchema.optional(),
-  files: z.array(relativePath).max(48), omitted: z.array(checkedText(160)).max(16), delta: z.boolean(),
+  files: z.array(relativePath).max(48), omitted: z.array(checkedText(160)).max(16), delta: z.boolean(), destinationLeg: legIdentity.optional(),
 }).strict();
 const transferSchema = z.object({
   id: idSchema, taskId: idSchema, checkpointId: idSchema, sessionId: idSchema, from: provider, to: provider, state: lifecycle,
@@ -240,7 +242,7 @@ export class HandoverGraph {
       MERGE (c)-[:REFERENCES_SYMBOL]->(i)`, { id: checkpoint.id, symbols: checkpoint.symbols, scopeId, view: digest(scopeId, 'committed') });
   }
 
-  private async prepare(input: HandoverTransfer, retention?: number) {
+  private async prepare(input: HandoverTransfer, retention?: number, maxAutomatic?: number) {
     const transfer = transferSchema.parse(input);
     const session = this.key(transfer.sessionId);
     const existing = await this.getTransfer(session, transfer.id);
@@ -253,15 +255,24 @@ export class HandoverGraph {
         !checkpoint || checkpoint.taskId !== task.id || checkpoint.taskRevision !== task.revision || checkpoint.provider !== transfer.from) return null;
     if ((await this.query(`MATCH (h:Handover {id:$id}) RETURN h.id AS id`, { id: transfer.id }))[0] ||
         (await this.query(`MATCH ${transferPath} WHERE h.state = 'offering' RETURN h.id AS id LIMIT 1`, { session }))[0]) return null;
+    const automatic = transfer.reason === 'limit';
+    if (automatic) {
+      const cap = Math.min(MAX_AUTOMATIC, count.parse(maxAutomatic ?? 1));
+      const [row] = await this.query<{ used: number }>(`
+        MATCH (s:HandoverSession {id:$session})-[:TRACKS_WORK]->(w:WorkItem {id:$task})
+        RETURN coalesce(w.automaticHandovers, 0) AS used`, { session, task: task.id });
+      if (!row || row.used >= cap) return null;
+    }
     await this.supersedePrepared(session, transfer.createdAt);
     await this.query(`
       MATCH (s:HandoverSession {id:$session})-[:TRACKS_WORK]->(w:WorkItem {id:$task})-[:HAS_CHECKPOINT]->(c:HandoverCheckpoint {id:$checkpoint})
-      SET s.latestTransfer = $id, s.transferSequence = coalesce(s.transferSequence, 0) + 1
+      SET s.latestTransfer = $id, s.transferSequence = coalesce(s.transferSequence, 0) + 1,
+        w.automaticHandovers = coalesce(w.automaticHandovers, 0) + $charge
       CREATE (h:Handover {id:$id, state:'prepared', createdAt:$createdAt, payload:$payload, destination:$to, sequence:s.transferSequence})
       CREATE (s)-[:RECORDED_HANDOVER]->(h)
       CREATE (h)-[:TRANSFERS_WORK]->(w)
       CREATE (h)-[:USES_CHECKPOINT]->(c)`, { session, task: task.id, checkpoint: checkpoint.id, id: transfer.id,
-      createdAt: transfer.createdAt, to: transfer.to, payload: JSON.stringify(transfer) });
+      createdAt: transfer.createdAt, to: transfer.to, charge: automatic ? 1 : 0, payload: JSON.stringify(transfer) });
     await this.query(`
       MATCH ${transferPath} WHERE h.id <> $id AND h.state IN ['delivered','uncertain','cancelled','superseded']
       WITH h ORDER BY h.createdAt DESC, h.id DESC SKIP $keep LIMIT $limit DETACH DELETE h`,
@@ -285,6 +296,7 @@ export class HandoverGraph {
     const task = await this.current(session);
     if (!task || terminalTask(task) || task.createdAt > stamp || request.taskId !== undefined && task.id !== idSchema.parse(request.taskId)) return null;
     if (task.owner !== from) return task.owner === to ? task : null;
+    if (stamp < task.updatedAt) return null;
     const updatedAt = Math.max(stamp, task.updatedAt);
     await this.query(`
       MATCH (s:HandoverSession {id:$session})-[:TRACKS_WORK]->(w:WorkItem {id:$id})
@@ -300,6 +312,8 @@ export class HandoverGraph {
     const to = lifecycle.parse(request.to);
     const submissionId = request.submissionId && idSchema.parse(request.submissionId);
     const receipt = request.receipt && receiptSchema.parse(request.receipt);
+    const destinationLeg = request.destinationLeg === undefined ? undefined : legIdentity.parse(request.destinationLeg);
+    if (to !== 'delivered' && (destinationLeg || receipt?.destinationLeg)) return null;
     if (to !== 'offering' && current.state === to && (!submissionId || current.submissionId === submissionId)) return current;
     if (!request.from.includes(current.state) || !transitions[current.state].includes(to)) return null;
     const now = Math.max(current.updatedAt, at.parse(request.at));
@@ -321,6 +335,8 @@ export class HandoverGraph {
       delete next.manifest;
     }
     if (to === 'delivered') {
+      const leg = destinationLeg ?? receipt?.destinationLeg;
+      if (leg && next.manifest) next.manifest = { ...next.manifest, destinationLeg: leg };
       // Late acceptance remains visible. Only the still-current transfer may change ownership.
       await this.query(`
         MATCH (s:HandoverSession {id:$session})-[:TRACKS_WORK]->(w:WorkItem {id:$task})
@@ -437,7 +453,7 @@ export class HandoverGraph {
     switch (request.type) {
       case 'handover.task': return this.saveTask(request.task);
       case 'handover.checkpoint': return this.saveCheckpoint(request.checkpoint, request.retention);
-      case 'handover.prepare': return this.prepare(request.transfer, request.retention);
+      case 'handover.prepare': return this.prepare(request.transfer, request.retention, request.maxAutomatic);
       case 'handover.owner': return this.changeOwner(request);
       case 'handover.transition': return this.transition(request);
     }

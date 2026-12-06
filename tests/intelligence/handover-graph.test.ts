@@ -96,8 +96,11 @@ describe('native handover graph', () => {
     expect(await reopened.execute(scope, overview)).toMatchObject({ task: item, checkpoint: captured, transfers: [{ id: record.id, state: 'uncertain' }] });
     const request = { type: 'handover.transition', id: record.id, sessionId: item.sessionId, from: ['uncertain'], to: 'delivered', at: 6 } as const;
     expect(await reopened.execute(scope, { ...request, from: [...request.from], submissionId: 'another-submission' })).toBeNull();
-    const delivered = { ...request, from: [...request.from], submissionId: 'submission-a' };
-    expect(await reopened.execute(scope, delivered)).toMatchObject({ state: 'delivered', updatedAt: 6 });
+    const destinationLeg = digest('trusted destination leg');
+    const delivered = { ...request, from: [...request.from], submissionId: 'submission-a', destinationLeg };
+    expect(await reopened.execute(scope, { ...delivered, receipt: { ...metadata, files: [], bytes: 18 } })).toMatchObject({
+      state: 'delivered', updatedAt: 6, manifest: { ...metadata, destinationLeg },
+    });
     expect(await reopened.execute(scope, { ...delivered, at: 7 })).toMatchObject({ state: 'delivered', updatedAt: 6 });
     expect(await reopened.execute(scope, overview)).toMatchObject({ task: { owner: 'codex', revision: 1 }, transfers: [{ id: record.id, state: 'delivered' }] });
     const updated = task({ owner: 'codex', revision: 2, updatedAt: 8, requirements: [{ itemId: 'user-input-two', source: 'user', text: 'Keep both payment methods.' }] });
@@ -108,6 +111,34 @@ describe('native handover graph', () => {
     expect(await reopened.execute({ ...scope, worktree: 'another' }, { ...overview, id: record.id })).toEqual({ transfers: [] });
     expect(await reopened.execute({ ...scope, branchKey: 'other' }, { ...overview, id: record.id })).toEqual({ transfers: [] });
     expect(await reopened.execute({ ...scope, projectId: 'other-project' }, { ...overview, id: record.id })).toEqual({ transfers: [] });
+  });
+
+  it('persists a per-task automatic transition budget and charges idempotent preparation only once', async () => {
+    const { open } = await fixture();
+    const owner = open();
+    const item = task();
+    const captured = checkpoint(item);
+    await owner.execute(scope, { type: 'handover.task', task: item });
+    await owner.execute(scope, { type: 'handover.checkpoint', checkpoint: captured, retention: 1 });
+    const first = transfer(item, captured, { id: 'first-limit', reason: 'limit' });
+    const auto = { type: 'handover.prepare', transfer: first } as const;
+    expect(await owner.execute(scope, auto)).toEqual(first);
+    expect(await owner.execute(scope, auto)).toEqual(first);
+    await owner.dispose();
+    const reopened = open();
+    const second = transfer(item, captured, { id: 'second-limit', reason: 'limit' });
+    expect(await reopened.execute(scope, { ...auto, transfer: second })).toBeNull();
+    expect(await reopened.execute(scope, { ...auto, transfer: second, maxAutomatic: 2 })).toEqual(second);
+    const third = transfer(item, captured, { id: 'third-limit', reason: 'limit' });
+    expect(await reopened.execute(scope, { ...auto, transfer: third, maxAutomatic: 2 })).toBeNull();
+    const manual = transfer(item, captured, { id: 'manual-at-limit', reason: 'switch' });
+    expect(await reopened.execute(scope, { ...auto, transfer: manual, maxAutomatic: 0 })).toEqual(manual);
+    const created = task({ id: 'new-authorized-task', createdAt: 12, updatedAt: 12 });
+    const nextCheckpoint = checkpoint(created, { id: 'new-checkpoint', createdAt: 13 });
+    await reopened.execute(scope, { type: 'handover.task', task: created });
+    await reopened.execute(scope, { type: 'handover.checkpoint', checkpoint: nextCheckpoint, retention: 2 });
+    const next = transfer(created, nextCheckpoint, { id: 'new-task-limit', createdAt: 14, updatedAt: 14, reason: 'limit' });
+    expect(await reopened.execute(scope, { ...auto, transfer: next })).toEqual(next);
   });
 
   it('recovers only earlier delivery for the same destination and keeps fallback ownership separate from delivery status', async () => {
