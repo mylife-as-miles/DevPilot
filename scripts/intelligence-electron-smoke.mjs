@@ -120,6 +120,27 @@ async function verifyCodeWorker(directory) {
   assert.deepEqual(warm.files, draft.files);
 }
 
+function verifyCompilerPlacement() {
+  // Use Electron's own ASAR filesystem so checking the package needs no host ASAR dependency.
+  const check = `
+    const assert = require('node:assert/strict');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const archive = process.argv[1];
+    const shell = path.join(archive, 'dist-electron');
+    assert(!fs.readdirSync(shell).some(name => /code-worker\\.cjs$/.test(name)), 'Duplicate code worker inside ASAR');
+    assert(!fs.existsSync(path.join(archive, 'node_modules', 'typescript')), 'TypeScript package inside ASAR');
+    for (const name of ['app.cjs', 'sdk.cjs']) {
+      const text = fs.readFileSync(path.join(shell, name), 'utf8');
+      assert(!text.includes('function createScanner('), 'TypeScript compiler inside ' + name);
+    }
+  `;
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+  delete env.NODE_PATH;
+  delete env.NODE_OPTIONS;
+  execFileSync(executable, ['-e', check, path.join(resources, 'app.asar')], { cwd: root, env, timeout: 10_000, stdio: 'inherit' });
+}
+
 try {
   // Keep module resolution outside the checkout so this check fails if the
   // packaged resources depend on the developer's pnpm installation.
@@ -144,7 +165,8 @@ try {
   });
   console.log(`${process.platform}-${process.arch}: packaged Electron loaded RelateDB, recovered graph data after restart, and reported missing native dependencies`);
   await verifyCodeWorker(isolated);
-  console.log(`${process.platform}-${process.arch}: packaged Electron indexed committed TypeScript and reused cached facts with its bundled parser`);
+  verifyCompilerPlacement();
+  console.log(`${process.platform}-${process.arch}: packaged Electron indexed committed TypeScript and reused cached facts with its single bundled parser and notices`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -10,6 +10,10 @@ const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'devpilot-desktop-m
 const project = path.join(root, 'checkout');
 const profile = path.join(root, 'profile');
 const title = 'Preserve checkout compatibility';
+const currencyFile = path.join(project, 'currency.js');
+const currency = "export function currency() { return 'EUR'; }\nexport const oldRate = 1;\n";
+const modifiedCurrency = currency.replace('EUR', 'GBP').replace('oldRate', 'newRate');
+const fixtureTime = new Date('2025-01-01T00:00:00Z');
 const env = {
   ...process.env,
   SABLE_DEMO: '1',
@@ -31,9 +35,19 @@ function launch(phase, body) {
   const expression = `(async () => {
     const bridge = sable.bridge;
     const { session } = await bridge.call('session.create', {
-      provider: 'demo', cwd: ${JSON.stringify(project)}, title: 'Packaged project memory ${phase}',
+      provider: 'demo', cwd: ${JSON.stringify(project)}, title: 'Packaged code graph ${phase}',
     });
     const sessionId = session.id;
+    const call = (method, args = {}) => bridge.call(method, { sessionId, ...args });
+    const expect = (condition, reason, actual) => {
+      if (!condition) throw Error(reason + ' ' + JSON.stringify(actual));
+    };
+    async function symbol(mode, name, path, language) {
+      const result = await call('codebase.search', { mode, query: name });
+      const found = result.matches.find(item => item.name === name && item.path === path);
+      expect(found?.language === language && found.id && found.revision, 'Expected symbol ' + name, result);
+      return found;
+    }
     ${body}
   })()`;
   const run = spawnSync(executable, [
@@ -41,45 +55,89 @@ function launch(phase, body) {
   ], { cwd: root, env, encoding: 'utf8', timeout: 45_000 });
   if (run.error) throw run.error;
   assert.equal(run.status, 0, run.stdout + run.stderr);
-  const id = run.stdout.match(/^\[eval\] memory-ok:([0-9a-f]+)$/m)?.[1];
-  assert(id, run.stdout + run.stderr);
-  return id;
+  const json = run.stdout.match(/^\[eval\] (\{[^\r\n]+\})\r?$/m)?.[1];
+  assert(json, run.stdout + run.stderr);
+  return JSON.parse(json);
 }
 
 try {
   mkdirSync(project);
   mkdirSync(profile);
-  writeFileSync(path.join(project, 'checkout.ts'), "import { currency } from './currency';\nexport function checkout() { return { currency }; }\n");
-  writeFileSync(path.join(project, 'currency.ts'), "export const currency = 'EUR';\n");
+  writeFileSync(path.join(project, 'checkout.ts'), "import { currency } from './currency.js';\nexport function checkout(): string { return currency(); }\n");
+  writeFileSync(currencyFile, currency);
+  utimesSync(currencyFile, fixtureTime, fixtureTime);
+  const initial = statSync(currencyFile);
   git('init', '-q');
-  git('add', '--', 'checkout.ts', 'currency.ts');
+  git('add', '--', 'checkout.ts', 'currency.js');
   git('-c', 'user.name=Devpilot Smoke', '-c', 'user.email=devpilot@example.test', 'commit', '-qm', 'Desktop code index fixture');
   const commit = git('rev-parse', 'HEAD');
   writeFileSync(path.join(profile, 'state.json'), JSON.stringify({
     projects: [], settings: { onboarded: true, prewarm: false }, sessions: [], accounts: [],
   }));
   const saved = launch('save', `
-    const status = await bridge.call('intelligence.policy', { sessionId, policy: { enabled: true } });
-    if (status.status !== 'ready') throw Error(JSON.stringify(status));
-    const index = await bridge.call('codebase.build', { sessionId });
-    if (index.state !== 'ready' || index.index.commit !== ${JSON.stringify(commit)} || index.index.parsed !== 2) throw Error(JSON.stringify(index));
-    const result = await bridge.call('intelligence.save', { sessionId, memory: {
+    const status = await call('intelligence.policy', { policy: { enabled: true } });
+    expect(status.status === 'ready', 'Memory unavailable', status);
+    const committed = await call('codebase.build', { mode: 'committed' });
+    expect(committed.state === 'ready' && committed.index.commit === ${JSON.stringify(commit)} && committed.index.complete &&
+      committed.index.files === 2 && committed.index.languages.includes('typescript') && committed.index.languages.includes('javascript'),
+      'Expected a complete TypeScript and JavaScript committed index', committed);
+    const checkout = await symbol('committed', 'checkout', 'checkout.ts', 'typescript');
+    const currency = await symbol('committed', 'currency', 'currency.js', 'javascript');
+    const impact = await call('codebase.impact', { mode: 'committed', options: {
+      symbolId: checkout.id, direction: 'outgoing', kinds: ['calls'], depth: 1,
+    } });
+    expect(impact.staticOnly && impact.paths.some(item => item.confidence === 'static' && item.via.includes('calls') &&
+      item.nodes.at(-1)?.id === currency.id && item.sites?.some(site => site.line === 2)), 'Missing TypeScript-to-JavaScript call', impact);
+    const effective = await call('codebase.build', { mode: 'effective' });
+    expect(effective.state === 'ready' && effective.index.mode === 'effective' && effective.index.changes === 0,
+      'Expected a clean effective index', effective);
+    const result = await call('intelligence.save', { memory: {
       kind: 'technical_constraint', title: ${JSON.stringify(title)},
       content: 'Older clients depend on total and currency.', scope: 'project', relatedFiles: ['checkout.ts'],
     } });
-    return 'memory-ok:' + result.id;
+    const working = await symbol('effective', 'currency', 'currency.js', 'javascript');
+    expect(working.layer === 'committed' && working.id === currency.id && working.revision === currency.revision,
+      'Expected matching symbol identities for a clean checkout', working);
+    return { memoryId: result.id, generation: committed.index.generation, effective: effective.index.generation,
+      fingerprint: effective.index.fingerprint, symbolId: currency.id, revision: currency.revision };
   `);
+  assert.match(saved.memoryId, /^[0-9a-f]{64}$/);
+
+  assert.equal(Buffer.byteLength(modifiedCurrency), Buffer.byteLength(currency));
+  writeFileSync(currencyFile, modifiedCurrency);
+  utimesSync(currencyFile, fixtureTime, fixtureTime);
+  const edited = statSync(currencyFile);
+  assert.equal(edited.size, initial.size);
+  assert.equal(edited.mtimeMs, initial.mtimeMs);
+
   const restored = launch('restart', `
-    const matches = await bridge.call('intelligence.search', { sessionId, search: { query: 'currency' } });
-    if (matches.length !== 1 || matches[0].title !== ${JSON.stringify(title)}) throw Error(JSON.stringify(matches));
-    const code = await bridge.call('codebase.search', { sessionId, query: 'checkout' });
-    if (code.index.commit !== ${JSON.stringify(commit)} || !code.matches.some(symbol => symbol.name === 'checkout')) throw Error(JSON.stringify(code));
-    const dependencies = await bridge.call('codebase.file', { sessionId, path: 'checkout.ts' });
-    if (!dependencies.file?.dependencies.includes('currency.ts') || !dependencies.file.memoryIds.includes(matches[0].id)) throw Error(JSON.stringify(dependencies));
-    return 'memory-ok:' + matches[0].id;
+    const before = ${JSON.stringify(saved)};
+    const matches = await call('intelligence.search', { search: { query: 'currency' } });
+    expect(matches.length === 1 && matches[0].title === ${JSON.stringify(title)} && matches[0].id === before.memoryId,
+      'Missing project memory after restart', matches);
+    const inspection = await call('codebase.inspect', { mode: 'committed', path: 'checkout.ts' });
+    expect(inspection.index.generation === before.generation && inspection.file?.imports.some(item => item.target === 'currency.js') &&
+      inspection.file.memoryIds.includes(before.memoryId), 'Missing persisted import or related memory', inspection);
+
+    const effective = await call('codebase.build', { mode: 'effective' });
+    expect(effective.state === 'ready' && effective.index.commit === ${JSON.stringify(commit)} &&
+      effective.index.generation !== before.effective && effective.index.fingerprint !== before.fingerprint && effective.index.changes === 1,
+      'Same-size edit did not produce a fresh effective index', effective);
+    const working = await symbol('effective', 'currency', 'currency.js', 'javascript');
+    const newRate = await symbol('effective', 'newRate', 'currency.js', 'javascript');
+    expect(working.layer === 'working_tree' && newRate.layer === 'working_tree' && working.id === before.symbolId && working.revision !== before.revision,
+      'Working tree source revision was not applied', { working, newRate });
+    const committed = await call('codebase.status', { mode: 'committed' });
+    const stable = await symbol('committed', 'currency', 'currency.js', 'javascript');
+    const oldRate = await symbol('committed', 'oldRate', 'currency.js', 'javascript');
+    const committedNew = await call('codebase.search', { mode: 'committed', query: 'newRate' });
+    expect(committed.state === 'ready' && committed.index.generation === before.generation && stable.id === before.symbolId &&
+      stable.revision === before.revision && stable.layer === 'committed' && oldRate.layer === 'committed' &&
+      !committedNew.matches.some(item => item.name === 'newRate'), 'Effective refresh altered the committed view', { committed, stable, oldRate, committedNew });
+    return { memoryId: matches[0].id };
   `);
-  assert.equal(restored, saved);
-  console.log(`${process.platform}-${process.arch}: packaged desktop persisted and retrieved linked project memory and code facts after restart`);
+  assert.equal(restored.memoryId, saved.memoryId);
+  console.log(`${process.platform}-${process.arch}: packaged desktop persisted a TypeScript-to-JavaScript code graph and linked memory across restart, then rebuilt an isolated effective index for a same-size edit`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
