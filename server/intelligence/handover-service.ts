@@ -292,7 +292,7 @@ export class IntelligentHandover {
       checkpoint.observedFiles = [...new Set([...checkpoint.observedFiles, ...prior.observedFiles])].slice(0, 16);
       checkpoint.files = [...new Set([...checkpoint.files, ...prior.files])].slice(0, 16);
       checkpoint.symbols = [...new Set([...checkpoint.symbols, ...prior.symbols])].slice(0, 10);
-      checkpoint.candidateRequirement ??= prior.candidateRequirement;
+      if (prior.taskRevision === task.revision) checkpoint.candidateRequirement ??= prior.candidateRequirement;
     }
     if (contribution) {
       const progress: TaskProgress = { text: contribution.text, source: 'delegate', state: contribution.outcome === 'done' ? 'unknown' : 'blocked' };

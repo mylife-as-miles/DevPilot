@@ -38,6 +38,8 @@ Run `pnpm intelligence:demo` for a repeatable Claude-to-Codex and Codex-to-Claud
 
 Open **Context → Codebase graph** to index TypeScript and JavaScript. Search declarations, follow imports and calls, trace impact to related tests, and find project memories through the same local graph. Choose a committed revision or a captured worktree overlay. [Codebase graph setup and limits](docs/intelligence/CODEBASE.md)
 
+Enable **Context → Intelligent handover** to checkpoint an open task. A provider switch can carry the objective, observed verification, pending work and related decisions to the next agent. Devpilot records acceptance and shows unfinished transfers after restart. Run `pnpm handover:demo` to replay a Claude-to-Codex transfer using real Git and RelateDB with controlled provider responses. [Handover setup and verification](docs/intelligence/HANDOVER.md)
+
 ## Everything else
 
 Review comments on diffs: comment on lines in the Changes tab or an edit step, then send all of them to the agent as one review.

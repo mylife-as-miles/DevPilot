@@ -1,6 +1,6 @@
 # RelateDB schema
 
-The current schema is version 3 on RelateDB 1.5.0. The project store carries its version in `Schema {id:'project-memory'}`. Initialization reruns incomplete additive migration statements and advances the version only after all statements succeed. A store created by a newer version reports a compatibility error and is preserved.
+The current schema is version 4 on RelateDB 1.5.0. The project store carries its version in `Schema {id:'project-memory'}`. Initialization reruns incomplete additive migration statements and advances the version only after all statements succeed. A store created by a newer version reports a compatibility error and is preserved.
 
 ## Schema 1 and project memory
 
@@ -59,3 +59,7 @@ Schema 2 adds committed `CodeIndex`, `CodeFile` and `CodeSymbol` rows, each with
 | `CodeHistoryView`, `CodeChange` | Bounded observed history window, with links to the shared `Commit` and `File` anchors. |
 
 Schema 3 applies unique ID constraints to views, generations, entries, artifacts, identities and history records. It also adds an index on `SemanticImport.target`. Readers traverse from a published generation and select rows proven to belong to it. A memory can link to a logical symbol without owning any source snapshot. Clearing a code view removes its derived generation and retains memory-linked identities. Removing a memory retains code identities still referenced by published or staged artifacts. [Graph paths and example query](CODEBASE.md)
+
+## Schema 4 task continuity
+
+Work items, checkpoints and transfer receipts share the same store. A checkpoint links to existing Session, Commit, File and SemanticIdentity anchors. Its captured task revision remains inspectable while the corresponding transfer is retained. The graph resolves active memory and evidence at preparation time. Held receipt records contain references and metadata. [Handover entities, example query and recovery](HANDOVER.md#storage-and-recovery)

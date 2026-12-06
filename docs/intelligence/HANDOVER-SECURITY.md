@@ -1,0 +1,11 @@
+# Handover privacy and failure boundaries
+
+Intelligent handover is off until the user enables it in a project. Its local RPCs are explicitly withheld by the paired-browser policy. Remote, synthetic, and read-only work is excluded from automatic personal capture. Agent tools can request a bounded report or read current authorized context. Tools have zero authority to switch providers, widen scope, change permissions or send a new task.
+
+Checkpoints use normalized evidence and safely contained workspace observations. Credential patterns, sensitive file names, foreign paths, symlink escapes and oversized reads are rejected or omitted. Static credential filtering is best-effort. Raw provider output, command output, patches and authentication data are outside checkpoint storage. Tool arguments and results are withheld from the ordinary timeline by the existing knowledge-tool privacy boundary. Provider transcripts can retain prompts that the provider accepted.
+
+The handover prompt is user-level supplemental JSON. Delimiters and dollar signs are escaped in stored content before assembly. Codex's native skill selection scans the authored portion of augmented prompts. Source files and observations continue to be untrusted. Existing approval and spending settings apply to the actual provider.
+
+Receipts contain memory IDs and revisions. A graph transaction checks the referenced memory is active, in scope, undisputed and at the expected revision before claiming an offer. The bridge checks memory policy and revision again at dispatch. Prompt assembly fails safely if current records cannot be established. Forgetting or clearing memory changes future handovers. A previously accepted native transcript can retain those bytes, and older pages, WAL and backups can retain historical records.
+
+The database owner is optional and bounded. A regular manual switch can continue with its existing textual summary during database or query failures. Automatic resubmission requires an available structured checkpoint and an exclusive offer. No handover manipulates Git state, credentials or spending limits. A source fingerprint is available only for bounded, coherent worktree reads. Handover never moves source code between worktrees.

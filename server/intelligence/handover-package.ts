@@ -49,8 +49,8 @@ export function packHandover(manifest: HandoverManifest, maxBytes: number) {
   if (compatibility !== 'different_worktree') {
     add(data.observedFiles, checkpoint.observedFiles, 'observed files');
     add(data.changedFiles, checkpoint.workspace.changes, 'workspace paths');
+    add(data.code, manifest.code?.files ?? [], 'code references');
   }
-  add(data.code, manifest.code?.files ?? [], 'code references');
   data.omitted = [...omitted].slice(0, 10);
   const text = render();
   const bytes = Buffer.byteLength(text);
