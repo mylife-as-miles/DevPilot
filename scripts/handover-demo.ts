@@ -58,7 +58,7 @@ function git(...args: string[]) {
 }
 
 async function runCheck(rt: SessionRuntime, file: string) {
-  const args = ['--experimental-strip-types', '--test', file];
+  const args = ['--test', '--experimental-strip-types', file];
   const exitCode = await new Promise<number | undefined>(resolve => {
     execFile(process.execPath, args, { cwd, timeout: 5000, maxBuffer: 200_000 }, error => {
       resolve(!error ? 0 : typeof error.code === 'number' ? error.code : undefined);
@@ -178,8 +178,8 @@ try {
   assert.equal(preview?.checkpoint.id, checkpointId);
   const decision = preview.memory.find(item => item.id === decisionId);
   assert.equal(decision?.path, 'file_task');
-  assert(preview.checkpoint.evidence.some(item => item.outcome === 'succeeded'));
-  assert(preview.checkpoint.evidence.some(item => item.outcome === 'failed'));
+  assert(preview.checkpoint.evidence.some(item => item.category === 'test' && item.outcome === 'succeeded'));
+  assert(preview.checkpoint.evidence.some(item => item.category === 'test' && item.outcome === 'failed'));
   assert(preview.checkpoint.observedFiles.includes(target));
   assert(preview.task.requirements.some(item => item.text === constraint));
   assert(!prompts.some(row => row.provider === 'codex'));
