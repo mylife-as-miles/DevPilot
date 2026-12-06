@@ -10,7 +10,7 @@
  * only that lane's.
  */
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FileDiff, LaneForecast, LaneLandResult, SessionLane } from '../../shared/protocol';
@@ -262,11 +262,17 @@ export async function snapshotLane(dir: string): Promise<{ commit: string; uncom
   const tmp = path.join(tmpdir(), `sable-lane-${process.pid}-${randomBytes(4).toString('hex')}.index`);
   const env = { ...SNAPSHOT_ENV, GIT_INDEX_FILE: tmp };
   try {
-    // A copy of the real index keeps its file stats: only changed files are read again.
     try {
+      // Git rechecks stat matches written in the same tick as the index. A fresh copy
+      // timestamp would make those entries look older and a same-size edit can be missed.
+      // Round down so filesystem timestamp precision cannot make the copy newer.
+      const indexTime = Math.floor(statSync(real).mtimeMs / 1_000);
       copyFileSync(real, tmp);
+      utimesSync(tmp, indexTime, indexTime);
     } catch {
-      await runGit(dir, ['read-tree', 'HEAD'], { timeoutMs: T_TREE, env });
+      rmSync(tmp, { force: true });
+      const init = await runGit(dir, ['read-tree', line(head)], { timeoutMs: T_TREE, env });
+      if (!ok(init)) return { error: gitError(init, 'Could not read the lane.') };
     }
     const add = await runGit(dir, ['add', '-A'], { timeoutMs: T_TREE, env });
     if (!ok(add)) return { error: gitError(add, 'Could not read the lane.') };

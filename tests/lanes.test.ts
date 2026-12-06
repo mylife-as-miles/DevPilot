@@ -1,10 +1,10 @@
 /** Lanes at the git level, on temporary repositories only. */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createLane, forecastLane, landLane, laneDiff, laneSlug, removeLane, renameLane } from '../server/services/git-lanes';
+import { createLane, forecastLane, landLane, laneDiff, laneSlug, removeLane, renameLane, snapshotLane } from '../server/services/git-lanes';
 import * as gitService from '../server/services/git';
 import { carryClaudeToFolder, claudeFolderKey, worktreesRoot } from '../server/core/lanes';
 import { gitWorktrees, gitStatus } from '../server/services/git';
@@ -279,6 +279,29 @@ describe('lanes', { timeout: gitTestTimeout }, () => {
     expect(git(r.root, 'log', '--format=%s', '-3').split('\n')).toEqual(['Shorter idle', 'Notes', 'first']);
     expect(readFileSync(path.join(r.root, 'src', 'session.js'), 'utf8')).toBe('export const IDLE = 30;\n');
     expect(readFileSync(path.join(r.root, 'src', 'auth.js'), 'utf8')).toContain('// mine');
+  });
+
+  it('snapshots a same-size edit when the file and Git index have the same timestamp', async () => {
+    const r = repo();
+    const { lane: l } = await lane(r);
+    // Model a filesystem where an edit's ctime cannot distinguish two writes in one tick.
+    git(l.path, 'config', 'core.trustctime', 'false');
+    const file = path.join(l.path, 'src', 'session.js');
+    const index = git(l.path, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
+    const sameTick = 1_700_000_000;
+    utimesSync(file, sameTick, sameTick);
+    git(l.path, 'add', '--', 'src/session.js');
+    utimesSync(index, sameTick, sameTick);
+    const originalIndex = readFileSync(index);
+    writeFileSync(file, 'export const IDLE = 30;\n');
+    utimesSync(file, sameTick, sameTick);
+
+    const snapshot = await snapshotLane(l.path);
+    expect(snapshot).toMatchObject({ uncommitted: 1 });
+    if ('error' in snapshot) throw new Error(snapshot.error);
+    expect(git(l.path, 'show', `${snapshot.commit}:src/session.js`)).toBe('export const IDLE = 30;');
+    expect(readFileSync(index)).toEqual(originalIndex);
+    expect(lstatSync(index).mtimeMs).toBe(sameTick * 1_000);
   });
 
   it('lists conflicts before landing and changes nothing when asked to land anyway', async () => {

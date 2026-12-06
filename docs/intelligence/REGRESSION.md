@@ -45,3 +45,9 @@ TEMP=/tmp pnpm exec vitest run --maxWorkers=1 tests/contain.test.ts \
 ```
 
 The 30 matched assertions failed in both the upstream comparison and the freeze run. Controlled Vitest runs accounted for 28. Source-level probes accounted for the remaining two, which require Windows for the Tailscale assertion and the historical revision for the reader compatibility assertion. The comparison found no failure in the set that appeared in just one report. The Linux lane behavior warrants a separate product fix. The Markdown behavior warrants a fix if Devpilot accepts cross-platform session metadata.
+
+## Lane hardening follow-up
+
+The landing guard checks the lane snapshot and proposed result tree. It checks the resulting commit again before changing the base checkout, including when the result comes from a rebase or a fallback merge. A new lane shares an installed dependency directory only if Git ignores the link itself. With a directory-only ignore rule, the lane can install its own dependencies.
+
+The regression run also found a timestamp issue in lane forecasts. The temporary Git index used for a forecast must retain the original index's timestamp. A newer timestamp can hide a same-size edit that Git detects with the original index. The regression fixture constructs that case and checks both the forecast and the untouched original index.
