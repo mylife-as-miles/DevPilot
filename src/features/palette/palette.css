@@ -1,0 +1,355 @@
+/* Command palette: a floating sheet of opaque glass in the top third, as a dialog is. */
+
+.palette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: rgb(0 0 0 / 0.5);
+  animation: fade-in var(--d-open) linear;
+}
+
+.palette-overlay[data-state='closed'] {
+  animation: palette-fade var(--d-close) linear forwards;
+}
+
+.palette {
+  position: fixed;
+  z-index: var(--z-modal);
+  top: max(48px, calc(13 * var(--vh)));
+  left: 50%;
+  translate: -50% 0;
+  width: min(640px, calc(100 * var(--vw) - 32px));
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-float);
+  /* The rim is .glass-rim's ::before (ui.css "material: glass"); like a dialog it never blurs. */
+  background: var(--grain) 0 0 / var(--grain-size), var(--panel);
+  box-shadow: var(--rim-inner), var(--shadow-glass);
+  overflow: hidden;
+  transform-origin: 50% 0;
+  /* Comes down the last few pixels on the curve a menu unfolds on; leaves quicker (ui.css). */
+  animation:
+    palette-in 150ms var(--ease-unfold),
+    fade-in 110ms var(--ease-unfold);
+}
+
+.palette[data-state='closed'] {
+  animation: palette-fade var(--d-close) var(--ease-in) forwards;
+}
+
+@keyframes palette-in {
+  from {
+    transform: scale(0.98) translateY(-6px);
+  }
+}
+
+@keyframes palette-fade {
+  to {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+}
+
+/* ── input ── */
+
+/* The field's icon and words stand on the rows' two columns: the list's 4px and a row's 8px in. */
+.palette-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 14px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.palette-search {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.palette-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  /* None of the browser's own 2px: the words start where a row's title does. */
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.palette-input::placeholder {
+  color: var(--text-4);
+}
+
+.palette-input:focus,
+.palette-input:focus-visible {
+  outline: none;
+}
+
+.palette-scope {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-ctl-sm);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text);
+  background-color: var(--fill-2);
+  flex-shrink: 0;
+  animation: pop-in var(--d-2) var(--ease-out);
+}
+
+/* ── results ── */
+
+.palette-list {
+  /* ~9 rows */
+  max-height: min(392px, calc(87 * var(--vh) - 150px));
+  padding: 4px;
+  scroll-padding: 8px;
+}
+
+.palette-group {
+  padding: 8px 8px 3px;
+  font-size: var(--t-micro);
+  font-weight: var(--w-medium);
+  color: var(--text-3);
+}
+
+.palette-group:first-child {
+  padding-top: 5px;
+}
+
+.palette-row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px 0 8px;
+  /* The pane's corner less the list's 4px. */
+  border-radius: calc(var(--r-float) - 4px);
+  cursor: default;
+}
+
+/* The selection: one pill under the active row's content (ui useSlidePill moves it between rows). */
+.palette-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+
+.palette-lead {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.palette-row[data-active] .palette-lead {
+  color: var(--text);
+}
+
+.palette-smark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+
+.palette-smark .palette-idle {
+  color: var(--text-4);
+}
+
+.palette-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.palette-title {
+  flex-shrink: 1;
+  font-size: var(--t-ui);
+  color: var(--text-2);
+}
+
+.palette-row[data-active] .palette-title {
+  color: var(--text);
+}
+
+.palette-sub {
+  flex: 1 1 0;
+  min-width: 40px;
+  font-size: var(--t-small);
+  color: var(--text-4);
+}
+
+.palette-sub.path {
+  flex: 0 1 auto;
+}
+
+/* The row's title is the folder's name: its path beside it is one quiet tone (a path's own directory tone is brighter than this line). */
+.palette-sub .path-dir {
+  color: inherit;
+}
+
+.palette-row[data-active] .palette-sub {
+  color: var(--text-3);
+}
+
+.palette-row.is-archived .palette-title {
+  color: var(--text-3);
+}
+
+.palette-end {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  max-width: 40%;
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.palette-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+/* A command asked once in place: what the next Enter does, said at the row's end. */
+.palette-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.palette-status.is-amber {
+  color: var(--amber);
+}
+
+.palette-status.is-red {
+  color: var(--red);
+}
+
+.palette-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-small);
+  color: var(--text-4);
+}
+
+.palette-arch {
+  color: var(--text-4);
+  margin-right: 2px;
+}
+
+.palette-empty {
+  /* 40px under the field's line: where a pane's empty sentence stands (rail.css, history.css). */
+  padding: 40px 12px 28px;
+  text-align: center;
+  font-size: var(--t-ui);
+  color: var(--text-3);
+  animation: var(--empty-in);
+}
+
+/* Matched characters, quietly: the text's own bright tone and the semibold weight, no line, no
+   colour (only an unbroken match is marked at all, `quietMarks`). The weight carries it on the
+   highlighted row, whose words are all ivory: at the medium weight the mark vanished there. One
+   weight in every state, so the highlight moving never changes a word's width. */
+.hl {
+  background: none;
+  color: var(--text);
+  font-weight: var(--w-semi);
+}
+
+/* ── messages across chats ── */
+
+/* A message found in a chat: the words around the match (the match lit), the chat and when at the end. */
+.palette-row[data-group='Messages'] .palette-title {
+  flex: 1 1 auto;
+}
+
+.palette-you {
+  color: var(--text-3);
+}
+
+.palette-row[data-active] .palette-you {
+  color: var(--text-2);
+}
+
+.palette-hit-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.palette-hit-chat {
+  max-width: 190px;
+  font-size: var(--t-small);
+  color: var(--text-4);
+}
+
+.palette-row[data-active] .palette-hit-chat {
+  color: var(--text-3);
+}
+
+/* More may come: a quiet line under what has been found so far. */
+.palette-searching {
+  padding-bottom: 4px;
+}
+
+.palette-searching-text {
+  display: block;
+  height: 30px;
+  padding: 0 10px 0 36px;
+  font-size: var(--t-small);
+  line-height: 30px;
+  color: var(--text-3);
+}
+
+/* The words searched for, marked for a moment in the message a jump landed on (jump.ts). */
+::highlight(sable-jump) {
+  background-color: rgb(242 241 238 / 0.22);
+  color: inherit;
+}
+
+/* ── save prompt: naming the composer's text ── */
+
+.palette-save-btn {
+  --h: var(--ctl-h-sm);
+  padding: 0 11px;
+  border-radius: var(--r-ctl-sm);
+  font-size: var(--t-small);
+}
+
+.palette-save {
+  max-height: min(220px, calc(60 * var(--vh)));
+  margin: 8px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background-color: var(--well);
+  font-size: var(--t-ui);
+  line-height: 20px;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

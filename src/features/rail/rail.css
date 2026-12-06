@@ -1,0 +1,1977 @@
+/* The side panel: a flat sheet like the stage, a slim tab header, panes that cross-fade. */
+
+.rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background-color: var(--sheet);
+  isolation: isolate;
+}
+
+/* ── resize ── */
+
+.rail-resize {
+  position: absolute;
+  top: 18px;
+  bottom: 18px;
+  left: -8px;
+  width: 8px;
+  z-index: 5;
+  cursor: col-resize;
+  border-radius: 4px;
+  touch-action: none;
+}
+
+.rail-resize::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 2.5px;
+  width: 3px;
+  height: 72px;
+  translate: 0 -50%;
+  border-radius: 3px;
+  background-color: var(--line-3);
+  opacity: 0;
+  /* Grows by scale, not height: the handle never lays out while it answers. */
+  scale: 1 0.56;
+  transition:
+    opacity var(--d-1) var(--ease),
+    background-color var(--d-1) var(--ease),
+    scale var(--d-3) var(--ease-out);
+}
+
+.rail-resize:hover::after,
+.rail-resize:focus-visible::after,
+.rail-resize[data-dragging]::after {
+  opacity: 1;
+  scale: 1;
+}
+
+.rail-resize[data-dragging]::after {
+  background-color: rgb(255 255 255 / 0.5);
+}
+
+.rail-resize:focus-visible {
+  outline: none;
+}
+
+[data-rail-resizing],
+[data-rail-resizing] * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+[data-rail-resizing] .app-rail {
+  transition: none !important;
+}
+
+/* ── header ── */
+
+.rail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* The row is the top bar's 44 px; the hairline under it comes on top, so both rows share one centre line. */
+  height: calc(var(--topbar-h) + 1px);
+  padding: 0 8px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* One quiet row: the tabs and More at the left, the panel's toggle at the right, where the top bar's
+   toggle stands while the panel is closed (in the desktop app, left of the window controls and the
+   hairline before them). The tabs read as one set with the top bar's icon buttons: 28 px pills,
+   16 px line icons in --text-3, a fill step on hover, 2 px apart. The selected tab lies on a
+   dithered pill, with its name while the row has room for any tab's name. What stands in the row
+   at a width is decided in tab-row.ts: nothing here shrinks, wraps or is cut. */
+.rail-tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+  position: relative;
+}
+
+.rail-tablist {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* More: three dots, always (a tab chosen from it takes the row's last seat while it is selected). */
+.rail-more[data-state='open'] {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+/* The panel's toggle: the same glyph and state as the top bar's (a brighter glyph, no block of fill). */
+.rail-head .rail-hide {
+  flex-shrink: 0;
+}
+
+.rail-head .rail-hide[data-active='true'] {
+  background-color: transparent;
+  color: var(--text);
+}
+
+.rail-head .rail-hide[data-active='true']:hover {
+  background-color: var(--fill-2);
+}
+
+.rail-head .rail-hide[data-active='true']:active {
+  background-color: var(--fill-3);
+}
+
+.rail-tab {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 6px;
+  border-radius: var(--r-ctl);
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+  color: var(--text-3);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.rail-tab svg {
+  flex-shrink: 0;
+}
+
+.rail-tab:hover {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.rail-tab:active {
+  background-color: var(--fill-3);
+  scale: var(--press-icon);
+  transition-duration: var(--d-1), var(--d-1), 70ms;
+}
+
+.rail-tab[data-on] {
+  color: var(--text);
+  background-color: transparent;
+}
+
+.rail-tab[data-on]:active {
+  scale: none;
+}
+
+/* The selection: a pill inside the selected tab, so it has that tab's box at every width (a pill
+   placed by script once stayed as wide as a name that had since closed, over the next two tabs).
+   Its skin is two doors, as on the composer's chips: the same long pill drawn twice, the near end
+   behind a 12 px window, the rest behind a window that reaches past the tab. When the selection
+   moves, Rail.tsx slides the whole pill from the old tab and the far door's pill from the old
+   width: two transforms on one clock, the hairline whole in every frame, nothing scaled. */
+.rail-tab-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.rail-tab-pill > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+
+.rail-tab-pill > i > i {
+  position: absolute;
+  top: 0;
+  width: 480px;
+  height: 100%;
+  border-radius: var(--r-ctl);
+  background-color: var(--fill-3);
+  box-shadow: var(--press-up);
+}
+
+.rail-tab-pill-near {
+  left: 0;
+  width: 12px;
+}
+
+.rail-tab-pill-near > i {
+  left: 0;
+}
+
+.rail-tab-pill-far {
+  left: 12px;
+  right: -200px;
+}
+
+.rail-tab-pill-far > i {
+  right: 200px;
+}
+
+/* The selected tab's name: in the flow at its own width. */
+.rail-tab-name {
+  flex-shrink: 0;
+  padding: 0 2px 0 7px;
+}
+
+/* Where Rail.tsx measures the names and a figure in the row's own type: never seen, never in the flow. */
+.rail-tab-probe {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* A count is a figure beside the icon, not a chip: small, tabular, one step dimmer than the name. */
+.rail-tab-count {
+  padding-left: 5px;
+  padding-right: 1px;
+  font-size: var(--t-micro);
+  font-weight: var(--w-regular);
+  line-height: 1;
+  color: var(--text-3);
+  /* Centred in the tab, the smaller figure stood 2.5 px above the name's baseline (measured at 2.5x:
+     the "2" of "Changes 2" ended 5 device px above the "C"): set down onto the name's baseline. */
+  translate: 0 2.5px;
+}
+
+.rail-tab:hover .rail-tab-count,
+.rail-tab[data-on] .rail-tab-count {
+  color: var(--text-2);
+}
+
+.rail-tab:focus-visible {
+  outline-offset: var(--focus-inset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-tab:active {
+    scale: none;
+  }
+}
+
+/* ── panes ── */
+
+.rail-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.rail-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  visibility: hidden;
+  /* The panes lie side by side in the tab row's order: one to the right of the open tab waits a
+     little to the right, one to the left a little to the left, so a change of tab travels the way
+     the selection did (the leaving pane goes on, the arriving one comes after it). */
+  transform: translateX(12px);
+  transition:
+    opacity var(--d-1) var(--ease),
+    transform var(--d-2) var(--ease),
+    visibility 0s linear var(--d-1);
+}
+
+.rail-pane[data-side='before'] {
+  transform: translateX(-12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-pane,
+  .rail-pane[data-side='before'] {
+    transform: none;
+  }
+}
+
+.rail-pane[data-active] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: visibility 0s;
+  /* An animation, not a transition: a pane opened for the first time mounts already selected and
+     would have nothing to ease from. It plays each time the pane becomes the selected one. */
+  animation: rail-pane-in var(--d-3) var(--ease-out) backwards;
+}
+
+.rail-body[data-dir='back'] > .rail-pane[data-active] {
+  --pane-from: -12px;
+}
+
+@keyframes rail-pane-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--pane-from, 12px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-pane[data-active] {
+    animation: none;
+  }
+}
+
+/* ── one anatomy for every pane ──
+   A pane is: an optional bar (40 px, the pane's subject on the left in --text, a dim figure after it,
+   26 px icon actions at the right), then its content, lists in 30 px rows inset 8 px, or a single
+   calm sentence when there is nothing to show. Secondary row actions take the place of the row's
+   end decorations (counts, status) while it is hovered or holds focus.
+   One inset for every pane: a well, a field or a row's pill stands 8 px in from the panel's edge,
+   the first glyph or word in it 16 px, the bar's own text edge. One row rhythm: 28 px, a menu row's
+   height, in every list of the panel. */
+.rail {
+  --rail-row-h: 28px;
+  --rail-bar-h: 40px;
+}
+
+.rail-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--rail-bar-h);
+  padding: 0 8px 0 16px;
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+/* A bar that starts with a field or a button aligns that control, not text, with the rows. */
+.rail-bar-field {
+  padding-left: 8px;
+}
+
+.rail-bar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-shrink: 1;
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.rail-bar-title > svg {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.rail-bar-meta {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.rail-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* Pane bars and row actions use the 26px icon button (.icon-btn-sm). */
+.rail-bar .icon-btn,
+.rail-row-acts .icon-btn {
+  --ib: var(--ctl-h-sm);
+  border-radius: var(--r-ctl-sm);
+}
+
+.rail-row-host {
+  position: relative;
+}
+
+/* A row's tools wait until the pointer rests on it (50 ms): what stood at the row's end gives way
+   in the frame they begin to arrive, never one over the other, and a pointer passing through
+   changes nothing there. Leaving, they are gone at once (as the sidebar's rows do; the step is a
+   1 ms fade so both run on the compositor's clock). */
+.rail-row-acts {
+  position: absolute;
+  /* A 26 px button centred in the 28 px row. */
+  top: 1px;
+  right: 6px;
+  display: flex;
+  gap: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rail-row-acts .icon-btn {
+  color: var(--text-2);
+  /* 1px in from the row's top and bottom: its corner less that. */
+  border-radius: calc(var(--r-sm) - 1px);
+}
+
+/* They take the pointer in the frame they begin to show (pointer-events steps with the opacity's
+   delay); reached with the keys, they are there at once. */
+.rail-row-host:is(:hover, :focus-within) > .rail-row-acts {
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    opacity var(--d-1) var(--ease) 50ms,
+    pointer-events 0s linear 50ms allow-discrete;
+}
+
+.rail-row-host:is(:hover, :focus-within) .rail-row-deco {
+  opacity: 0;
+  transition: opacity 1ms linear 50ms;
+}
+
+/* Reached with the keys (`data-keys`, lib/keys-within.ts: in place of :has(:focus-visible)). */
+.rail-row-host[data-keys] > .rail-row-acts,
+.rail-row-host[data-keys] .rail-row-deco {
+  transition-delay: 0s;
+}
+
+.rail-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.rail-scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.rail-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 14px 14px 24px;
+}
+
+.rail-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  margin: 0 2px 8px;
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: -0.006em;
+  color: var(--text);
+}
+
+.rail-h-meta {
+  margin-left: auto;
+  font-size: var(--t-small);
+  font-weight: var(--w-regular);
+  color: var(--text-3);
+}
+
+.rail-h-btn {
+  margin-left: auto;
+  --ib: var(--ctl-h-sm);
+  border-radius: var(--r-ctl-sm);
+}
+
+/* Empty and loading states: one calm sentence at the same height in every pane, with or without a bar. */
+.rail-empty,
+.rail-loading {
+  padding: 40px 28px;
+  text-align: center;
+  font-size: var(--t-ui);
+  line-height: 1.55;
+  color: var(--text-3);
+  text-wrap: balance;
+}
+
+/* Arrives as every empty sentence does (ui.css); the loading line keeps its own, longer wait. */
+.rail-empty {
+  animation: var(--empty-in);
+}
+
+.rail-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  /* Only a wait that lasts is named: an answer that comes within a moment (the working tree of a
+     small folder takes about 60 ms) used to flash "Reading the working tree" for three frames
+     before the list. */
+  animation: fade-in 180ms var(--ease-out) 320ms backwards;
+}
+
+.rail-pane > .rail-scroll:first-child > :is(.rail-empty, .rail-loading):only-child {
+  padding-top: calc(40px + var(--rail-bar-h));
+}
+
+.rail-link {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 3px;
+  transition: color var(--d-1) var(--ease);
+}
+
+.rail-link:hover {
+  color: var(--text);
+}
+
+.is-spinning svg {
+  animation: spin 0.9s linear infinite;
+  /* Its own layer while it turns: a spinner never repaints what is around it. */
+  will-change: transform;
+}
+
+/* Status letter: a tiny neutral key in the UI face. A deletion keeps a hint of red. */
+.st-letter {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: var(--r-xs);
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--text-2);
+  background-color: var(--fill-2);
+}
+
+.st-letter[data-status='D'] {
+  color: oklch(0.8 0.12 24);
+}
+
+.st-letter[data-small] {
+  width: 16px;
+  height: 16px;
+  font-size: 10px;
+  border-radius: 4.5px;
+}
+
+/* ───────────── changes ───────────── */
+
+.ch-ab {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: var(--t-micro);
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.ch-totals {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.ch-list {
+  padding: 0 8px 16px;
+}
+
+/* The secondary actions sit where the line counts are, just before the caret. */
+.ch-acts {
+  right: 26px;
+}
+
+/* The scope: a quiet switch under the bar, on the panel's 8 px inset, with Mark all seen at its end. */
+.ch-scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 8px;
+  flex-shrink: 0;
+}
+
+.ch-seg {
+  min-width: 0;
+}
+
+.ch-seg .seg-item {
+  font-weight: var(--w-regular);
+  white-space: nowrap;
+}
+
+.ch-seg .seg-item[data-active='true'] {
+  font-weight: var(--w-medium);
+}
+
+/* A scope's figure: one step quieter than its name. */
+.ch-seg-n {
+  margin-left: 5px;
+  color: var(--text-3);
+  font-weight: var(--w-regular);
+}
+
+.ch-mark-all {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* A narrow panel keeps the switch whole: Mark all seen gives up its word, its icon stays. */
+@container rail (max-width: 330px) {
+  .ch-mark-all {
+    width: var(--ctl-h-sm);
+    padding: 0;
+    justify-content: center;
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+/* What has not been looked at: the sidebar's own mark for it, a small ivory dot in a column of its
+   own, the first glyph on the panel's 16 px text edge. Seen rows keep the column empty. */
+.ch-mark {
+  display: grid;
+  place-items: center;
+  width: 10px;
+  flex-shrink: 0;
+}
+
+.ch-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--text);
+}
+
+/* Seen: the same row a step quieter. */
+.ch-item[data-seen] :is(.ch-base, .ch-stat) {
+  color: var(--text-3);
+}
+
+.ch-item[data-seen] .ch-dir {
+  color: var(--text-4);
+}
+
+.ch-item[data-seen] .ch-stat > * {
+  opacity: 0.72;
+}
+
+.ch-item[data-seen] .ch-row:hover .ch-base {
+  color: var(--text-2);
+}
+
+/* A change that is not plain editing says what it is in a word, in the counts' quiet tone. */
+.ch-kind {
+  font-weight: var(--w-regular);
+  color: var(--text-3);
+}
+
+.ch-kind[data-kind='U'] {
+  color: var(--red);
+}
+
+/* "Seen 3": the files of the New scope that are as last seen, folded under one quiet row. */
+.ch-fold {
+  padding: 0 8px 16px;
+}
+
+.ch-list + .ch-fold {
+  margin-top: -12px;
+}
+
+.ch-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: var(--rail-row-h);
+  padding: 0 8px;
+  border-radius: calc(var(--r-md) - 1px);
+  font-size: 12.5px;
+  color: var(--text-3);
+  text-align: left;
+}
+
+.ch-fold-head .ch-caret {
+  width: 10px;
+}
+
+.ch-fold-head:hover {
+  background-color: var(--fill-2);
+  color: var(--text-2);
+}
+
+.ch-fold-head:active {
+  background-color: var(--fill-3);
+}
+
+.ch-fold-head:focus-visible {
+  outline-offset: var(--focus-inset);
+}
+
+.ch-fold-n {
+  color: var(--text-4);
+}
+
+.ch-list-seen {
+  padding: 0;
+}
+
+/* The empty New scope: one calm sentence, the Seen fold under it. */
+.ch-none {
+  padding-bottom: 24px;
+}
+
+/* Above a diff of what is new since: what it shows, and the way to the whole diff. */
+.ch-since {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 4px 8px;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.ch-since .rail-link {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: var(--t-small);
+}
+
+/* Commit box: pinned under the list, a hairline above. */
+.ch-commit {
+  flex-shrink: 0;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.ch-commit-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+textarea.field.ch-commit-field {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: var(--t-ui);
+  line-height: 20px;
+  resize: none;
+  overflow-y: auto;
+}
+
+.ch-commit-field:disabled {
+  opacity: 0.6;
+}
+
+.ch-commit-btn {
+  --h: 34px;
+  padding: 0 11px;
+}
+
+.ch-commit-draft {
+  --h: 34px;
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+  flex: none;
+}
+
+.ch-commit-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.ch-commit-error svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--red);
+}
+
+.ch-item {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.ch-item[data-open] {
+  border-color: var(--line);
+  background-color: var(--fill-1);
+  margin: 4px 0;
+}
+
+/* A row of a list lights in the frame the pointer is on it and lets go in the frame it moved on:
+   a fast pointer leaves no trail of rows fading out. */
+.ch-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  /* The item's own 1px hairline (lit when it opens) is inside the row's rhythm: 28 px a row, as every list of the panel. */
+  height: calc(var(--rail-row-h) - 2px);
+  padding: 0 8px;
+  border-radius: calc(var(--r-md) - 1px);
+  text-align: left;
+}
+
+.ch-row:hover {
+  background-color: var(--fill-2);
+}
+
+.ch-row:active {
+  background-color: var(--fill-3);
+}
+
+.ch-row:focus-visible {
+  outline-offset: var(--focus-inset);
+}
+
+/* A path is a label: the UI face, the directory dim, the name regular. */
+.ch-path {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* The directory gives way first; the file name stays whole. */
+.ch-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+  color: var(--text-3);
+  unicode-bidi: plaintext;
+}
+
+.ch-base {
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.ch-edits {
+  font-size: var(--t-micro);
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.ch-stat {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: var(--t-micro);
+  font-weight: var(--w-medium);
+}
+
+.ch-caret {
+  flex-shrink: 0;
+  color: var(--text-4);
+  transition:
+    transform var(--d-2) var(--ease-out),
+    color var(--d-1) var(--ease);
+}
+
+.ch-row:hover .ch-caret {
+  color: var(--text-2);
+}
+
+[aria-expanded='true'] > .ch-caret {
+  transform: rotate(90deg);
+}
+
+.ch-diff {
+  padding: 2px 6px 6px;
+}
+
+.ch-diff .dv {
+  --code-size: 12px;
+  --code-lh: 19px;
+  /* 7px in from the card's edge: its corner less that, at the floor of 4. */
+  border-radius: max(4px, calc(var(--r-md) - 7px));
+}
+
+.ch-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+/* ───────────── files ───────────── */
+
+.fl {
+  position: relative;
+}
+
+.fl-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.fl-main {
+  transition:
+    opacity var(--d-1) var(--ease),
+    transform var(--d-3) var(--ease-out),
+    visibility 0s;
+}
+
+.fl-main[data-away] {
+  opacity: 0;
+  transform: translateX(-16px);
+  visibility: hidden;
+  transition:
+    opacity var(--d-1) var(--ease),
+    transform var(--d-3) var(--ease-out),
+    visibility 0s linear var(--d-2);
+}
+
+.fl-preview {
+  z-index: 1;
+  background: var(--sheet);
+  border-radius: 0 0 var(--r-xl) var(--r-xl);
+}
+
+.fl-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin-right: 4px;
+  /* The glyph on the pane's 16 px text edge (8 px out, the hairline, 7 px in). */
+  padding: 0 6px 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background-color: var(--well);
+  color: var(--text-3);
+  cursor: text;
+}
+
+.fl-filter:hover {
+  border-color: var(--line-2);
+}
+
+.fl-filter:focus-within {
+  border-color: var(--focus-field);
+}
+
+.fl-filter svg {
+  flex-shrink: 0;
+}
+
+.fl-filter input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  font-size: var(--t-small);
+  color: var(--text);
+}
+
+.fl-filter input:focus-visible,
+.tm-input input:focus-visible {
+  outline: none;
+}
+
+.fl-filter input::placeholder {
+  color: var(--text-4);
+}
+
+.fl-clear {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--text-3);
+  background-color: var(--fill-2);
+  cursor: default;
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.fl-clear:hover {
+  color: var(--text);
+  background-color: var(--fill-3);
+}
+
+.fl-clear:active {
+  background-color: var(--fill-4);
+  scale: var(--press-icon);
+  transition-duration: var(--d-1), var(--d-1), 70ms;
+}
+
+.fl-tree {
+  padding: 0 8px 16px;
+}
+
+.fl-row {
+  --indent: calc(var(--depth) * 14px);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--rail-row-h);
+  /* The caret's glyph on the pane's 16 px text edge, under the filter's glass. */
+  padding: 0 8px 0 calc(6px + var(--indent));
+  border-radius: var(--r-sm);
+  font-size: var(--t-ui);
+  color: var(--text-2);
+  user-select: none;
+  /* Lit and let go in the frame, as every list row (no trail under a fast pointer). */
+}
+
+/* Indent guides: one hairline per level. */
+.fl-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 13px;
+  width: var(--indent);
+  background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 14px);
+  pointer-events: none;
+}
+
+.fl-row:hover {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.fl-row:active {
+  background-color: var(--fill-3);
+}
+
+.fl-row:focus-visible {
+  outline-offset: var(--focus-inset);
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.fl-row[data-ignored] {
+  color: var(--text-4);
+}
+
+.fl-row[data-ignored]:hover {
+  color: var(--text-2);
+}
+
+.fl-row[data-ignored] .fl-icon {
+  opacity: 0.5;
+}
+
+.fl-caret {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--text-4);
+}
+
+.fl-caret svg {
+  transition: transform var(--d-2) var(--ease-out);
+}
+
+.fl-caret svg.is-open {
+  transform: rotate(90deg);
+}
+
+.fl-row:hover .fl-caret {
+  color: var(--text-2);
+}
+
+.fl-icon {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.fl-row[data-dir] .fl-icon {
+  color: var(--text-2);
+}
+
+.fl-row[data-dir][data-ignored] .fl-icon {
+  color: var(--text-3);
+}
+
+.fl-name {
+  flex: 1;
+}
+
+.fl-mark {
+  color: var(--text);
+  background-color: rgb(255 255 255 / 0.14);
+  border-radius: 3px;
+}
+
+.fl-dot {
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--text-2);
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.fl-note {
+  height: var(--rail-row-h);
+  padding-left: calc(26px + var(--depth) * 14px);
+  display: flex;
+  align-items: center;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+/* ── preview ── */
+
+.fp-head {
+  padding-right: 14px;
+}
+
+.fp-crumbs {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+/* Leading folders give way first; the file name stays whole. */
+.fp-crumb {
+  min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fp-crumb + .fp-crumb::before {
+  content: '/';
+  margin: 0 5px;
+  color: var(--text-4);
+}
+
+.fp-crumb-last {
+  flex-shrink: 0;
+  max-width: 100%;
+  color: var(--text);
+}
+
+.fp:focus-visible {
+  outline: none;
+}
+
+.fp-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 14px 10px 16px;
+  flex-shrink: 0;
+}
+
+.fp-actions .seg-item {
+  height: 22px;
+  padding: 0 9px;
+}
+
+.fp-size {
+  font-size: var(--t-micro);
+  color: var(--text-3);
+}
+
+.fp-body {
+  padding: 0 12px 16px;
+}
+
+.fp-code {
+  --code-size: 12px;
+  --code-lh: 19px;
+}
+
+.fp-trunc {
+  margin: 0 2px 8px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.fp-md {
+  padding: 4px 6px 12px;
+  font-size: 14px;
+}
+
+.fp-image {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.fp-image-frame {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 160px;
+  padding: 16px;
+  border-radius: var(--r-md);
+  /* A quiet checkerboard so transparent images read. */
+  background:
+    repeating-conic-gradient(rgb(255 255 255 / 0.035) 0 25%, transparent 0 50%) 0 0 / 16px 16px,
+    rgb(0 0 0 / 0.3);
+  border: 1px solid var(--line);
+}
+
+.fp-image img {
+  max-width: 100%;
+  max-height: calc(60 * var(--vh));
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.fp-image figcaption {
+  font-size: var(--t-micro);
+  color: var(--text-3);
+}
+
+/* ───────────── terminal ───────────── */
+
+.tm-scroll {
+  padding: 0 8px 8px;
+}
+
+/* The empty sentence lines up with every other pane's: the scroller's side padding is the row inset. */
+.tm-scroll > .rail-empty {
+  margin: 0 -8px;
+}
+
+.tm-scroll:focus-visible {
+  outline: 1px solid var(--line-2);
+  outline-offset: -1px;
+}
+
+.tm-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tm-run {
+  --mark: var(--text-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background-color: rgb(0 0 0 / 0.24);
+  overflow: hidden;
+}
+
+/* A command's block rises in when it starts (only the newest: earlier ones are simply there). */
+.tm-run:last-child {
+  animation: rail-row-in var(--d-3) var(--ease-out) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-run:last-child {
+    animation: none;
+  }
+}
+
+.tm-run[data-tone='live'] {
+  --mark: var(--text-2);
+}
+
+.tm-run[data-tone='ok'] {
+  --mark: var(--text-2);
+}
+
+.tm-run[data-tone='fail'] {
+  --mark: var(--red);
+}
+
+.tm-run[data-tone='warn'] {
+  --mark: var(--amber);
+}
+
+.tm-cmd {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  /* The prompt mark on the pane's 16 px text edge (8 px out, the hairline, 7 px in). */
+  padding: 8px 8px 0 7px;
+  min-height: 32px;
+}
+
+.tm-mark {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 20px;
+  color: var(--mark, var(--text-3));
+  flex-shrink: 0;
+  transition: color var(--d-2) var(--ease);
+}
+
+.tm-cmd-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 20px;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* A script's terminal: its name in the interface face, then what it runs, dim and on one line. */
+.tm-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  line-height: 20px;
+}
+
+.tm-name {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.tm-cmd-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-micro);
+  color: var(--text-3);
+}
+
+/* The server's address sits with the header's actions, at their height. */
+.tm-url {
+  margin-top: -1px;
+}
+
+/* In a narrow panel the address keeps its room: the script's command gives way whole, never as a
+   stub of two letters. */
+.tm-run {
+  container-type: inline-size;
+}
+
+/* (`data-url`: the header holds the address, TerminalTab.tsx; no :has().) */
+@container (max-width: 360px) {
+  .tm-cmd[data-url] .tm-cmd-sub {
+    display: none;
+  }
+}
+
+.tm-act {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: -1px;
+  border-radius: var(--r-ctl-xs);
+  color: var(--text-2);
+  background-color: var(--fill-2);
+  flex-shrink: 0;
+  transition:
+    color var(--d-1) var(--ease),
+    background-color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.tm-act:hover {
+  color: var(--text);
+  background-color: var(--fill-3);
+}
+
+.tm-stop:hover {
+  color: var(--red);
+}
+
+.tm-act:active {
+  background-color: var(--fill-4);
+  scale: var(--press-icon);
+  transition-duration: var(--d-1), var(--d-1), 70ms;
+}
+
+.tm-act:disabled {
+  opacity: var(--ctl-disabled);
+  pointer-events: none;
+}
+
+.tm-act:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* A finished script's "Run again" steps back with the rest of its block. */
+.tm-run:not([data-tone='live']) .tm-restart {
+  background-color: transparent;
+  color: var(--text-3);
+}
+
+.tm-run:not([data-tone='live']) .tm-restart:hover {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+/* A script chosen again while it runs: its block lights once where it stands (a layer over it, so
+   the block's own entrance is not replayed when the light goes). */
+.tm-run[data-flash] {
+  position: relative;
+}
+
+.tm-run[data-flash]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: var(--fill-3);
+  pointer-events: none;
+  opacity: 0;
+  animation: tm-flash 900ms var(--ease-out);
+}
+
+@keyframes tm-flash {
+  0%,
+  20% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-run[data-flash]::after {
+    animation: none;
+  }
+}
+
+/* The bar's "Run": a quiet text control among the icon actions. */
+.tm-run-btn {
+  gap: 5px;
+  padding: 0 7px 0 8px;
+  margin-right: 2px;
+}
+
+.tm-run-btn > svg:first-child {
+  color: var(--text-3);
+  transition: color var(--d-1) var(--ease);
+}
+
+.tm-run-btn:hover > svg:first-child,
+.tm-run-btn[data-state='open'] > svg:first-child {
+  color: var(--text-2);
+}
+
+.tm-run-caret {
+  color: var(--text-3);
+}
+
+.tm-run-menu .hint {
+  font-size: var(--t-micro);
+}
+
+.tm-trim {
+  margin: 6px 7px 0;
+  font-size: var(--t-micro);
+  color: var(--text-3);
+}
+
+.tm-out {
+  margin: 0;
+  /* Under the command's first letter: 7 px, the prompt mark's 7.5 px advance, the 8 px gap. */
+  padding: 4px 7px 2px 22.5px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18.5px;
+  color: color-mix(in oklab, var(--text) 82%, var(--text-3));
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  user-select: text;
+}
+
+.tm-err {
+  color: color-mix(in oklab, var(--red) 55%, var(--text-2));
+}
+
+.tm-error {
+  margin: 4px 7px 0 22.5px;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.tm-foot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 7px 8px 22.5px;
+  font-size: var(--t-micro);
+  color: var(--text-3);
+}
+
+.tm-run[data-tone='fail'] .tm-exit {
+  color: color-mix(in oklab, var(--red) 75%, var(--text-2));
+}
+
+.tm-sep {
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 50%;
+  background: var(--text-4);
+}
+
+.tm-out .a-red {
+  color: color-mix(in oklab, var(--red) 80%, var(--text));
+}
+.tm-out .a-green {
+  color: color-mix(in oklab, var(--green) 80%, var(--text));
+}
+.tm-out .a-yellow {
+  color: color-mix(in oklab, var(--amber) 85%, var(--text));
+}
+.tm-out .a-blue {
+  color: color-mix(in oklab, var(--blue) 85%, var(--text));
+}
+.tm-out .a-magenta {
+  color: color-mix(in oklab, var(--violet) 85%, var(--text));
+}
+.tm-out .a-cyan {
+  color: color-mix(in oklab, var(--mint) 80%, var(--text));
+}
+.tm-out .a-gray {
+  color: var(--text-3);
+}
+.tm-out .a-white {
+  color: var(--text);
+}
+.tm-out .a-bold {
+  font-weight: 700;
+}
+.tm-out .a-dim {
+  opacity: 0.65;
+}
+.tm-out .a-italic {
+  font-style: italic;
+}
+
+.tm-input-wrap {
+  flex-shrink: 0;
+  padding: 6px 8px 8px;
+}
+
+/* A field like the filter's: 8 px in from the panel's edge, its mark on the 16 px text edge; in the
+   panel's bottom corner, so its corner is the panel's less those 8 px. */
+.tm-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 7px;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--r-xl) - 8px);
+  background-color: var(--well);
+  cursor: text;
+}
+
+.tm-input:hover {
+  border-color: var(--line-2);
+}
+
+.tm-input:focus-within {
+  border-color: var(--focus-field);
+}
+
+.tm-input .tm-mark {
+  color: var(--text-2);
+}
+
+.tm-input input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-variant-ligatures: none;
+  color: var(--text);
+}
+
+.tm-input input::placeholder {
+  font-family: var(--font-sans);
+  font-size: var(--t-ui);
+  color: var(--text-4);
+}
+
+
+/* ───────────── tasks ───────────── */
+
+.tk-stack {
+  gap: 18px;
+  padding: 0 8px 16px;
+}
+
+/* In the bar: a short track after the figure, at the bar's right edge. */
+.tk-progress {
+  flex: 0 0 72px;
+  height: 3px;
+  margin: 0 8px 0 auto;
+}
+
+.tk-stack .rail-h {
+  margin: 0 8px 6px;
+}
+
+.tk-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* One line is the panel's 28 px row (its 1px hairline included); its mark stands on the bars' left edge. */
+.tk-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  font-size: var(--t-ui);
+  line-height: 20px;
+  color: var(--text-2);
+}
+
+.tk-item[data-status='in_progress'] {
+  border-color: var(--line);
+  background-color: var(--fill-1);
+  color: var(--text);
+}
+
+.tk-item[data-status='completed'] .tk-text {
+  color: var(--text-3);
+  text-decoration: line-through;
+  text-decoration-color: rgb(255 255 255 / 0.22);
+  text-decoration-thickness: 1px;
+}
+
+.tk-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.5px solid var(--line-3);
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tk-item[data-status='completed'] .tk-mark {
+  border-color: transparent;
+  color: var(--text-inverse);
+  background-color: var(--text-2);
+}
+
+.tk-item[data-status='in_progress'] .tk-mark {
+  border-color: transparent;
+  border-radius: 4px;
+}
+
+.tk-text {
+  flex: 1;
+  min-width: 0;
+  transition: color var(--d-2) var(--ease);
+}
+
+/* A task that finishes while you watch: the mark closes in and the tick draws itself (the icon's own motion). */
+.tk-mark[data-ai-play] {
+  animation: tk-done 280ms var(--ease-out);
+}
+
+@keyframes tk-done {
+  from {
+    scale: 0.5;
+    opacity: 0.4;
+  }
+}
+
+/* A row that joins a list on screen (a new task, a file the agent just touched) rises into place, once. */
+.tk-item[data-new],
+.ch-item[data-new] {
+  animation: rail-row-in var(--d-3) var(--ease-out) backwards;
+}
+
+@keyframes rail-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tk-mark[data-ai-play],
+  .tk-item[data-new],
+  .ch-item[data-new] {
+    animation: none;
+  }
+}
+
+/* ───────────── context ───────────── */
+
+/* One flat list on the panel (no card, no tile): one left edge for the bar's text, the headings,
+   the ring and every row; one right edge for the figures and the headings' buttons. */
+.cx-stack {
+  gap: 22px;
+  padding: 2px 16px 16px;
+}
+
+.cx-stack .rail-h {
+  margin: 0 0 4px;
+}
+
+/* A heading's buttons end where the bar's button ends: one column down the panel. */
+.cx-stack .ul-rail-actions {
+  margin-right: -8px;
+}
+
+.cx-figure {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+
+.cx-ring {
+  flex-shrink: 0;
+}
+
+.cx-arc {
+  transition:
+    stroke-dasharray var(--d-4) var(--ease-out),
+    stroke-dashoffset var(--d-4) var(--ease-out);
+}
+
+.cx-numbers {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+/* The figure at a heading's size: the share, then what it is of. */
+.cx-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.cx-pct {
+  font-size: var(--t-lead);
+  font-weight: var(--w-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.cx-pct[data-warn] {
+  color: var(--amber);
+}
+
+.cx-of {
+  font-size: var(--t-ui);
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cx-left {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.cx-legend {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+
+.cx-stats {
+  margin-top: 0;
+}
+
+.cx-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 28px;
+  font-size: var(--t-ui);
+  color: var(--text-2);
+}
+
+.cx-row-quiet {
+  color: var(--text-3);
+}
+
+.cx-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  background: var(--c);
+}
+
+.cx-swatch-free {
+  border: 1px solid var(--line-2);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.cx-swatch-buffer {
+  border: 1px solid var(--line-2);
+  background: var(--dither-50) 0 0 / 2px 2px;
+  image-rendering: pixelated;
+  opacity: 0.6;
+}
+
+.cx-name {
+  flex: 1;
+}
+
+.cx-tokens {
+  /* The weight budget: figures in a column are regular; the full ink against the quiet rows' dim one says it. */
+  color: var(--text);
+  font-weight: var(--w-regular);
+}
+
+.cx-row-quiet .cx-tokens {
+  color: var(--text-2);
+}
+
+.cx-share {
+  width: 36px;
+  text-align: right;
+  color: var(--text-3);
+}
+
+.cx-note {
+  font-size: var(--t-small);
+  color: var(--text-3);
+  margin-top: 10px;
+}
+
+.cx-compact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.cx-compact-wrap {
+  border-radius: var(--r-sm);
+  display: inline-flex;
+}
+
+/* The plan's limits on the panel too: the glance with no card round it. */
+.cx-stack .cx-limits {
+  padding: 0;
+}
+
+/* ── narrow panel ── */
+
+.rail {
+  container-type: inline-size;
+  container-name: rail;
+}
+
+@container rail (max-width: 360px) {
+  .cx-left {
+    display: none;
+  }
+}
+
+/* The Files tab in a paired browser: the chat's shared files, one row each, a row downloads its file. */
+.fl-shared .fl-row {
+  --depth: 0;
+  width: 100%;
+  border: 0;
+  background-color: transparent;
+  font: inherit;
+  font-size: var(--t-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fl-shared .fl-row:hover {
+  background-color: var(--fill-2);
+}
+
+.fl-shared .fl-row:active {
+  background-color: var(--fill-3);
+}
+
+.fl-shared-meta {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding-left: 8px;
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+/* Download takes the size's place while the pointer rests on the row or it has the focus. */
+.fl-shared-go {
+  position: absolute;
+  right: 10px;
+  color: var(--text-2);
+  opacity: 0;
+}
+
+.fl-shared .fl-row:is(:hover, :focus-visible):not([aria-busy]) .fl-shared-go {
+  opacity: 1;
+  transition: opacity var(--d-1) var(--ease) 50ms;
+}
+
+.fl-shared .fl-row:is(:hover, :focus-visible):not([aria-busy]) .fl-shared-meta {
+  opacity: 0;
+  transition: opacity 1ms linear 50ms;
+}
+
+.fl-shared-error {
+  margin: 0;
+  padding: 0 8px 6px 26px;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-2);
+}

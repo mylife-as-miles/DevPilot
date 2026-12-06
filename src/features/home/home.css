@@ -1,0 +1,86 @@
+.home {
+  position: absolute;
+  inset: calc(var(--topbar-h) * -1) 0 0 0;
+  overflow: hidden;
+}
+
+/* The field and its shade reach the stage's top edge, behind the bar: they take the sheet's inner
+   corners there (the stage's radius less its hairline). Neither holds a scroller. */
+.home > .dither,
+.home-veil {
+  border-radius: calc(var(--r-xl) - 1px) calc(var(--r-xl) - 1px) 0 0;
+}
+
+/*
+ * The field darkens itself behind the centre column; this adds only a faint, very wide breath of
+ * shade under the headline, with no edge anywhere. It is kept light on purpose: together with the
+ * bar's own shadow a stronger one read as a dark halo that took the field's colour round the bar.
+ */
+.home-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* Radii in percent: a radial-gradient with min() radii is dropped as invalid (the veil never drew). */
+  background:
+    radial-gradient(ellipse 62% 48% at 50% 40%, rgb(12 12 14 / 0.26) 0%, rgb(12 12 14 / 0.1) 55%, transparent 100%),
+    /* The top bar's controls lie over the field here: a short shade under them, eased out with no
+       edge, so they keep their contrast on a bright backdrop (nothing to see on a quiet one). */
+    linear-gradient(to bottom, rgb(12 12 14 / 0.72) 0, rgb(12 12 14 / 0.6) 24px, rgb(12 12 14 / 0.34) 52px, rgb(12 12 14 / 0.12) 78px, transparent 104px);
+}
+
+.home-col {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding: calc(var(--topbar-h) + 12px) 28px 32px;
+}
+
+.home-center {
+  /* The reading column's width: the composer is the same card here and docked in a session, so
+     its glide to the dock (handoff.ts) is a pure move, with no change of size on the way. */
+  width: min(var(--column), 100%);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* An emptier page wants its weight a touch above true centre: the optical middle. */
+  padding-bottom: calc(11 * var(--vh));
+}
+
+.home-title {
+  margin: 20px 0 28px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.home-composer {
+  width: 100%;
+}
+
+@media (max-height: 740px) {
+  .home-center {
+    padding-bottom: calc(6 * var(--vh));
+  }
+  .home-title {
+    margin: 16px 0 22px;
+  }
+}
+
+/* ── leaving for the new session: handoff.ts clears the mark, headline and chips at the send (on
+   the compositor, so the session mounting under them cannot freeze them half way); this keeps
+   them gone while the view fades out. The composer card glides to the dock (handoff.ts) and the
+   message flies to the top of the column (composer/flight.ts) over a stage that is already clear ── */
+
+.home-mark,
+.home-title-in {
+  display: inline-block;
+}
+
+.home[data-leaving] .home-mark,
+.home[data-leaving] .home-title,
+.home[data-leaving] .home-chips-row,
+.home[data-leaving] .home-center > .connect-banner,
+.home[data-leaving] .home-center > :last-child:not(.home-composer) {
+  opacity: 0 !important;
+  transition: opacity 80ms linear;
+}

@@ -1,0 +1,473 @@
+import { AnimatePresence, motion } from 'motion/react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import type { PermissionOption, PhonePermission, Question, QuestionRequest } from '@shared/protocol';
+import { fit } from '@m/lib/fit';
+import { pushBack } from '@m/lib/back';
+import { conn } from '@m/lib/conn';
+import { diffLines, renderMarkdown } from '@m/lib/md';
+import { answerCall, fileLabel, optionKey, patchLines, permissionKeys, questionKey, questionsDesktopOnly, scopeOf } from '@m/lib/asks';
+import { haptic } from '@m/lib/native';
+import { sessionData, setState, useStore } from '@m/lib/store';
+import { permissionShown } from '@m/lib/shown';
+import { AutoHeight } from '@m/ui/AutoHeight';
+import { Icon, TOOL_ICON } from '@m/ui/icons';
+import { StatusMark } from '@m/ui/marks';
+import { REVEAL, SNAP } from '@m/ui/motion';
+import { Sheet } from '@m/ui/Sheet';
+
+const fail = (err: unknown) => setState({ toast: { text: (err as Error).message, level: 'error', at: Date.now() } });
+
+/**
+ * What the agent asks: permission prompts and questions as sheets, the oldest first. "Later"
+ * closes the sheet; a line above the composer brings it back.
+ */
+export function Prompts({ sid }: { sid: string }) {
+  const permissions = useStore((s) => sessionData(s, sid).permissions);
+  const questions = useStore((s) => sessionData(s, sid).questions);
+  const [later, setLater] = useState<string | null>(null);
+  const perm = permissions[0];
+  const question = perm ? undefined : questions[0];
+  const current = perm?.id ?? question?.id ?? null;
+  const open = !!current && later !== current;
+  const waiting = permissions.length + questions.length;
+
+  useEffect(() => {
+    if (current && later !== current) haptic('warning');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current]);
+
+  return (
+    <>
+      <AnimatePresence>
+        {current && later === current && (
+          <motion.button
+            key="later"
+            type="button"
+            className="waiting-line glass-liquid"
+            initial={{ opacity: 0, y: 14, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.97 }}
+            transition={SNAP}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => (haptic('tap'), setLater(null))}
+          >
+            <StatusMark tone="awaiting" size={12} />
+            <span className="waiting-text">{perm ? perm.title : question!.questions[0]?.question || 'A question for you'}</span>
+            {waiting > 1 && <span className="waiting-more num">+{waiting - 1}</span>}
+            <span className="waiting-go">Review</span>
+          </motion.button>
+        )}
+      </AnimatePresence>
+      <Sheet open={open && !!perm} onClose={() => setLater(current)} label="Permission">
+        {perm && <PermissionBody key={perm.id} sid={sid} req={perm} more={waiting - 1} onLater={() => setLater(perm.id)} />}
+      </Sheet>
+      <Sheet open={open && !!question} onClose={() => setLater(current)} label="Question" tall>
+        {question && <QuestionBody key={question.id} sid={sid} req={question} onLater={() => setLater(question.id)} />}
+      </Sheet>
+    </>
+  );
+}
+
+/** A path as a label: the folder dim, the name at full strength. */
+function PathLabel({ path }: { path: string }) {
+  const i = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+  return (
+    <span className="ask-path">
+      {i >= 0 && <span className="ask-path-dir">{path.slice(0, i + 1)}</span>}
+      <span className="ask-path-name">{path.slice(i + 1)}</span>
+    </span>
+  );
+}
+
+export function PermissionBody({ sid, req, more, onLater, laterLabel = 'Later' }: { sid: string; req: PhonePermission; more: number; onLater: () => void; laterLabel?: string }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [showDiff, setShowDiff] = useState(false);
+  // Deny with a note, as on the desktop: when the agent takes one, Deny turns the keys into a field
+  // ("what to do instead") with Back and Deny; an empty note denies plainly.
+  const [note, setNote] = useState<PermissionOption | null>(null);
+  const [message, setMessage] = useState('');
+  useEffect(() => (note ? pushBack(() => (setNote(null), true)) : undefined), [note]);
+  // This card is on screen: what a mode change from this phone may answer (lib/shown.ts).
+  useEffect(() => permissionShown(sid, req), [sid, req]);
+  const answer = async (o: PermissionOption, msg?: string) => {
+    if (busy) return;
+    setBusy(o.id);
+    haptic(o.tone === 'deny' ? 'deny' : 'success');
+    try {
+      await conn.call('permission.respond', { sessionId: sid, requestId: req.id, optionId: o.id, ...(import.meta.env.SABLE_WEB && { revision: req.revision }), ...(msg ? { message: msg } : {}) });
+    } catch (err) {
+      setBusy(null);
+      fail(err);
+    }
+  };
+  const choose = (o: PermissionOption) => {
+    if (o.tone === 'deny' && req.allowFeedback) {
+      haptic('tap');
+      setNote(o);
+    } else void answer(o);
+  };
+  const d = req.detail;
+  const add = req.diff?.reduce((n, f) => n + f.additions, 0) ?? 0;
+  const del = req.diff?.reduce((n, f) => n + f.deletions, 0) ?? 0;
+  // Granting keys stacked (the first one ivory); refusing and "Later" side by side under them. A
+  // request the phone got shortened grants nothing here: the desktop has all of it (lib/asks.ts).
+  const { grants, denials, desktopOnly } = permissionKeys(req);
+  const command = d.command && d.command.trim() !== req.title.trim() ? d.command : undefined;
+  // Where it reaches, whole: the command's folder, the file's path, every changed file (a rename by both ends).
+  const scope = scopeOf(req);
+  const path = scope.path;
+  // What a write would put in a file, when no change shows it.
+  const content = !req.diff?.length && typeof d.content === 'string' && d.content ? d.content : undefined;
+  // Files a share would hand over, each by its whole path (one outside the chat's folder is allowed only by name here).
+  const files = d.files?.length ? d.files : undefined;
+  return (
+    <div className="ask">
+      <div className="ask-head">
+        <span className="ask-glyph">
+          <Icon name={TOOL_ICON[req.kind] ?? 'tool'} size={18} />
+        </span>
+        <div className="ask-titles">
+          <h2 className="ask-title">{req.title}</h2>
+          {req.description && req.description !== req.title && <p className="ask-sub">{req.description}</p>}
+        </div>
+        {more > 0 && <span className="ask-count num">+{more}</span>}
+      </div>
+
+      {command && (
+        <pre className="ask-code no-drag">
+          <span className="ask-code-sign">$ </span>
+          {command}
+        </pre>
+      )}
+      {scope.cwd && (
+        <div className="ask-well">
+          <Icon name="folder" size={16} />
+          <PathLabel path={scope.cwd} />
+        </div>
+      )}
+      {path && !content && (
+        <div className="ask-well">
+          <Icon name="file" size={16} />
+          <PathLabel path={path} />
+        </div>
+      )}
+      {d.url && (
+        <div className="ask-well">
+          <Icon name="globe" size={16} />
+          <span className="ask-url">{d.url}</span>
+        </div>
+      )}
+      {files && (
+        <div className="ask-files">
+          {files.map((f, i) => (
+            <div key={`${f.path}:${i}`} className="ask-well">
+              <Icon name="file" size={16} />
+              <PathLabel path={f.path} />
+            </div>
+          ))}
+        </div>
+      )}
+      {req.diff && (req.diff.length > 1 || req.diff.some((f) => f.oldPath && f.oldPath !== f.path)) && (
+        <div className="ask-files">
+          {req.diff.map((f, i) => (
+            <div key={`${f.path}:${i}`} className="ask-well">
+              <Icon name="file" size={16} />
+              {f.oldPath && f.oldPath !== f.path ? <span className="ask-path">{fileLabel(f)}</span> : <PathLabel path={f.path} />}
+            </div>
+          ))}
+        </div>
+      )}
+      {req.diff && req.diff.length > 0 && (
+        <div className="ask-diff-card">
+          <button type="button" className="ask-diff num" aria-expanded={showDiff} onClick={() => (haptic('select'), setShowDiff((v) => !v))}>
+            <Icon name="file" size={16} />
+            <span className="ask-diff-name">{req.diff.length === 1 ? <PathLabel path={req.diff[0].path} /> : `${req.diff.length} files`}</span>
+            <span className="add">+{add}</span>
+            <span className="del">−{del}</span>
+            <Icon name="caretDown" size={14} weight="bold" className="ask-diff-caret" />
+          </button>
+          <AnimatePresence initial={false}>
+            {showDiff && (
+              <motion.div className="ask-patch-wrap" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={REVEAL}>
+                <pre className="ask-patch no-drag" dangerouslySetInnerHTML={{ __html: diffLines(patchLines(req.diff).join('\n')) }} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
+      {content && (
+        <div className="ask-diff-card">
+          <button type="button" className="ask-diff num" aria-expanded={showDiff} onClick={() => (haptic('select'), setShowDiff((v) => !v))}>
+            <Icon name="file" size={16} />
+            <span className="ask-diff-name">{d.path ? <PathLabel path={d.path} /> : 'New file'}</span>
+            <span className="ask-diff-lines">{content.split('\n').length} lines</span>
+            <Icon name="caretDown" size={14} weight="bold" className="ask-diff-caret" />
+          </button>
+          <AnimatePresence initial={false}>
+            {showDiff && (
+              <motion.div className="ask-patch-wrap" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={REVEAL}>
+                <pre className="ask-patch no-drag">{content}</pre>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
+      {d.plan && <div className="md ask-plan no-drag" dangerouslySetInnerHTML={{ __html: renderMarkdown(d.plan) }} />}
+      {/* One line per thing it reaches: what "always" saves, each with where it is kept (review wave 6, #5). */}
+      {req.reason && (
+        <p className="ask-reason">
+          {req.reason.split('\n').map((line, i) => (
+            <Fragment key={i}>
+              {i > 0 && <br />}
+              {line}
+            </Fragment>
+          ))}
+        </p>
+      )}
+      {desktopOnly && <p className="ask-desk">Answer this one on the desktop. The phone shows only part of it.</p>}
+
+      <AutoHeight className="ask-actions-wrap">
+        <AnimatePresence mode={import.meta.env.SABLE_WEB ? "sync" : "popLayout"} initial={false}>
+          {note ? (
+            <motion.div key="note" className="ask-actions" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={SNAP}>
+              <form
+                className="ask-note"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void answer(note, message.trim() || undefined);
+                }}
+              >
+                <textarea
+                  className="ask-note-input no-drag"
+                  rows={1}
+                  autoFocus
+                  value={message}
+                  placeholder="Tell the agent what to do instead"
+                  aria-label="Tell the agent what to do instead"
+                  enterKeyHint="send"
+                  disabled={!!busy}
+                  onChange={(e) => {
+                    setMessage(e.target.value);
+                    fit(e.target, 132);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      void answer(note, message.trim() || undefined);
+                    }
+                  }}
+                />
+                <div className="ask-split">
+                  <button type="button" className="btn ask-btn btn-ghost ask-later" disabled={!!busy} onClick={() => (haptic('tap'), setNote(null))}>
+                    Back
+                  </button>
+                  <button type="submit" className="btn ask-btn ask-deny" disabled={!!busy && busy !== note.id} data-busy={busy === note.id || undefined}>
+                    {busy === note.id ? <span className="dots" /> : note.label}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          ) : (
+            <motion.div key="keys" className="ask-actions" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={SNAP}>
+              {/* The first grant is the one key of ivory; a second short grant and the denials share one row of
+                  equal keys; Later is a quiet word under them, never a key of the same weight as Deny. */}
+              {(() => {
+                const key = (o: (typeof grants)[number], cls: string) => (
+                  <button key={o.id} type="button" className={`btn ask-btn ${cls}`} disabled={!!busy && busy !== o.id} data-busy={busy === o.id || undefined} onClick={() => choose(o)}>
+                    {busy === o.id ? <span className="dots" /> : o.label}
+                  </button>
+                );
+                const pairs = grants.length === 2 && denials.length <= 1 && grants[1].label.length <= 18 && denials.every((o) => o.label.length <= 18);
+                const rest = pairs ? [grants[1]] : grants.slice(1);
+                return (
+                  <>
+                    {grants[0] && key(grants[0], 'btn-block btn-primary')}
+                    {!pairs && rest.map((o) => key(o, 'btn-block'))}
+                    {(pairs || denials.length > 0) && (
+                      <div className="ask-split">
+                        {pairs && key(grants[1], '')}
+                        {denials.map((o) => key(o, 'ask-deny'))}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+              <button type="button" className="btn ask-btn btn-ghost btn-block ask-later" disabled={!!busy} onClick={() => (haptic('tap'), onLater())}>
+                {laterLabel}
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </AutoHeight>
+    </div>
+  );
+}
+
+
+/** A short name for a question in the steps above it: its own header, else its first words. */
+const tabName = (q: Question, i: number) => q.header?.trim() || `Question ${i + 1}`;
+
+/**
+ * The agent's questions, one at a time: a step per question above (its header, a check once it is
+ * answered), the answers as a card of rows with their own words under them, and one more row to
+ * write something else. The key at the foot goes to the next question, and answers on the last.
+ */
+export function QuestionBody({ sid, req, onLater, laterLabel = 'Later' }: { sid: string; req: QuestionRequest; onLater: () => void; laterLabel?: string }) {
+  // Picks are kept by the question's and option's ids (their words may be shortened for the phone).
+  const [picked, setPicked] = useState<Record<string, string[]>>({});
+  const [other, setOther] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [at, setAt] = useState(0);
+  const [dir, setDir] = useState(1);
+  const n = req.questions.length;
+  const desktopOnly = questionsDesktopOnly(req);
+  const qk = (i: number) => questionKey(req, i);
+  const done = (i: number) => (picked[qk(i)]?.length ?? 0) > 0 || !!(other[qk(i)] ?? '').trim();
+  const ready = useMemo(() => req.questions.every((_, i) => done(i)), [req, picked, other]); // eslint-disable-line react-hooks/exhaustive-deps
+  const q = req.questions[at];
+  const key = qk(at);
+  const last = at === n - 1;
+  const cut = !!(q as { cut?: boolean }).cut;
+
+  const go = (i: number) => {
+    if (i === at || i < 0 || i >= n) return;
+    haptic('select');
+    setDir(i > at ? 1 : -1);
+    setAt(i);
+  };
+
+  const submit = async (skip?: boolean) => {
+    const call = answerCall(sid, req, picked, other, skip);
+    if (!call) return;
+    setBusy(true);
+    haptic(skip ? 'tap' : 'success');
+    try {
+      // By ids (`phone.answer`) where the desktop gave them; refused (shortened, answered elsewhere): it says why, the sheet stays.
+      if (call.method === 'phone.answer') await conn.call('phone.answer', call.params);
+      else await conn.call('question.respond', call.params);
+    } catch (err) {
+      setBusy(false);
+      haptic('deny');
+      fail(err);
+    }
+  };
+
+  // The next unanswered question, or the answer itself on the last.
+  const next = () => {
+    if (!last) return go(at + 1);
+    if (ready) void submit();
+    else go(req.questions.findIndex((_, i) => !done(i)));
+  };
+
+  return (
+    <div className="ask ask-q">
+      {n > 1 && (
+        <div className="q-steps no-drag" role="tablist" aria-label="Questions">
+          {req.questions.map((qq, i) => (
+            <button key={i} type="button" role="tab" aria-selected={i === at} className="q-step" data-on={i === at || undefined} data-done={done(i) || undefined} onClick={() => go(i)}>
+              {done(i) && i !== at ? <Icon name="check" size={12} weight="bold" /> : <span className="q-step-n num">{i + 1}</span>}
+              <span className="q-step-name">{tabName(qq, i)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <AutoHeight className="q-pane">
+        <AnimatePresence mode={import.meta.env.SABLE_WEB ? "sync" : "popLayout"} initial={false} custom={dir}>
+          <motion.div
+            key={at}
+            className="question"
+            custom={dir}
+            initial={{ opacity: 0, x: dir * 28 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: dir * -28 }}
+            transition={SNAP}
+          >
+            <h2 className="ask-title q-title">{q.question}</h2>
+            {cut && <p className="q-cut">Shortened for the phone. The desktop has it whole.</p>}
+            <div className="choices q-choices" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
+              {q.options.map((o, j) => {
+                const ok = optionKey(req, at, j);
+                const on = picked[key]?.includes(ok) ?? false;
+                return (
+                  <button
+                    key={ok}
+                    type="button"
+                    className="choice choice-mark"
+                    data-selected={on || undefined}
+                    role={q.multiSelect ? 'checkbox' : 'radio'}
+                    aria-checked={on}
+                    disabled={desktopOnly}
+                    onClick={() => {
+                      haptic('select');
+                      setPicked((p) => ({ ...p, [key]: q.multiSelect ? (on ? (p[key] ?? []).filter((x) => x !== ok) : [...(p[key] ?? []), ok]) : on ? [] : [ok] }));
+                      if (!q.multiSelect) setOther((x) => ({ ...x, [key]: '' }));
+                    }}
+                  >
+                    <span className="pick" data-kind={q.multiSelect ? 'check' : 'radio'} aria-hidden>
+                      <svg viewBox="0 0 16 16" width="12" height="12">
+                        <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
+                    <span className="choice-label opt">
+                      <span>{o.label}</span>
+                      {o.description && <span className="opt-desc">{o.description}</span>}
+                    </span>
+                  </button>
+                );
+              })}
+              {!desktopOnly && (
+                <OtherRow
+                  value={other[key] ?? ''}
+                  on={!!(other[key] ?? '').trim()}
+                  onChange={(v) => {
+                    setOther((x) => ({ ...x, [key]: v }));
+                    if (!q.multiSelect && v) setPicked((p) => ({ ...p, [key]: [] }));
+                  }}
+                />
+              )}
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </AutoHeight>
+      <div className="ask-actions q-actions">
+        {desktopOnly ? (
+          <p className="ask-desk q-desk">Answer these on the desktop. The phone does not have all of them.</p>
+        ) : (
+          <button type="button" className="btn btn-primary btn-block ask-btn" disabled={busy || (last ? !ready : !done(at))} onClick={next}>
+            {busy ? <span className="dots" /> : last ? 'Answer' : 'Next'}
+          </button>
+        )}
+        <div className="q-links">
+          <button type="button" className="link-btn" disabled={busy} onClick={() => void submit(true)}>
+            Skip
+          </button>
+          <button type="button" className="link-btn" disabled={busy} onClick={() => (haptic('tap'), onLater())}>
+            {laterLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The last row of the answers: write something else (it counts as the answer once it has words). */
+function OtherRow({ value, on, onChange }: { value: string; on: boolean; onChange: (v: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <label className="choice choice-mark q-other" data-selected={on || undefined}>
+      <span className="q-other-glyph" aria-hidden>
+        <Icon name="pencilLine" size={16} />
+      </span>
+      <input
+        ref={ref}
+        className="q-other-input"
+        placeholder="Something else"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        enterKeyHint="done"
+        onKeyDown={(e) => e.key === 'Enter' && ref.current?.blur()}
+        aria-label="Another answer"
+      />
+    </label>
+  );
+}

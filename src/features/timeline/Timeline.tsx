@@ -1,0 +1,604 @@
+import { syntheticOf } from '@shared/synthetic';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useIsPresent } from 'motion/react';
+import { Icon } from '@/icons';
+import { EASE_OUT, play, reducedMotion, uiZoom } from '@/lib/motion';
+import { interrupt } from '@/state/actions';
+import { useAhead } from '@/app/ahead';
+import { readStalled, STALL_MS, useStore } from '@/state/store';
+import { EMPTY, TimelineCtx, type TimelineCtxValue } from './ctx';
+import { navFeed } from './nav-bus';
+import { Navigator } from './Navigator';
+import { navReady } from './nav-model';
+import { readerScrolls } from '@/features/genui/frames';
+import { REVEAL_EVENT, type RevealDetail } from './reveal';
+import { TurnList } from './TurnView';
+import { StandInCards } from './StandIn';
+import { useStandIns } from './stand-in';
+import { keptAt } from './build-window';
+import { DOCK_GLIDE_EASE, takeCardLeft } from '@/features/session/dock-glide';
+import { drawnY, glideMs, glideY } from '@/features/composer/stack-glide';
+import { endSnap, glideFrame, sendFollower, tailGlide, tailPlace } from './follow';
+import { useStaged } from '@/features/session/staged';
+import { waitingIn } from '@/art/veil';
+import './timeline.css';
+
+/** Within this distance of the end, new content keeps the view pinned to it. */
+const STICK = 48;
+/** Further than this from the end, the "jump to latest" button shows. */
+const AWAY = 160;
+/** The follower's natural frequency (rad/s): critically damped, so it never overshoots the end. */
+const FOLLOW_W = 24;
+/** Dev only: `?nonav` leaves the conversation's map out, to measure what it costs (scripts/perf-headless.mjs with SABLE_URL). */
+const NO_NAV = import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).has('nonav');
+
+/** The live line stands held at the top of the view (sticky): a transform on the content would carry it off. Reads only. */
+function heldLive(inner: HTMLElement, el: HTMLElement): boolean {
+  const head = inner.querySelector<HTMLElement>('.tl-work[data-live]');
+  if (!head) return false;
+  const held = el.getBoundingClientRect().top + (parseFloat(getComputedStyle(head).top) || 0);
+  return Math.abs(head.getBoundingClientRect().top - held) < 1;
+}
+
+/**
+ * A conversation on screen before it is in the window (the launch gave up waiting for a long chat
+ * the bridge still reads, a cold chat opened after `OPEN_HOLD_MS`): the quiet skeleton a slow change
+ * of view shows on its veil (App.tsx `waitingChat`, app.css `.stage-wait`), in the column's measures,
+ * on the veil's waiting clock (`waitingIn`). Never an empty stage. The conversation takes its place
+ * in one commit, laid out at its end (the layout effect on `loaded`), with the dock where it stays.
+ */
+function Reading({ sessionId }: { sessionId: string }) {
+  const el = useRef<HTMLDivElement>(null);
+  // On the clock of the open (the veil that began with the click, on the stage's body), else from here;
+  // decided in the commit that mounts it (a passive effect waited behind the page's next long task).
+  useLayoutEffect(() => waitingIn(el.current, el.current?.closest<HTMLElement>('.stage-body')), []);
+  // Never a skeleton for ever: still reading after `STALL_MS`, the chat is asked again, and then the
+  // view says it could not be read, with Try again (store.ts `readStalled`, SessionView).
+  useEffect(() => {
+    const t = window.setTimeout(() => readStalled(sessionId), STALL_MS);
+    return () => window.clearTimeout(t);
+  }, [sessionId]);
+  return (
+    <div ref={el} className="tl-wait" style={{ opacity: 0 }} role="status" aria-label="Reading conversation">
+      <i className="skel tl-skel-card" />
+      <div className="tl-skel-text">
+        {[92, 86, 64].map((w, i) => (
+          <i key={i} className="skel" style={{ width: `${w}%` }} />
+        ))}
+      </div>
+      <i className="skel tl-skel-card" data-short />
+      <div className="tl-skel-text">
+        {[88, 94, 79, 46].map((w, i) => (
+          <i key={i} className="skel" style={{ width: `${w}%` }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The conversation. A scroller that stays with the newest content until the reader
+ * scrolls away, a centred reading column, and one component per item that subscribes
+ * to that item alone, so streaming touches nothing that has settled.
+ */
+export function Timeline({ sessionId }: { sessionId: string }) {
+  const loaded = useStore((s) => s.data[sessionId]?.loaded ?? false);
+  const before = useStore(s => s.data[sessionId]?.provisional ? -1 : s.data[sessionId]?.itemsBefore ?? 0);
+  const roots = useStore((s) => s.data[sessionId]?.roots) ?? EMPTY;
+  const cwd = useStore((s) => s.sessions[sessionId]?.cwd ?? '');
+  const home = useStore((s) => s.home);
+  const busy = useStore((s) => {
+    const st = s.sessions[sessionId]?.status;
+    return st === 'running' || st === 'starting';
+  });
+
+  const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const stuck = useRef(true);
+  const lastTop = useRef(0);
+  /** How far the view is from the end, as last measured (by a scroll or a resize): read by input handlers instead of the layout. */
+  const room = useRef(0);
+  /** When the reader last scrolled (ms): older turns wait to be built ahead until the view is still. */
+  const scrolled = useRef(0);
+  const live = useRef(false);
+  const [away, setAway] = useState(false);
+  // The conversation's map is not part of a first message's frames: it mounts after the landing.
+  const mapped = useStaged('landed');
+  // Nor is it drawn while older pages of the chat still come (store.ts `readOlder`, nav-model.ts
+  // `navReady`): the rail was laid out again with every page (8, 21, 34, 23, 36 lines and the lit mark
+  // between 328 and 428 px within 1.5 s of opening a long chat, desk2 `j3.mjs`). It comes once, when
+  // the whole conversation is here, as for a chat already in the window.
+  const whole = useStore((s) => navReady(s.data[sessionId]));
+
+  // The turn list hands its layout to the conversation's map through this.
+  const feed = useMemo(() => navFeed(), [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx = useMemo<TimelineCtxValue>(() => ({ sessionId, cwd, home, live, stuck, scrolled, nav: feed }), [sessionId, cwd, home, feed]);
+
+  /** The follower's state; `wrote` is the scroll position it set last, to notice a move made by anyone else. */
+  const glide = useRef({ raf: 0, pos: 0, v: 0, last: 0, wrote: 0 });
+
+  /**
+   * The end of the conversation's own layout, as a scroll position. Drawn lower by a glide (the dock's,
+   * a send's travel: a translate on the content), the content lengthens the scroller by as much, and
+   * keeping that end while it ran pinned the view to a place the glide then took away: the conversation
+   * jumped by what was left of the glide (+170 px, then clamped back frame by frame) whenever something
+   * grew meanwhile. Drawn higher, nothing is added (overflow above the start is not scrollable).
+   */
+  const endOf = useCallback((el: HTMLElement) => el.scrollHeight - el.clientHeight - Math.max(0, drawnY(content.current)), []);
+
+  const pin = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollTop = endOf(el);
+    lastTop.current = el.scrollTop;
+    glide.current.pos = el.scrollTop;
+    glide.current.wrote = el.scrollTop;
+    glide.current.v = 0;
+  }, [endOf]);
+
+  const previousBefore = useRef(before);
+  useLayoutEffect(() => {
+    if (before !== previousBefore.current && (before < previousBefore.current || previousBefore.current === -1) && stuck.current) pin();
+    previousBefore.current = before;
+  }, [before, pin]);
+
+  /**
+   * Travels to the end with a critically damped motion: a sent message is scrolled to smoothly
+   * instead of in one step. The target is read every frame, so it tracks whatever arrives
+   * meanwhile; it stops the moment the reader lets go.
+   */
+  const follow = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const g = glide.current;
+    const gap = endOf(el) - el.scrollTop;
+    // History being laid out, reduced motion, or a jump too large to travel: go straight there.
+    if (!live.current || reducedMotion() || gap > el.clientHeight * 1.5) {
+      pin();
+      return;
+    }
+    if (g.raf || gap < 0.5) return;
+    g.pos = el.scrollTop;
+    g.wrote = el.scrollTop;
+    g.last = performance.now();
+    const tick = (now: number) => {
+      g.raf = 0;
+      if (!stuck.current) {
+        g.v = 0;
+        return;
+      }
+      const dt = Math.min(0.034, Math.max(0.001, (now - g.last) / 1000));
+      g.last = now;
+      // Exact for a long frame, and it goes on from a move anyone else made meanwhile (follow.ts).
+      const step = glideFrame(g, el.scrollTop, endOf(el), FOLLOW_W, dt);
+      el.scrollTop = step.top;
+      lastTop.current = g.wrote = el.scrollTop;
+      if (!step.done) g.raf = requestAnimationFrame(tick);
+    };
+    g.raf = requestAnimationFrame(tick);
+  }, [pin, endOf]);
+
+  /**
+   * The content grew or shrank while the view is at the end: the end is kept in the same frame (a
+   * ResizeObserver runs after layout and before paint), so the newest line stays on its baseline
+   * and the live line where it stands. Gliding after it instead drew every new line, note or
+   * closed checkpoint one frame lower first and then slid it back up: the newest words and the
+   * live line bobbed up and down by a line (23px) to a checkpoint (65px) all through a turn, and
+   * every time a chat with a running turn was opened. Only a travel already under way (a sent
+   * message) keeps gliding; it reads the end every frame.
+   */
+  const keepEnd = useCallback(() => {
+    if (glide.current.raf) return;
+    pin();
+  }, [pin]);
+
+  /**
+   * A message sent while the reader is up the conversation (a steer from further up): the scroll is at
+   * the end in this frame and the conversation is drawn where it stood, gliding there by translate on
+   * the dock's clock for the way (`glideMs`), on the compositor. The follower wrote that travel as
+   * scroll per animation frame on the main thread, which is busy right after a send: it moved 67 to
+   * 88 px between presented frames. Nothing else changes: content that grows meanwhile keeps the
+   * layout's end (`keepEnd`, `endOf`), a later change of the dock carries the glide on from where it
+   * stands (`glideY`), and the send's flight lands where the row will rest (composer/flight.ts
+   * `targetAt`: the scroller's extra length is the glide still to come). Further than the follower
+   * travels (1.5 views), or under reduced motion: false, as before.
+   */
+  const travelFromAway = useCallback(() => {
+    const el = scroller.current;
+    const inner = content.current;
+    if (!el || !inner || reducedMotion() || glide.current.raf) return false;
+    const gap = endOf(el) - el.scrollTop;
+    if (gap < 0.5 || gap > el.clientHeight * 1.5) return false;
+    const top = el.scrollTop;
+    pin();
+    const moved = el.scrollTop - top;
+    if (moved > 0.5) glideY(inner, moved, undefined, { ms: glideMs(moved) });
+    return true;
+  }, [pin, endOf]);
+
+  useEffect(() => () => cancelAnimationFrame(glide.current.raf), []);
+
+  // The working line glides to its new place when content appears above it, instead of jumping.
+  // Its place is read from the end while the view keeps the end (follow.ts `tailPlace`): there a
+  // height that changes above it moves the view with it, and the line stands still.
+  const tailAt = useRef<{ place: number; stuck: boolean; anim: Animation | null } | null>(null);
+  const glideTail = useCallback(() => {
+    const tail = content.current?.querySelector<HTMLElement>(':scope > .tail');
+    const el = scroller.current;
+    if (!tail || !el) {
+      tailAt.current = null;
+      return;
+    }
+    const place = tailPlace(tail.offsetTop, stuck.current, el.scrollHeight, el.clientHeight);
+    const prev = tailAt.current;
+    tailAt.current = { place, stuck: stuck.current, anim: prev?.anim ?? null };
+    if (!prev || !live.current || tail.hasAttribute('data-quiet')) return;
+    // Where it is drawn right now (it may still be travelling from the last change).
+    let drawn = 0;
+    if (prev.anim && prev.anim.playState === 'running') {
+      drawn = new DOMMatrixReadOnly(getComputedStyle(tail).transform).m42;
+      prev.anim.cancel();
+    }
+    const d = tailGlide(prev, place, stuck.current, drawn);
+    if (!d) {
+      tailAt.current.anim = null;
+      return;
+    }
+    tailAt.current.anim = play(tail, [{ transform: `translateY(${d}px)` }, { transform: 'translateY(0px)' }], { duration: 240, easing: EASE_OUT });
+  }, []);
+
+  // Where the reader left this conversation, until the content is tall enough to go back there
+  // (the last turns build a moment after the view mounts).
+  const restoreTo = useRef<number | null>(null);
+  const restore = useCallback(() => {
+    const el = scroller.current;
+    const dist = restoreTo.current;
+    if (!el || dist === null) return false;
+    const max = el.scrollHeight - el.clientHeight;
+    if (max < dist + STICK) return false;
+    restoreTo.current = null;
+    el.scrollTop = max - dist;
+    lastTop.current = el.scrollTop;
+    glide.current.pos = el.scrollTop;
+    setAway(dist > AWAY);
+    return true;
+  }, []);
+
+  // Land at the end of an existing transcript before the first paint, or where the reader left it.
+  useLayoutEffect(() => {
+    if (!loaded) return;
+    const dist = keptAt.get(sessionId);
+    // A conversation with nothing in it yet (a chat being started) has no end to go to: asking for
+    // one laid the whole new view out inside the task that mounts it.
+    if (dist === undefined) return count ? pin() : undefined;
+    stuck.current = false;
+    restoreTo.current = dist;
+    if (restore()) return;
+    // The content never grew that tall (it changed meanwhile): the end, as usual.
+    const t = window.setTimeout(() => {
+      if (restoreTo.current === null) return;
+      restoreTo.current = null;
+      stuck.current = true;
+      pin();
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [loaded, pin]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Leaving the conversation: remember the place when the reader was away from the end.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    return () => {
+      if (!el) return;
+      const dist = restoreTo.current ?? el.scrollHeight - el.clientHeight - el.scrollTop;
+      if (!stuck.current && dist > STICK) keptAt.set(sessionId, dist);
+      else keptAt.delete(sessionId);
+    };
+  }, [sessionId]);
+
+  // History is laid out without entrance animations; anything arriving after that rises in.
+  useEffect(() => {
+    if (!loaded) return;
+    const t = window.setTimeout(() => (live.current = true), 400);
+    return () => window.clearTimeout(t);
+  }, [loaded]);
+
+  // Whenever the content or the viewport changes size: stay pinned, or re-evaluate the jump button.
+  // Observed from the commit that builds the view (a layout effect), so its first answer comes in the
+  // first frame the view is drawn, after that frame's layout and before its paint. A settled turn that
+  // skips layout stands in at its remembered height (`contain-intrinsic-size`), and the end the commit
+  // pinned was the end of those stand-ins; the frame then lays out the turns in view at their real
+  // height. Observed from a passive effect (after the first paint), the first frame of a long answer
+  // showed the conversation 1,030 px above its end and the next one jumped there (N23, the tome).
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const inner = content.current;
+    if (!el || !inner) return;
+    let pad = -1;
+    let wide = el.clientWidth;
+    // The room above the conversation, below one device pixel, that keeps its end on whole device pixels (follow.ts `endSnap`).
+    let snap = 0;
+    const ro = new ResizeObserver(() => {
+      // The view itself got another width (the window resized, the side panel moving): every line
+      // wraps again and the end moves by hundreds of pixels per frame. Gliding after it left the
+      // reader looking at some earlier part of the conversation until the resize stopped: the end
+      // is kept exactly instead.
+      const w = el.clientWidth;
+      const rewrapped = w !== wide;
+      wide = w;
+      // The dock got lower (a permission or question card left): the end padding shrinks with it
+      // and the browser clamps the scroll position, so the whole conversation used to drop by the
+      // card's height in one frame. It glides down instead: the drop is undone by a transform that
+      // runs out on the compositor. The live line, held at the top of the view while the card was
+      // there, stays put until its own place reaches it.
+      const padNow = parseFloat(getComputedStyle(inner).paddingBottom) || 0;
+      const less = pad - padNow;
+      const taller = pad >= 0 && less < -0.5;
+      const fell = lastTop.current - el.scrollTop;
+      if (pad >= 0 && less > 24) {
+        // A prompt card left (cued by the prompts): the page is busy for some 100 ms right now (the
+        // card's copy is drawn, the bridge's answer brings the working line and the step), and a glide
+        // on the compositor that starts into that loses its first, fastest frames: the conversation
+        // stood 58 px above its end in one frame and 5 px above it in the next. It waits, drawn where
+        // it stood, until frames come on time again (`glideY` with `hold`). A queue row that left has
+        // no such cue: the tray, the strips and the conversation's end keep one clock.
+        const byCard = takeCardLeft();
+        if (fell > 8 && stuck.current && live.current) {
+          const d = Math.min(less, fell);
+          const head = inner.querySelector<HTMLElement>('.tl-work[data-live]');
+          const headTop = head?.getBoundingClientRect().top ?? 0;
+          const held = head ? el.getBoundingClientRect().top + (parseFloat(getComputedStyle(head).top) || 0) : 0;
+          // A glide of the dock still under way (a card came and was answered at once) carries on from where it stands.
+          const fresh = Math.abs(drawnY(inner)) < 0.5;
+          // The dock's clock for the way the conversation comes down (a short one that does not fill the view
+          // comes less than the dock lost, on its own short clock); where it fills the view that is the dock's
+          // change, so the queue tray's copy folding by the same keeps the same time (QueueTray `foldTray`).
+          const ms = glideMs(d);
+          glideY(inner, -d, undefined, {
+            hold: byCard,
+            ms,
+            beside: () => {
+              if (!head || !fresh || headTop - d >= held - 0.5) return [];
+              const reach = Math.min(1, Math.max(0, 1 - (headTop - held) / d));
+              const hold = play(head, [{ translate: `0 ${held - headTop + d}px`, offset: 0 }, { translate: '0 0', offset: reach }, { translate: '0 0', offset: 1 }], { duration: ms, easing: DOCK_GLIDE_EASE });
+              // Held by a transform, not by the layout: it keeps the ground it has while stuck, so the
+              // lines coming down pass under it.
+              if (hold) {
+                head.setAttribute('data-held', '');
+                const free = () => head.removeAttribute('data-held');
+                hold.finished.then(free, free);
+              }
+              return [hold];
+            },
+          });
+        }
+      }
+      pad = padNow;
+      // Kept at the end, the end stands on whole device pixels: read here, after the layout and before
+      // paint, and written as a margin above the conversation (no inherited property: nothing below
+      // restyles; not part of the observed box: no second round). A conversation shorter than the view
+      // has no scroll to round: it starts at the top as it is.
+      if (stuck.current) {
+        const z = uiZoom();
+        const scrolls = el.scrollHeight - el.clientHeight > 1;
+        const e = scrolls ? endSnap(inner.getBoundingClientRect().height / z - padNow, (window.devicePixelRatio || 1) * z, snap) : 0;
+        if (Math.abs(e - snap) > 0.002) {
+          snap = e;
+          inner.style.marginTop = e ? `${e.toFixed(3)}px` : '';
+        }
+      }
+      room.current = el.scrollHeight - el.clientHeight - el.scrollTop;
+      glideTail();
+      if (restoreTo.current !== null && restore()) return;
+      if (stuck.current) {
+        if (rewrapped) pin();
+        // The dock got taller (a permission card, a question, the queue tray came): the conversation
+        // travels up with it instead of stepping by the card's height.
+        else if (taller && -less > 24 && live.current && !glide.current.raf && !heldLive(inner, el)) {
+          // By a whole card or the queue tray: the end is kept in this frame and the conversation is
+          // drawn where it stood, gliding up on the dock's clock (the tray and the strips glide on
+          // the same, composer/stack-glide.ts). A scroll glide on the main thread stepped under load.
+          const top = el.scrollTop;
+          pin();
+          const moved = el.scrollTop - top;
+          // From where the conversation is drawn: a glide that still waits or runs (the card before was
+          // just answered) is taken into this one, never played over it.
+          if (moved > 0.5) glideY(inner, moved, undefined, { ms: glideMs(moved) });
+        } else if (taller) follow();
+        else keepEnd();
+      } else setAway(el.scrollHeight - el.scrollTop - el.clientHeight > AWAY);
+    });
+    // Border box: the end padding follows the dock's height and must re-pin too.
+    ro.observe(inner, { box: 'border-box' });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [follow, keepEnd, glideTail, pin, restore]);
+
+  // Only the reader lets go of the end. Layout moving the scroll position (rows above built
+  // or settling to their real height, scroll anchoring, the dock resizing) never does.
+  const intent = useRef(0);
+  const dragging = useRef(false);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const mark = () => (intent.current = performance.now());
+    // Scrolling up with the wheel lets go at once, before the scroll event arrives. Nothing here
+    // reads the layout or writes to the page: a wheel arrives every few ms during a flick, and a
+    // style change on the conversation's root here (it once switched hover off while scrolling)
+    // restyled every row twice per gesture, forced at once by the next read. The browser itself
+    // leaves hover alone while a scroll runs.
+    const onWheel = (e: WheelEvent) => {
+      mark();
+      // Widget frames let the wheel through while it scrolls (genui/frames.ts).
+      readerScrolls();
+      restoreTo.current = null;
+      if (e.deltaY < 0 && room.current > 1) stuck.current = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End| )$/.test(e.key)) mark();
+    };
+    const down = () => {
+      dragging.current = true;
+      mark();
+    };
+    const up = () => (dragging.current = false);
+    // Opening something (a turn's steps, a step's details) grows the content under the pointer:
+    // the reader is reading there, so the view stays where it is instead of following the end.
+    const onClick = (e: MouseEvent) => {
+      const t = (e.target as HTMLElement | null)?.closest('[aria-expanded="false"]');
+      if (t && el.contains(t) && el.scrollHeight - el.clientHeight - el.scrollTop <= STICK) stuck.current = false;
+    };
+    el.addEventListener('click', onClick, true);
+    el.addEventListener('wheel', onWheel, { passive: true });
+    el.addEventListener('touchmove', mark, { passive: true });
+    el.addEventListener('keydown', onKey);
+    el.addEventListener('pointerdown', down);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      window.removeEventListener('pointercancel', up);
+      el.removeEventListener('click', onClick, true);
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchmove', mark);
+      el.removeEventListener('keydown', onKey);
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointerup', up);
+    };
+  }, []);
+
+  /** The map moves the view (a jump, a scrub, the wheel over it): as the reader would, it lets go of the end. */
+  const hold = useCallback(() => {
+    intent.current = performance.now();
+    restoreTo.current = null;
+    stuck.current = false;
+    cancelAnimationFrame(glide.current.raf);
+    glide.current.raf = 0;
+    glide.current.v = 0;
+  }, []);
+
+  const onScroll = useCallback(() => {
+    const el = scroller.current;
+    if (!el || restoreTo.current !== null) return;
+    const top = el.scrollTop;
+    const dist = el.scrollHeight - top - el.clientHeight;
+    room.current = dist;
+    scrolled.current = performance.now();
+    const byReader = dragging.current || performance.now() - intent.current < 600;
+    // A scroll the reader made (also one a wheel over a widget handed on to the conversation), not
+    // the view following the end: widget frames let the pointer through until it rests.
+    if (byReader || !stuck.current) readerScrolls();
+    if (top < lastTop.current - 1 && dist > 1) {
+      if (byReader) stuck.current = false;
+      else if (stuck.current) {
+        // Pulled up by layout while following the end: go straight back.
+        pin();
+        return;
+      }
+    } else if (dist <= STICK && top >= lastTop.current) stuck.current = true;
+    lastTop.current = top;
+    setAway(!stuck.current && dist > AWAY);
+  }, [pin]);
+
+  // A plain passive listener: a scroll event arrives every frame of a scroll, and React's synthetic
+  // dispatch for it cost more than the handler itself.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [onScroll]);
+
+  const jump = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    stuck.current = true;
+    setAway(false);
+    lastTop.current = el.scrollTop;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, []);
+
+  // Sending a message always returns to the end.
+  const count = roots.length;
+  const lastId = roots[count - 1];
+  // Each message is followed once: the agent taking a steer moves it to the end again (window-F4).
+  const followsSend = useMemo(() => sendFollower(), [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!lastId) return;
+    const item = useStore.getState().data[sessionId]?.items[lastId];
+    // A notification Claude Code writes into the chat is not a send: a reader scrolled up stays put.
+    if (followsSend(lastId, item, item?.type === 'user' && !!syntheticOf(item)) && live.current) {
+      // The view travels to the message: it rises from behind the composer as the scroll catches up.
+      // From the end that is the follower (the send's own lift hands over to it, composer/flight.ts);
+      // from a reader's place further up, the dock's glide (`travelFromAway`).
+      const away = !stuck.current;
+      stuck.current = true;
+      setAway(false);
+      if (!away || !travelFromAway()) follow();
+    }
+  }, [lastId, sessionId, follow, travelFromAway, followsSend]);
+
+  // Revealing an older item (TurnList builds and scrolls to it) lets go of the end first,
+  // or the growth above would pin the view straight back down.
+  useEffect(() => {
+    const onReveal = (e: Event) => {
+      if ((e as CustomEvent<RevealDetail>).detail?.sessionId !== sessionId) return;
+      stuck.current = false;
+    };
+    window.addEventListener(REVEAL_EVENT, onReveal);
+    return () => window.removeEventListener(REVEAL_EVENT, onReveal);
+  }, [sessionId]);
+
+  // Esc stops the turn, unless something else (a menu, a dialog, a field with its own Esc) wants the key.
+  // Not in a view on its way out: while the veil closes over a change of chat both conversations
+  // stand in the page, and one Escape would stop the turn of the chat just left too.
+  // Nor in a view built ahead of its click (app/ahead.ts), which is in the page and not on screen.
+  const present = useIsPresent();
+  const ahead = useAhead();
+  useEffect(() => {
+    if (!busy || !present || ahead) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat) return;
+      if (document.querySelector('[data-radix-popper-content-wrapper], [role="dialog"], [role="menu"], [role="listbox"]')) return;
+      void interrupt(sessionId);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, present, ahead, sessionId]);
+
+  // A chat whose first message waits for spare quota (or a reset) is not empty: the strip above the composer says when it starts.
+  const waiting = useStore((s) => !!s.sessions[sessionId]?.spare);
+  // A message on its way stands at the end already (stand-in.ts): the chat is not empty.
+  const standing = useStandIns().some((x) => x.session === sessionId);
+  const empty = loaded && count === 0 && !waiting && !standing;
+  // Not in the window yet and still being read: its skeleton (a read that failed says so above it, SessionView).
+  const reading = useStore((s) => !s.data[sessionId]?.loaded && !s.data[sessionId]?.historyFailed);
+
+  return (
+    <TimelineCtx.Provider value={ctx}>
+      <div className="tl">
+        <div className="tl-scroll scroll" ref={scroller} tabIndex={-1}>
+          <div className="tl-content" ref={content} data-empty={empty || undefined}>
+            {empty ? <p className="tl-empty">Send a message to start.</p> : loaded ? <TurnList ids={roots} /> : reading && <Reading sessionId={sessionId} />}
+            {loaded && <StandInCards sessionId={sessionId} />}
+          </div>
+        </div>
+        {!NO_NAV && mapped && whole && !ahead && <Navigator key={sessionId} sessionId={sessionId} feed={feed} scroller={scroller} content={content} hold={hold} />}
+        <AnimatePresence>
+          {away && (
+            <motion.button
+              type="button"
+              className="tl-jump glass"
+              onClick={jump}
+              initial={{ opacity: 0, y: 8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.97 }}
+              transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+            >
+              <Icon name="arrow-down" size={13} />
+              Jump to latest
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </div>
+    </TimelineCtx.Provider>
+  );
+}

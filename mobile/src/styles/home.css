@@ -1,0 +1,1526 @@
+/*
+ * Home: the field lies under everything, its light gathered under the new-chat bar. A large title
+ * (the computer's name) that hands over to the bar as you scroll, what waits on you as one card, the
+ * folders as chips, then the chats: pinned, then by their latest activity, in rows of two lines.
+ */
+.home {
+  timeline-scope: --home;
+  transform-origin: 50% 36%;
+  will-change: transform, opacity;
+}
+
+/* at full opacity: the canvas dimmed by an opacity cost frames in every scroll (the emulator, sixteenth pass:
+   15 frames over 25 ms per two flings against 6); its strength is set where it is drawn (Home.tsx) */
+.home > .field {
+  opacity: 1;
+}
+
+/* home's cards are opaque over the stage: a translucent card over the field cost frames in every scroll
+   (measured on the emulator, sixteenth pass: 16 frames over 25 ms per two flings against 7) */
+.home {
+  --card: var(--card-solid);
+}
+
+/* ── the bar: the mark, the title once the large one has gone, the tools ── */
+.home-bar {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--sat) + var(--bar-h));
+  padding: var(--sat) 8px 0 var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  pointer-events: none;
+}
+
+.home-bar > * {
+  pointer-events: auto;
+}
+
+/* its ink comes in under it once the list moves (solid, no blur: the list scrolls under it) */
+.home-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -18px;
+  z-index: -1;
+  background: linear-gradient(var(--bg) 0, var(--bg) calc(100% - 30px), rgb(7 7 8 / 0));
+  opacity: 0;
+  animation: fade-in linear both;
+  animation-timeline: --home;
+  animation-range: 0 36px;
+  pointer-events: none;
+}
+
+.home-bar-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-body);
+  font-weight: var(--w-strong);
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  animation: bar-title linear both;
+  animation-timeline: --home;
+  animation-range: 46px 84px;
+}
+
+.home-tools {
+  display: flex;
+  margin-left: auto;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bar-title {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hero-out {
+  to {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+}
+
+/* ── the list ── */
+.home-scroll {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  scroll-timeline: --home block;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pull-body {
+  position: relative;
+  padding-top: calc(var(--sat) + var(--bar-h));
+}
+
+.home-hero {
+  /* room under the title: the horizon's light is seen here, before the cards */
+  /* the title and the line under it keep their room whether the line is there or not (the horizon is placed by this block) */
+  min-height: 92px;
+  padding: var(--s-2) var(--gutter) var(--s-6);
+  transform-origin: 0 100%;
+  animation: hero-out linear both;
+  animation-timeline: --home;
+  animation-range: 10px 76px;
+}
+
+.home-title {
+  font-size: var(--t-display);
+  font-weight: var(--w-display);
+  letter-spacing: -0.024em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  min-height: 24px;
+  margin-top: 8px;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+}
+
+.home-status > .ring {
+  margin-right: -8px;
+}
+
+.home-status-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-status-warn {
+  color: var(--amber);
+}
+
+.home-search {
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px var(--s-4) var(--gutter);
+  animation: none;
+}
+
+.search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 4px 0 15px;
+  border-radius: var(--r-md);
+  /* its own ink: the field's light lies behind it */
+  background: rgb(24 24 27 / 0.94);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-3);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: none;
+  border: 0;
+  outline: none;
+  font-size: var(--t-body);
+}
+
+.search input::placeholder {
+  color: var(--text-3);
+}
+
+.search-clear {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-pill);
+  color: var(--text-3);
+}
+
+/* pull to refresh: the mark builds from its cells as you pull (--p 0..1), clicks past the line, glints while it loads */
+.pull {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--sat) + var(--bar-h) - 4px);
+  left: 50%;
+  margin-left: -13px;
+  color: var(--text);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 160ms var(--ease-spring);
+  --p: 0;
+}
+
+.pull[data-armed] {
+  transform: scale(1.14);
+}
+
+.pull rect {
+  opacity: clamp(0.1, calc(var(--p) * 16 - var(--d)), 1);
+}
+
+.pull[data-busy] rect {
+  animation: glint 1.2s steps(1, end) infinite;
+  animation-delay: calc(var(--d) * 75ms);
+}
+
+/* ── waiting on you: one calm card at the top, its amber light along its foot ── */
+.wait-strip-wrap {
+  /* the card stands 12 px in, its marks at the gutter */
+  padding: 0 var(--s-3) var(--s-1);
+  overflow: hidden;
+}
+
+.wait-strip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: var(--s-3) var(--s-3) 14px var(--s-2);
+  border-radius: var(--r-lg);
+  text-align: left;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--card);
+  box-shadow: var(--edge), var(--lift);
+  transition: background-color 100ms, scale 140ms var(--ease-out);
+}
+
+.wait-strip:active {
+  background-color: rgb(25 25 29 / 0.95);
+  scale: 0.985;
+}
+
+.wait-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* the waiting mark takes the agent mark's width, so both lines' words start on one edge */
+.wait-head > .smark {
+  width: 15px;
+}
+
+.wait-count {
+  flex: 1;
+  font-size: var(--t-small);
+  font-weight: var(--w-strong);
+  color: var(--amber);
+}
+
+.wait-go {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background-color: var(--fill-2);
+  box-shadow: var(--press-up);
+  font-size: var(--t-small);
+  font-weight: var(--w-strong);
+  line-height: 32px;
+  color: var(--text);
+}
+
+.wait-strip:active .wait-go {
+  background-color: var(--fill-3);
+  box-shadow: var(--press-down);
+}
+
+.wait-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.wait-ask {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-body);
+  font-weight: var(--w-strong);
+  letter-spacing: -0.008em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wait-chat {
+  padding-left: 25px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── the folders: a row of chips (all chats, or one folder's) ── */
+.filters {
+  display: flex;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--gutter);
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--gutter);
+}
+
+.filters::-webkit-scrollbar {
+  display: none;
+}
+
+/* a folder chip: words only, one fill step of its own ink (the field's light may be behind it), no edge;
+   held, the next step and the give in scale; on, the brightest step with ivory words */
+.filter {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  max-width: 200px;
+  height: 34px;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-pill);
+  background-color: rgb(24 24 27 / 0.92);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+  white-space: nowrap;
+  transition: background-color 100ms, color 100ms, scale 120ms var(--ease-out);
+}
+
+.filter span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.filter:active {
+  scale: 0.96;
+  background-color: rgb(34 34 38);
+  transition-duration: 70ms;
+}
+
+.filter[aria-pressed='true'] {
+  background-color: rgb(46 46 51);
+  color: var(--text);
+}
+
+/* ── the list: pinned, then recent; rows straight on the ink, the agent's mark at the gutter ── */
+.group {
+  padding: var(--s-5) 0 0;
+}
+
+/* a section's name: a quiet label at the gutter (the chats are what is read) */
+.group-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--gutter) var(--s-1);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-3);
+  letter-spacing: -0.003em;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rows > li {
+  position: relative;
+}
+
+/* the hairline between two rows runs from the words' edge to the gutter */
+.rows > li + li::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: calc(var(--gutter) + 15px + var(--s-3));
+  right: var(--gutter);
+  height: 1px;
+  background: rgb(255 255 255 / 0.055);
+  pointer-events: none;
+}
+
+/* a row moves sideways under the finger; up and down stays the list's scroll */
+.rrow {
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: var(--row-2);
+  padding: 0 var(--gutter);
+  text-align: left;
+  transition: background-color 100ms;
+}
+
+/* held: the row lights edge to edge in the frame (a full-width row does not scale) */
+.row:active {
+  background-color: rgb(255 255 255 / 0.05);
+  transition-duration: 0ms;
+}
+
+/* moving, the row is opaque over its actions */
+.rrow[data-swiping] .row {
+  background-color: var(--card-solid);
+}
+
+.row-mark {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 22px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  /* on the title's line (its 22 px line box starts 11 px down) */
+  margin-top: 11px;
+}
+
+/* One line (nothing under the title): the mark, the title and the time on one centre line, the row's state beside its time. */
+.row[data-one] .row-mark {
+  align-self: center;
+  margin-top: 0;
+}
+
+.row[data-one] .row-end {
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-mark .pmark {
+  opacity: 0.8;
+}
+
+.row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+  padding: 11px 0 12px;
+}
+
+.row-title {
+  min-width: 0;
+  font-size: var(--t-body);
+  font-weight: var(--w-medium);
+  letter-spacing: -0.006em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 22px;
+}
+
+.row[data-tone='unread'] .row-title {
+  color: var(--text);
+  font-weight: var(--w-strong);
+}
+
+.row-sub {
+  display: flex;
+  min-width: 0;
+  font-size: var(--t-small);
+  line-height: 18px;
+  color: var(--text-3);
+}
+
+.row-folder,
+.row-wait {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-wait {
+  color: var(--amber);
+}
+
+.row-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  align-self: stretch;
+  flex-shrink: 0;
+  min-width: 30px;
+}
+
+.row-time {
+  min-height: 16px;
+  font-size: var(--t-small);
+  line-height: 16px;
+  color: var(--text-3);
+}
+
+.row-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 14px;
+  color: var(--text-3);
+}
+
+.row-pin {
+  color: var(--text-4);
+}
+
+/* ── a swipe: pin on the left, archive on the right, under the row ── */
+.swipe-act {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  opacity: 0;
+  pointer-events: none;
+  font-size: var(--t-small);
+  font-weight: var(--w-strong);
+  color: var(--text-3);
+}
+
+.swipe-pin {
+  left: 0;
+}
+
+.swipe-archive {
+  right: 0;
+}
+
+.swipe-disc {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background-color: var(--fill-2);
+  box-shadow: var(--press-up);
+  color: var(--text-2);
+  transition: scale 160ms var(--ease-spring);
+}
+
+/* past the line it commits on release: the disc turns to the ivory key, the word brightens */
+.rrow[data-armed='pin'] .swipe-pin,
+.rrow[data-armed='archive'] .swipe-archive {
+  color: var(--text);
+}
+
+.rrow[data-armed='pin'] .swipe-pin .swipe-disc,
+.rrow[data-armed='archive'] .swipe-archive .swipe-disc {
+  background-color: var(--text);
+  box-shadow: var(--thumb-up);
+  color: var(--bg);
+  scale: 1.1;
+}
+
+/* a chat racing another: the race glyph, quiet */
+.race-mark {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.more-row {
+  display: block;
+  height: 44px;
+  margin: 2px auto 0;
+  padding: 0 22px;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-3);
+}
+
+.more-row:active {
+  color: var(--text);
+}
+
+/* the room after the last row: the bar's own height and its foot, and a gap (the bar lies over the list) */
+.home-pad {
+  height: calc(var(--dock-h, 58px) + var(--pane-foot) + 18px);
+}
+
+.home:has(.attn) .home-pad {
+  height: calc(var(--dock-h, 58px) + var(--pane-foot) + 18px + 72px);
+}
+
+.home-skel {
+  padding: var(--s-5) 0 var(--s-2);
+}
+
+.home-skel-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-skel-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  height: var(--row-2);
+  padding: 15px var(--gutter) 0;
+}
+
+.home-skel-row .skel-dot {
+  width: 15px;
+  height: 15px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
+.home-skel-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.home-skel-lines .skel-sub {
+  height: 10px;
+  opacity: 0.6;
+}
+
+/* ── search: chats by title, then messages ── */
+.results {
+  padding-bottom: 8px;
+}
+
+.results .group:first-child {
+  padding-top: 2px;
+}
+
+.results-none {
+  padding: 8px 24px 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.hits > li + li::before {
+  left: var(--gutter);
+}
+
+.hit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 14px var(--gutter) 15px;
+  text-align: left;
+  transition: background-color 100ms;
+}
+
+.hit:active {
+  background-color: rgb(255 255 255 / 0.05);
+  transition-duration: 0ms;
+}
+
+.hit-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hit-chat {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hit-time {
+  flex-shrink: 0;
+  font-size: var(--t-caption);
+  color: var(--text-3);
+}
+
+.hit-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-2);
+  word-break: break-word;
+}
+
+.hit-text mark {
+  background: none;
+  color: var(--text);
+  font-weight: var(--w-strong);
+}
+
+.hit-you {
+  color: var(--text-3);
+}
+
+.hits-wait {
+  display: flex;
+  flex-direction: column;
+}
+
+.hits-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 16px 15px 18px;
+}
+
+.hits-skel .skel:first-child {
+  height: 10px;
+  opacity: 0.6;
+}
+
+.unreachable {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin: 14vh 28px 0;
+  color: var(--text-3);
+  text-align: center;
+}
+
+.unreachable p {
+  color: var(--text);
+  font-size: var(--t-lead);
+  font-weight: var(--w-strong);
+}
+
+.unreachable .unreachable-hint {
+  margin: -6px 0 6px;
+  max-width: 260px;
+  color: var(--text-3);
+  font-size: var(--t-small);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+/* an older WebView does not stretch a flex button's children: the lines take the card's width */
+.wait-head,
+.wait-line,
+.wait-chat,
+.hit-head,
+.hit-text {
+  width: 100%;
+}
+
+/* ── a chat waiting on you, scrolled out of sight ── */
+.attn {
+  position: absolute;
+  z-index: 5;
+  left: 10px;
+  width: calc(100% - 20px);
+  bottom: calc(var(--pane-foot) + var(--dock-h, 58px) + 10px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 62px;
+  /* its mark at the gutter, as the rows' */
+  padding: 0 9px 0 var(--s-2);
+  border-radius: var(--r-xl);
+  text-align: left;
+}
+
+.attn > .smark {
+  width: 15px;
+}
+
+/* ── new chat: the prompt bar at the foot of home ── */
+/* 2.21: one pane of glass that lies OVER the list (the owner: "die prompt bar über dem rest drauf, nicht
+   mit so einer layer dither dazwischen"): the rows scroll on under the frosted glass, nothing stands
+   between them and the bar (no fade, no band of the field above it), and the list keeps the bar's
+   height as room after its last row (.home-pad, --dock-h from lib/foot-room.ts). The keyboard lifts
+   it by a transform; the list never moves. */
+.home-dock {
+  position: absolute;
+  z-index: 6;
+  left: 10px;
+  right: 10px;
+  bottom: var(--pane-foot);
+  padding: 6px 6px 6px 8px;
+  border-radius: var(--r-pane);
+  /* the main pane of glass, as the chat's prompt bar (base.css "the panes"); focused, it lifts */
+  translate: 0 calc(-1 * var(--pane-lift));
+  transition: translate var(--kb-ms) var(--ease-ime);
+  cursor: text;
+}
+
+.home-dock[data-covered] {
+  visibility: hidden;
+}
+
+/* lifted over the keyboard, the bar's foot down to the keyboard is the page's ink: no row shows between
+   the bar and the keys (at rest the list may pass under the bar's foot) */
+.home-dock[data-focus]::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  top: 100%;
+  left: -10px;
+  right: -10px;
+  height: calc(var(--pane-lift) + var(--pane-foot) + 2px);
+  background: var(--bg);
+  pointer-events: none;
+}
+
+/* focused, a tap anywhere else lets the field go: it catches the tap and darkens nothing (2.21) */
+.dock-scrim {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+}
+
+/* the words: the agent's mark and the field, the same in both states (the key keeps its corner) */
+.dock-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding-right: 46px;
+}
+
+.dock-agent {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 46px;
+  border-radius: var(--r-md);
+  transition: background-color 100ms, scale 120ms var(--ease-out);
+}
+
+/* a bare control on the glass: flat until held or its sheet is open, then set in */
+.home-dock[data-open] .dock-agent:active {
+  background-color: var(--fill-2);
+  box-shadow: var(--press-down);
+  scale: 0.94;
+  transition-duration: 100ms, 70ms;
+}
+
+.home-dock[data-open] .dock-agent[aria-expanded='true'] {
+  background-color: var(--fill-2);
+  box-shadow: var(--press-down);
+}
+
+.dock-input {
+  flex: 1;
+  /* grows with its words (no measuring on every key, lib/fit.ts) */
+  field-sizing: content;
+  display: block;
+  min-width: 0;
+  min-height: 46px;
+  max-height: 150px;
+  padding: 12px 0 11px;
+  background: none;
+  border: 0;
+  outline: none;
+  resize: none;
+  font-size: var(--t-body);
+  line-height: 1.45;
+}
+
+.dock-input::placeholder {
+  color: var(--text-2);
+  transition: color 240ms var(--ease-out);
+}
+
+.home-dock[data-focus] .dock-input::placeholder {
+  color: var(--text-4);
+}
+
+/* open: where the chat starts and how the agent works, in a row under the words */
+.dock-bar-wrap {
+  overflow: hidden;
+}
+
+.dock-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 46px;
+  margin-top: 2px;
+  padding-right: 46px;
+}
+
+.where-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 42%;
+  height: 40px;
+  padding: 0 12px 0 11px;
+  border-radius: var(--r-pill);
+  /* one fill step and its hairline (flat controls) */
+  background-color: var(--fill-2);
+  box-shadow: var(--press-up);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+  color: var(--text);
+  transition: background-color 100ms, scale 120ms var(--ease-out);
+}
+
+.where-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.where-chip svg {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.where-chip:active {
+  background-color: var(--fill-3);
+  box-shadow: var(--press-down);
+  scale: 0.97;
+  transition-duration: 100ms, 70ms;
+}
+
+.where-chip[aria-expanded='true'] {
+  box-shadow: var(--press-down);
+}
+
+.dock-bar .phrase {
+  margin-left: auto;
+}
+
+
+/* the key: pinned to the bar's lower right corner, so it never moves when the bar opens */
+.home-dock .dock-send {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+}
+
+/* ── a long press: the chat lifted out, its actions beside it ── */
+.peek-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+
+.peek-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.62);
+}
+
+/* the row lifted out of the list: a card as wide as the menu under it (the row itself runs edge to edge),
+   its mark at the menu's words, a step lighter, the depth of glass (it floats) */
+.peek-row {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 0 18px;
+  border-radius: var(--r-lg);
+  background: rgb(32 32 36);
+  box-shadow: var(--rim-ring), var(--shadow-glass);
+  pointer-events: none;
+}
+
+/* the menu: liquid glass, opaque (the rim is a shadow, base.css) */
+.peek-menu {
+  position: fixed;
+  isolation: isolate;
+  padding: 6px;
+  border-radius: var(--r-xl);
+  background: var(--float-ink);
+  box-shadow: var(--rim-ring), var(--rim-inner), var(--shadow-glass);
+  transform-origin: 50% 0;
+}
+
+.peek-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 52px;
+  padding: 0 16px 0 18px;
+  border-radius: var(--r-lg);
+  font-size: var(--t-body);
+  color: var(--text);
+  transition: background-color 100ms;
+}
+
+.peek-item svg {
+  color: var(--text-2);
+}
+
+.peek-item + .peek-item::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 16px;
+  height: 1px;
+  background: var(--line);
+}
+
+.peek-item:active {
+  background: var(--fill-2);
+}
+
+.rename {
+  display: flex;
+  gap: 8px;
+  padding: 4px;
+}
+
+.rename .btn {
+  height: 50px;
+}
+
+.send-glyph {
+  display: grid;
+  place-items: center;
+}
+
+/* at rest the key is a quiet plus on a raised ink disc (a tap opens the field); open, the ivory send key */
+.home-dock .send[data-rest] {
+  background-color: var(--fill-3);
+  background-image: none;
+  box-shadow: var(--press-up);
+  color: var(--text);
+}
+
+.home-dock .send[data-rest]:active {
+  background-color: var(--fill-4);
+  box-shadow: var(--press-down);
+}
+
+/* covered by a chat or settings: nothing on home keeps moving (the loops pause where they are) */
+.home[data-under] .tiles i,
+.home[data-under] .ring,
+.home[data-under] .shimmer {
+  animation-play-state: paused;
+}
+
+/* while the list moves the bar stops blurring and goes opaque (it would be drawn again every frame) */
+.home[data-moving] .home-dock {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  --pane-fill: var(--glass-solid);
+}
+
+
+/* ── the stage (sixteenth pass): the field is seen and breathes; what works now is at the top ── */
+
+/* the account's limits at a glance, under the title: two windows, a small meter each */
+.glance {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  height: 30px;
+  margin: 0 -4px;
+  padding: 0 13px 0 12px;
+  border-radius: var(--r-pill);
+  /* ink of its own, as the folder chips: the horizon's light may be behind it */
+  background-color: rgb(21 21 24 / 0.9);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.04);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  transition: background-color 100ms, scale 120ms var(--ease-out);
+}
+
+/* its touch area (44 px tall) */
+.glance::before {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+
+.glance:active {
+  scale: 0.97;
+  background-color: rgb(30 30 34);
+}
+
+.glance-win {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.glance-meter {
+  position: relative;
+  width: 26px;
+  height: 4px;
+  border-radius: 2px;
+  background-color: rgb(255 255 255 / 0.13);
+  overflow: hidden;
+}
+
+.glance-meter i {
+  position: absolute;
+  inset: 0;
+  background-color: var(--text-2);
+  transform: translateX(calc((var(--p) - 1) * 100%));
+  transition: transform 600ms var(--ease-out);
+}
+
+.glance-label {
+  color: var(--text-3);
+}
+
+.glance-pct {
+  color: var(--text-2);
+}
+
+.glance-win[data-level='amber'] .glance-meter i {
+  background-color: var(--amber);
+}
+
+.glance-win[data-level='amber'] .glance-pct {
+  color: var(--amber);
+}
+
+.glance-win[data-level='red'] .glance-meter i {
+  background-color: var(--red);
+}
+
+.glance-win[data-level='red'] .glance-pct {
+  color: var(--red);
+}
+
+/* what works now: a card of its own above the list, each chat with what it does this moment and its time */
+.group.live {
+  padding-top: 0;
+  padding-bottom: 8px;
+  overflow: hidden;
+}
+
+.live-row {
+  min-height: 68px;
+}
+
+.live-row .row-title {
+  color: var(--text);
+  font-weight: var(--w-medium);
+}
+
+.live-line {
+  position: relative;
+  align-items: center;
+  gap: 9px;
+  height: 19px;
+  color: var(--text-2);
+}
+
+.live-state {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+}
+
+.live-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-check {
+  color: var(--text);
+}
+
+.live-row[data-done] .live-text {
+  color: var(--text);
+}
+
+.live-row[data-done='error'] .live-text {
+  color: var(--red);
+}
+
+.live-row[data-done='wait'] .live-text {
+  color: var(--amber);
+}
+
+.live-end {
+  justify-content: flex-start;
+  align-items: flex-end;
+  gap: 7px;
+  padding-top: 13px;
+}
+
+.live-time {
+  font-size: var(--t-small);
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+/* 2.21: the working mark leads a live row, a step larger than a row's mark (the agent's mark stands by the title) */
+.live-mark {
+  width: 16px;
+  margin-top: 14px;
+  height: 16px;
+}
+
+.live-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.live-title > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-title .pmark {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+/* the line under the title starts with the title's words (past the agent's mark) */
+.live-row .live-line {
+  padding-left: 20px;
+}
+
+.live-steps {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.live-steps::before {
+  content: '·';
+  margin-right: 9px;
+  color: var(--text-4);
+}
+
+/* how far the turn has come: a short bar per checkpoint closed, the open one dithered */
+.cps {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 6px;
+}
+
+.cps i {
+  width: 8px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: var(--text-3);
+}
+
+.cps .cp-open {
+  background-color: var(--text);
+  -webkit-mask: var(--checker) 0 0 / 4px 4px;
+  mask: var(--checker) 0 0 / 4px 4px;
+  transition: width 240ms var(--ease-out);
+}
+
+/* no chats yet: the stage is the screen, one sentence on it */
+.home-empty {
+  margin-top: 26vh;
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+/* home comes in: what is under the title rises into place, one piece after the other (once, at the start) */
+.home[data-enter] .pull-body > :not(.home-hero) {
+  animation: home-in 460ms var(--ease-out) backwards;
+}
+
+.home[data-enter] .pull-body > :nth-child(3) {
+  animation-delay: 50ms;
+}
+
+.home[data-enter] .pull-body > :nth-child(4) {
+  animation-delay: 100ms;
+}
+
+.home[data-enter] .pull-body > :nth-child(n + 5) {
+  animation-delay: 150ms;
+}
+
+@keyframes home-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home[data-enter] .pull-body > * {
+    animation: none;
+  }
+}
+
+/* a live row's line: new words rise in */
+.live-text {
+  animation: live-in 220ms var(--ease-out) backwards;
+}
+
+@keyframes live-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+/* scrolled, the horizon steps back: ink over the top of the stage, under the list, faded in by the scroll (opacity only) */
+.home-shade {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 46%;
+  background: linear-gradient(var(--bg) 0, var(--bg) 62%, rgb(7 7 8 / 0));
+  opacity: 0;
+  pointer-events: none;
+  animation: shade-in linear both;
+  animation-timeline: --home;
+  animation-range: 20px 150px;
+}
+
+@keyframes shade-in {
+  to {
+    opacity: 0.78;
+  }
+}
+
+/* the computer cannot be reached: the stage's light is low until it is back */
+.home[data-offline] > .field {
+  opacity: 0.38;
+}
+
+/* 2.21: the pieces the list's own scroll drives (the bar's ink and title, the hero, the shade) are never
+   paused off screen (lib/screen.ts AWAY_CSS): they ask for no frame by themselves, and a scroll-driven
+   animation paused and resumed stayed where it was paused (back on home the bar's ink and title were
+   gone over a scrolled list until the screen was opened again). */
+html[data-away] .home-bar::before,
+html[data-away] .home-bar-title,
+html[data-away] .home-hero,
+html[data-away] .home-shade {
+  animation-play-state: running !important;
+}
+
+/* ── while you were away (screens/Away.tsx): one card over the list, a line per chat ── */
+.away-wrap {
+  /* the card stands 12 px in, as the waiting strip does */
+  padding: 0 var(--s-3) var(--s-2);
+  overflow: hidden;
+}
+
+.away {
+  padding: var(--s-1) 0 var(--s-1);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--edge), var(--lift);
+}
+
+.away-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  /* its words start at the gutter: 12 px of the wrap and 8 here */
+  padding-left: var(--s-2);
+  height: 44px;
+}
+
+.away-title {
+  font-size: var(--t-small);
+  font-weight: var(--w-strong);
+  color: var(--text-2);
+}
+
+.away-for {
+  flex: 1;
+  font-size: var(--t-caption);
+  color: var(--text-3);
+}
+
+.away-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.away-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2);
+  text-align: left;
+}
+
+.away-row:active {
+  background-color: var(--fill-1);
+}
+
+.away-mark {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  flex-shrink: 0;
+}
+
+.away-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.away-name {
+  font-size: var(--t-body);
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.away-words {
+  font-size: var(--t-caption);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* the only colour: a chat that waits on you, a chat that failed */
+.away-row[data-tone='waiting'] .away-lead {
+  color: var(--amber);
+}
+
+.away-row[data-tone='failed'] .away-lead {
+  color: var(--red);
+}
+
+.away-part::before {
+  content: '·';
+  margin: 0 6px;
+  color: var(--text-4);
+}
+
+.away-part[data-first]::before {
+  content: none;
+}
+
+.away-part[data-first] {
+  display: inline-block;
+}
+
+.away-part[data-first]::first-letter {
+  text-transform: uppercase;
+}
+
+.away-more {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 48px;
+  /* under the titles: the mark's column and its gap */
+  padding: 0 var(--s-3) 0 calc(var(--s-2) + 25px);
+  font-size: var(--t-small);
+  color: var(--text-3);
+  text-align: left;
+}
+
+.away-more:active {
+  color: var(--text);
+}

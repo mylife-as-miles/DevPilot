@@ -1,0 +1,408 @@
+/* Dev gallery layout only (src/dev/Gallery.tsx). Nothing here styles a control. */
+
+html[data-gallery] body {
+  overflow: hidden;
+}
+
+.gal {
+  height: 100%;
+  padding: 28px 40px 80px;
+  background: var(--sheet);
+}
+
+.gal-top {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 20px;
+}
+
+.gal-nav {
+  display: flex;
+  gap: 2px;
+}
+
+.gal-section {
+  max-width: 1120px;
+  padding: 22px 0 26px;
+  border-top: 1px solid var(--line);
+}
+
+.gal-h {
+  margin-bottom: 14px;
+  font-size: var(--t-body);
+  font-weight: 600;
+}
+
+.gal-row {
+  display: grid;
+  grid-template-columns: 150px repeat(5, minmax(0, 1fr));
+  align-items: center;
+  min-height: 44px;
+}
+
+.gal-head {
+  min-height: 24px;
+  color: var(--text-3);
+  font-size: var(--t-small);
+}
+
+.gal-label {
+  color: var(--text-3);
+  font-size: var(--t-small);
+}
+
+.gal-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 16px;
+}
+
+.gal-cell > .field,
+.gal-cell > .field-wrap,
+.gal-cell > textarea {
+  max-width: 180px;
+}
+
+.gal-wide {
+  grid-column: 2 / -1;
+  padding: 8px 0;
+}
+
+.gal-gap {
+  width: 16px;
+}
+
+.gal-select {
+  width: 150px;
+  justify-content: flex-start;
+}
+
+.gal-menus {
+  display: grid;
+  grid-template-columns: repeat(4, 240px);
+  gap: 28px;
+  align-items: start;
+}
+
+.gal-caption {
+  margin-bottom: 8px;
+  color: var(--text-3);
+  font-size: var(--t-small);
+}
+
+.gal .pop[data-static] {
+  animation: none;
+  translate: none;
+}
+
+.gal .pop[data-static]::after {
+  animation: none;
+  opacity: 1;
+}
+
+.gal-static {
+  display: inline-flex;
+  animation: none;
+}
+
+.gal-toasts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.gal-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.gal-tile {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background-color: var(--panel);
+}
+
+.gal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.gal-lrow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+}
+
+.gal-lrow[data-f~='hover'] {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.gal-lrow > svg {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.gal-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+}
+
+.gal-lrow:has(.gal-pill) {
+  isolation: isolate;
+  color: var(--text);
+}
+
+.gal-scroll {
+  height: 96px;
+}
+
+.gal-inline {
+  display: inline-flex;
+  height: auto;
+  padding: 0;
+  border: 0;
+}
+
+.gal-wc {
+  padding-top: 0;
+}
+
+/* The animated icon sheet (IconSheet.tsx). */
+.isheet {
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+}
+
+.isheet-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+}
+
+.isheet-note {
+  margin-left: 6px;
+  color: var(--text-3);
+  font-size: var(--t-small);
+}
+
+/* The icons without a drawn version, under the sheet. */
+.isheet-others {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 18px;
+}
+
+.isheet-others .isheet-note {
+  margin-left: 0;
+}
+
+.isheet-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 1000px;
+}
+
+/* File cards, one of each cover (FileCovers.tsx), above the sheet. */
+.fcovers {
+  max-width: 1000px;
+  padding-bottom: 28px;
+}
+
+.isheet-row {
+  display: grid;
+  grid-template-columns: 150px repeat(3, max-content);
+  gap: 18px;
+  align-items: center;
+  min-height: 34px;
+  border-bottom: 1px solid var(--line);
+}
+
+.isheet-head {
+  color: var(--text-3);
+  font-size: var(--t-small);
+}
+
+.isheet-name {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--t-small);
+}
+
+.isheet-diff {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.isheet-size {
+  display: flex;
+  gap: 2px;
+}
+
+.isheet-head .isheet-size {
+  width: calc(3 * 30px + 10px);
+}
+
+/* the first size carries the frames */
+.isheet-head .isheet-size:nth-child(2) {
+  width: calc(13 * 30px + 30px);
+}
+
+/* the press beat's frames stand a little apart */
+.isheet-cell[data-scrub='p'] {
+  background-color: var(--fill-1);
+}
+
+.isheet-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+}
+
+.isheet-size > .isheet-cell:nth-child(3) {
+  margin-right: 6px;
+  isolation: isolate;
+  background: #000;
+  color: #fff;
+}
+
+.isheet-orig {
+  color: var(--text);
+}
+
+.isheet-over {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  mix-blend-mode: difference;
+  color: #fff;
+}
+
+/* The director's sheet (`?gallery&strip`): the rest copy, then nine frames of the motion and three of the press beat at 3.5x. */
+.isheet-strip .isheet-row {
+  grid-template-columns: 96px max-content max-content;
+  gap: 14px;
+}
+
+.isheet-strip .isheet-size > .isheet-cell:nth-child(3) {
+  margin-right: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.isheet-strip .isheet-size > .isheet-cmp {
+  isolation: isolate;
+  background: #000;
+  color: #fff;
+}
+
+.isheet-strip .isheet-size > button.isheet-cell {
+  margin-right: 6px;
+}
+
+.isheet-big {
+  width: 68px;
+  height: 68px;
+}
+
+
+/* Material: glass over a sample of the field (dev only: the dither stands in for the backdrop). */
+.gal-stage {
+  display: flex;
+  gap: 28px;
+  align-items: flex-start;
+  margin-bottom: 20px;
+  padding: 28px;
+  border-radius: var(--r-xl);
+  background:
+    repeating-conic-gradient(var(--bg) 0 25%, transparent 0 50%) 0 0 / 8px 8px,
+    linear-gradient(118deg, transparent 12%, oklch(0.55 0.16 40 / 0.7) 44%, transparent 60%, oklch(0.5 0.15 35 / 0.55) 90%),
+    var(--bg);
+}
+
+.gal-glass-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.gal-stage .gal-caption {
+  color: var(--text-2);
+}
+
+.gal-pane {
+  padding: 12px 14px;
+  border-radius: var(--r-lg);
+  color: var(--text-2);
+}
+
+/* A small glass layer, as "Jump to latest": the even rim must hold on a 30px pill. */
+.gal-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px 0 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+}
+
+/* The message card, at the left of its column here. */
+.gal-user {
+  justify-content: flex-start;
+}
+
+/* .glass-rim brings the rim only: the layer sets its own fill and depth. */
+.gal-rim {
+  background: var(--grain) 0 0 / var(--grain-size), var(--panel);
+  box-shadow: var(--rim-inner), var(--shadow-glass);
+}
+
+/* A tooltip shown in place, at rest. */
+.gal-tip {
+  display: inline-flex;
+  animation: none;
+}
+
+/* A filled control, stepping as the composer's mode chip does: hover one fill step up, held one
+   more, on at the hover step. */
+.gal-tactile {
+  border-radius: var(--r-pill);
+  color: var(--text);
+  background-color: var(--fill-2);
+}
+
+.gal-tactile:hover,
+.gal-tactile[aria-pressed='true'] {
+  background-color: var(--fill-3);
+}
+
+.gal-tactile:active {
+  background-color: var(--fill-4);
+}

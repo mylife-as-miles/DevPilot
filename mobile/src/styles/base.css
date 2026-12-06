@@ -1,0 +1,990 @@
+/*
+ * Sable on the phone. The desktop's language at hand size: ink surfaces one small step apart,
+ * ivory text, colour only in the dither field and the agent marks (amber: waiting on you, red:
+ * an error, green and red numbers in a change). What floats (the prompt bars, sheets, toasts, menus)
+ * is calm glass: one even hairline rim, a frosted or opaque fill, depth from the shadow alone (only
+ * the prompt bars blur); controls are flat (one fill step, one hairline); what scrolls is flat ink.
+ * One gutter for every screen, a 4 px rhythm. Inter for everything but code. Springs for what moves,
+ * transform and opacity only.
+ */
+
+:root {
+  color-scheme: dark;
+  --bg: #070708;
+  --void: #000;
+  --ink-1: #0e0e10;
+  --ink-2: #141417;
+  --ink-3: #1b1b1f;
+  --ink-4: #232328;
+  --fill-1: rgb(255 255 255 / 0.035);
+  --fill-2: rgb(255 255 255 / 0.06);
+  --fill-3: rgb(255 255 255 / 0.09);
+  --fill-4: rgb(255 255 255 / 0.13);
+  --line: rgb(255 255 255 / 0.06);
+  --line-2: rgb(255 255 255 / 0.09);
+  --line-3: rgb(255 255 255 / 0.14);
+  --text: #f2f1ee;
+  --text-2: #b3b2ad;
+  --text-3: #7d7c78;
+  --text-4: #57564f;
+  --ink: #0a0a0b;
+  --amber: oklch(0.84 0.135 82);
+  --red: oklch(0.71 0.175 24);
+  --green: oklch(0.8 0.15 150);
+  --claude: #d97757;
+  --mint: oklch(0.84 0.13 160);
+  /* a change's lines, as the desktop's diff (src/styles/tokens.css --add-bg …) */
+  --add-bg: oklch(0.8 0.15 150 / 0.1);
+  --add-bg-strong: oklch(0.8 0.15 150 / 0.2);
+  --del-bg: oklch(0.71 0.175 24 / 0.1);
+  --del-bg-strong: oklch(0.71 0.175 24 / 0.2);
+
+  --font: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  --mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, monospace;
+  /* one type scale, six steps (2.16): a caption (times, counts, small labels), small (secondary lines,
+     chips, a row's folder), body (what is read, a row's title, fields, keys), lead (a question, a large
+     key), title (a sheet's or a card's name), display (home's computer, the pairing screen). Weight, not
+     size, tells a row's title from its body. Nothing in between. */
+  --t-caption: 12.5px;
+  --t-small: 14px;
+  --t-body: 16px;
+  --t-lead: 18px;
+  --t-title: 22px;
+  --t-display: 30px;
+  /* three weights and one for display: body, a label or a row's name, a heading or a key, the large titles */
+  --w-medium: 510;
+  --w-strong: 590;
+  --w-display: 650;
+
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 20px;
+  --r-xl: 24px;
+  /* the prompt bars, and a sheet's top corners */
+  --r-pane: 26px;
+  --r-sheet: 30px;
+  --r-pill: 999px;
+  /* every picture in a conversation (a screenshot, a widget's, a photo sent): one calm tile */
+  --pic-w: 176px;
+  --pic-h: 112px;
+
+  /* the material */
+  --card: rgb(19 19 22 / 0.9);
+  --card-solid: rgb(20 20 23);
+  --glass: rgb(19 19 22 / 0.72);
+  --glass-up: rgb(25 25 29 / 0.86);
+  --blur: blur(24px) saturate(160%);
+  /* a card is its fill, a step over the ground; its edge is a hairline that only finishes it, the same all round */
+  --edge: inset 0 0 0 1px rgb(255 255 255 / 0.05);
+  --edge-2: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  --lift: 0 18px 40px -22px rgb(0 0 0 / 0.9);
+  --lift-2: 0 24px 54px -20px rgb(0 0 0 / 0.92), 0 6px 16px -10px rgb(0 0 0 / 0.6);
+  /* No grain and no gradients on what floats or moves (tenth pass): on Android's WebView a layer that
+     paints a CSS gradient, an SVG image or a mask is painted and rastered again on every frame its
+     transform changes (a sheet under the finger was repainted 15 times in 0.7 s, the jump key on every
+     scrolled frame). The desktop's grain (an SVG noise) was not visible at a phone's density anyway.
+     The glass is drawn with box-shadows only: they move without a repaint. */
+  --grain: none;
+  --grain-bg: none;
+  /* ── liquid glass and tactile: the desktop's tokens (src/styles/tokens.css), same values; keep them in sync ──
+     One light, from the top and slightly left. What floats (the prompt bars, sheets, toasts, menus, the
+     lines that float over a screen) wears a specular rim: a 1px ring brightest where the light meets the
+     top edge, falling off around the corners and down the sides, a little bounce at the far bottom corner.
+     All of it is static paint; nothing here animates. */
+  --rim-light: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.088));
+  --rim-spec: none;
+  --rim-bounce: none;
+  /* the phone's rim, as box-shadows (the desktop draws it as a masked 1px ring, which a phone repaints
+     whenever the surface moves): a faint ring all round and the light along the top edge */
+  --rim-ring: inset 0 0 0 1px rgb(255 255 255 / 0.095);
+  /* the edge's own thickness: a dark refraction line just inside the rim, a soft glow under the top edge
+     (it carries the sheen the desktop paints as a gradient) */
+  --rim-inner: inset 0 0 12px 0 rgb(255 255 255 / 0.02);
+  /* light gathered under the top edge: part of --rim-inner on the phone (a gradient would repaint as it moves) */
+  --glass-sheen: none;
+  /* the prompt bar's pane over the field (its light gathers at the rim: an inner glow, base.css "the panes") */
+  --glass-pane: rgb(15 15 18 / 0.52);
+  --glass-pane-lift: rgb(255 255 255 / 0.03);
+  --glass-solid: rgb(22 22 25);
+  --blur-pane: blur(22px) saturate(150%);
+  /* depth: a dark contact line that sharpens the rim, a tight near shadow, a wide soft one */
+  --shadow-glass: 0 0 0 1px rgb(0 0 0 / 0.42), 0 2px 5px -1px rgb(0 0 0 / 0.38), 0 14px 34px -12px rgb(0 0 0 / 0.72), 0 34px 70px -34px rgb(0 0 0 / 0.6);
+  --shadow-glass-lift: 0 22px 48px -16px rgb(0 0 0 / 0.78), 0 44px 90px -40px rgb(0 0 0 / 0.6);
+  /* flat controls (the desktop's "material: flat controls", 21 Nov): a control with a fill of its own is one
+     fill step and one even hairline; held, open or on it keeps the next fill step and the hairline steps up.
+     Never a top light, an inner shade or a lip: states read by fill and the give in scale. */
+  --press-up: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  --press-down: inset 0 0 0 1px rgb(255 255 255 / 0.11);
+  /* a track (a switch, a segmented control): a darker fill with the same hairline */
+  --press-well: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  /* the ivory key (send, stop): a flat face and a short soft drop; held, the drop shortens */
+  --key-face: none;
+  --key-up: 0 1px 2px 0 rgb(0 0 0 / 0.36), 0 4px 10px -4px rgb(0 0 0 / 0.5);
+  --key-face-down: none;
+  --key-down: 0 1px 1px 0 rgb(0 0 0 / 0.4);
+  /* the thumb of a switch or a dial: a flat disc with a short drop */
+  --thumb-up: 0 1px 2px 0 rgb(0 0 0 / 0.5), 0 2px 6px -2px rgb(0 0 0 / 0.4);
+  /* the ink of a sheet (and of what floats opaque over a screen) */
+  --sheet-ink: rgb(21 21 24);
+  --float-ink: rgb(27 27 31);
+
+  --checker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='2' height='2'/%3E%3Crect x='2' y='2' width='2' height='2'/%3E%3C/svg%3E");
+  --sparse: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='2' height='2'/%3E%3C/svg%3E");
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-ime: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.25, 1.2, 0.45, 1);
+
+  /* each edge's bars (status bar, gesture pill, a camera cutout): set by the native side in one
+     place (lib/keyboard.ts, android/…/PageInsets.java); env() only in a browser */
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  /* how far the keyboard lifts the page's bottom, and over how long it slides */
+  --kb: 0px;
+  --kb-ms: 280ms;
+  --bar-h: 56px;
+  /* where a pane that floats at the foot (the prompt bars, the review pane) stands over the screen's
+     bottom edge, and how far the keyboard lifts it (lib/keyboard.ts, 2.18). The bottom edge the native
+     side reports is the gesture strip, which holds its own room: the pane stands on it, never a second
+     gap above it. Told the navigation bar's own height (`data-nav`), it stands one gap above the bar.
+     With the keyboard up it stands 8 px over the keyboard's top, wherever it stood at rest. */
+  --pane-foot: max(var(--sab), 12px);
+  --pane-lift: 0px;
+
+  /* one base unit (4 px) and the page's one left and right edge: every screen's title, chips, rows and
+     cards start at the gutter; what marks a row (an agent's mark, a status letter) stands at the gutter
+     and the row's words follow it */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --gutter: 20px;
+  /* a row of a list: one line 52, two lines 64 */
+  --row-1: 52px;
+  --row-2: 64px;
+}
+
+:root[data-nav] {
+  --pane-foot: max(calc(var(--sab-nav) + 8px), 12px);
+}
+
+:root[data-kb] {
+  --pane-lift: calc(var(--kb) + var(--sab) + 8px - var(--pane-foot));
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--void);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--t-body);
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+body {
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: var(--text);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(242 241 238 / 0.45);
+  outline-offset: 2px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+/* ── material: liquid glass ──
+   For the few layers that float: the prompt bars (chat.css .composer, home.css .home-dock: the main
+   panes, frosted), sheets, toasts, the long-press menu and the lines that float over a screen (opaque:
+   `.glass-liquid`; frosted: `.glass`). The parts, all static paint and all of them box-shadows (a phone's
+   WebView paints a gradient, an SVG or a mask again on every frame its layer moves; a shadow it does not):
+   - the rim (--rim-ring): a faint 1px ring, brighter along the top edge;
+   - the inner edge and the light under the top edge (--rim-inner): the pane's thickness;
+   - depth (--shadow-glass): a dark contact line that sharpens the rim, a near and a wide shadow.
+   What sits on glass (rows, text) stays flat. Never animate a shadow (fade a layer's opacity instead).
+   Blur only on the prompt bars and `.glass` (a phone GPU draws it again whenever what is under it moves). */
+.glass,
+.glass-liquid {
+  position: relative;
+  isolation: isolate;
+  box-shadow: var(--rim-ring), var(--rim-inner), var(--shadow-glass);
+}
+
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--blur-pane);
+  backdrop-filter: var(--blur-pane);
+}
+
+.glass-liquid {
+  background: var(--float-ink);
+}
+
+/* The panes: the chat's prompt bar (chat.css .composer), home's new-chat bar (home.css .home-dock) and
+   the review pane at the foot of a chat's changes (changes.css .rpane), as the desktop's composer: a
+   translucent ink pane with a backdrop blur whose light gathers at the rim (a soft inner glow: the
+   desktop's two crossed plates, as a shadow), the rim, the inner edge; a contact line and two shadows.
+   Focus draws no ring: the pane lifts (one layer under the content, faded in: a step lighter, a
+   brighter top edge, a deeper shadow). Only that layer's opacity ever moves. While what is under it
+   moves, the pane goes opaque and stops blurring (`--pane-fill: var(--glass-solid)`). */
+.composer,
+.home-dock,
+.rpane {
+  --pane-fill: var(--glass-pane);
+  background-color: var(--pane-fill);
+  -webkit-backdrop-filter: var(--blur-pane);
+  backdrop-filter: var(--blur-pane);
+  box-shadow: var(--rim-ring), inset 0 0 22px 0 rgb(255 255 255 / 0.022), var(--rim-inner), var(--shadow-glass);
+  isolation: isolate;
+}
+
+.composer::after,
+.home-dock::after,
+.rpane::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: var(--glass-pane-lift);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.04),
+    var(--shadow-glass-lift);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms var(--ease-out);
+}
+
+.composer[data-focus]::after,
+.home-dock[data-focus]::after,
+.rpane[data-focus]::after {
+  opacity: 1;
+}
+
+/* ── material: tactile ──
+   For a few small controls only: the prompt bar's keys and chips, switches, segmented controls, the
+   dial's knob and a chosen tile or tab. Raised a hair at rest (--press-up), set in when pressed or open
+   (--press-down). The shadows swap in one frame with the press; nothing transitions them. Plain
+   buttons, fields, cards, rows and the timeline stay flat. Where: chat.css (.tool-key, .mode-chip, .phrase,
+   .send), home.css (.where-chip, .dock-agent, the dock's key at rest), sheets.css (.seg, .dial,
+   .mode-tile, .q-step), screens.css (.switch, .pair-go, .pair-retry). */
+
+/* ── the app, screens and layers ── */
+.app {
+  position: fixed;
+  /* a landscape phone: the side bars and the camera cutout are the body's ink, never under the page */
+  inset: 0 var(--sar) 0 var(--sal);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  box-shadow: -30px 0 60px -30px rgb(0 0 0 / 0.95);
+}
+
+.layer-body > .screen {
+  transform-origin: 50% 42%;
+}
+
+.field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 360ms var(--ease-out);
+}
+
+/* ── buttons ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 18px;
+  border-radius: var(--r-md);
+  background: var(--fill-3);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--t-body);
+  font-weight: var(--w-strong);
+  color: var(--text);
+  white-space: nowrap;
+  transition: background-color 100ms, transform 100ms, opacity 100ms;
+}
+
+.btn:active {
+  background: var(--fill-4);
+  transform: scale(0.97);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+}
+
+.btn-sm {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-small);
+}
+
+.btn-lg {
+  height: 56px;
+  border-radius: var(--r-lg);
+  font-size: var(--t-lead);
+  font-weight: var(--w-strong);
+  letter-spacing: -0.005em;
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.btn-primary {
+  background: var(--text);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+.btn-primary:active {
+  background: #dddcd8;
+}
+
+/* not yet: a quiet key of ink, not a faded ivory one */
+.btn-primary:disabled {
+  opacity: 1;
+  background: var(--fill-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-4);
+}
+
+.btn-ghost {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+}
+
+.btn-ghost:active {
+  background: var(--fill-2);
+}
+
+.icon-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  /* a thumb's target: 48 px, the bar's height less its margins */
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  transition: background-color 100ms, transform 120ms var(--ease-out), color 100ms;
+  flex-shrink: 0;
+}
+
+.icon-btn:active {
+  background: var(--fill-2);
+  transform: scale(0.9);
+  color: var(--text);
+}
+
+.icon-btn:disabled {
+  opacity: 0.3;
+}
+
+.icon-btn[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--fill-2);
+}
+
+.icon-btn.sm {
+  width: 40px;
+  height: 40px;
+}
+
+.icon-btn-spacer {
+  width: 48px;
+  flex-shrink: 0;
+}
+
+.link-btn {
+  height: 44px;
+  padding: 0 12px;
+  color: var(--text-2);
+  font-size: var(--t-body);
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+  transition: color 100ms, opacity 100ms;
+}
+
+.link-btn:active {
+  color: var(--text);
+  opacity: 0.7;
+}
+
+.dots {
+  position: relative;
+  display: inline-flex;
+  margin: 0 11px;
+  animation-delay: 150ms;
+}
+
+.dots,
+.dots::before,
+.dots::after {
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 1px;
+  animation: dot 900ms var(--ease-out) infinite;
+}
+
+.dots::before,
+.dots::after {
+  content: '';
+  position: absolute;
+  top: 0;
+}
+
+.dots::before {
+  left: -11px;
+  animation-delay: 0ms;
+}
+
+.dots::after {
+  left: 11px;
+  animation-delay: 300ms;
+}
+
+@keyframes dot {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.field-input {
+  height: 50px;
+  min-width: 0;
+  width: 100%;
+  padding: 0 16px;
+  border-radius: var(--r-md);
+  background: rgb(0 0 0 / 0.4);
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: var(--t-body);
+  outline: none;
+}
+
+.field-input:focus {
+  box-shadow: inset 0 0 0 1px rgb(242 241 238 / 0.3);
+}
+
+.field-input::placeholder {
+  color: var(--text-4);
+}
+
+/* ── marks ── */
+.pmark {
+  flex-shrink: 0;
+}
+
+.pmark[data-provider='claude'] {
+  color: var(--claude);
+}
+
+.pmark[data-provider='codex'] {
+  color: var(--text);
+}
+
+.pmark[data-provider='demo'] {
+  color: var(--mint);
+}
+
+.logo-mark {
+  flex-shrink: 0;
+  color: var(--text);
+}
+
+.ring {
+  color: var(--text-2);
+  animation: spin 900ms linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.smark {
+  flex-shrink: 0;
+}
+
+.smark[data-tone='awaiting'] {
+  color: var(--amber);
+}
+
+.smark[data-tone='error'] {
+  color: var(--red);
+}
+
+.smark[data-tone='unread'] {
+  color: var(--text);
+}
+
+.tiles {
+  display: inline-grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  width: var(--s);
+  height: var(--s);
+  flex-shrink: 0;
+}
+
+.tiles i {
+  background: var(--text);
+  opacity: 0.16;
+  /* 2.21: the mark builds itself cell by cell in dither order, stands whole a moment, and lets go in
+     the same order (the launch's build at hand size); the only loop of the app's own marks */
+  animation: tile 2.2s linear infinite;
+  animation-delay: calc(var(--d) * 64ms);
+}
+
+@keyframes tile {
+  0% {
+    opacity: 0.16;
+  }
+  3%,
+  52% {
+    opacity: 1;
+  }
+  58%,
+  100% {
+    opacity: 0.16;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tiles i {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/* the battery saver (lib/saver.ts): the working mark stands whole and still, as under reduced motion */
+html[data-saver] .tiles i {
+  animation: none;
+  opacity: 0.7;
+}
+
+html[data-saver] .shimmer {
+  animation: none;
+  background: none;
+  color: var(--text-2);
+}
+
+.shimmer {
+  background: linear-gradient(90deg, var(--text-3) 0%, var(--text) 45%, var(--text-3) 70%) 0 0 / 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.4s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 110% 0;
+  }
+  to {
+    background-position: -110% 0;
+  }
+}
+
+@keyframes glint {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  8% {
+    opacity: 0.2;
+  }
+  22% {
+    opacity: 0.6;
+  }
+}
+
+/* ── skeletons ── */
+.skel {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--fill-2);
+  animation: skel 1.4s var(--ease-out) infinite alternate;
+}
+
+@keyframes skel {
+  to {
+    opacity: 0.4;
+  }
+}
+
+.list-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 14px;
+}
+
+.empty {
+  margin: 56px 28px;
+  text-align: center;
+  color: var(--text-3);
+  font-size: var(--t-small);
+  line-height: 1.5;
+}
+
+.add {
+  color: var(--green);
+}
+
+.del {
+  color: var(--red);
+}
+
+.diffstat {
+  display: inline-flex;
+  gap: 6px;
+  font-size: var(--t-caption);
+  flex-shrink: 0;
+}
+
+/* ── the launch: the mark builds in dither order, then glides to the bar ── */
+.launch {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: var(--bg);
+  pointer-events: none;
+}
+
+.launch-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  color: var(--text);
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  z-index: 2;
+}
+
+.launch-mark rect {
+  animation: cell-in 70ms steps(1, end) both;
+  animation-delay: calc(var(--d) * 14ms);
+}
+
+.launch-mark[data-from] rect {
+  animation: none;
+}
+
+@keyframes cell-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── toast and banners ── */
+.toast {
+  position: fixed;
+  z-index: 400;
+  /* under the screen's bar, so its title and back key stay readable */
+  top: calc(var(--sat) + 60px);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: var(--r-xl);
+  /* liquid glass, opaque (a toast never blurs) */
+  isolation: isolate;
+  background: rgb(31 31 35);
+  box-shadow: var(--rim-ring), var(--rim-inner), var(--shadow-glass);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  line-height: 1.4;
+}
+
+.toast-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--red);
+  flex-shrink: 0;
+}
+
+.toast-check {
+  width: 10px;
+  height: 6px;
+  margin: -3px 2px 0;
+  border-left: 2px solid var(--text);
+  border-bottom: 2px solid var(--text);
+  transform: rotate(-45deg);
+  flex-shrink: 0;
+}
+
+.banner {
+  position: fixed;
+  z-index: 150;
+  left: calc(var(--sal) + 12px);
+  right: calc(var(--sar) + 12px);
+  bottom: calc(var(--sab) + 12px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 18px;
+  border-radius: var(--r-lg);
+  font-size: var(--t-small);
+}
+
+.banner span {
+  flex: 1;
+}
+
+/* another chat waits on you while a screen covers home: one line at the top */
+.attn-top {
+  position: fixed;
+  z-index: 190;
+  top: calc(var(--sat) + 64px);
+  left: calc(var(--sal) + 12px);
+  width: calc(100% - 24px - var(--sal) - var(--sar));
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  height: 64px;
+  padding: 0 10px 0 18px;
+  border-radius: var(--r-xl);
+  text-align: left;
+}
+
+.attn-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.attn-title {
+  font-size: var(--t-body);
+  font-weight: var(--w-strong);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.attn-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-caption);
+  color: var(--amber);
+}
+
+.attn-go,
+.waiting-go {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: var(--fill-3);
+  font-size: var(--t-small);
+  font-weight: var(--w-strong);
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* a screen's layer and the screen itself (it scales from the row a chat was opened from) */
+.layer-body {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 42%;
+}
+
+/* ── touch ──
+   A control drawn smaller than 44 px is still 44 px to the finger: an unpainted area around it
+   (--hit: how far it reaches past the control, top and bottom, then the sides). */
+.filter,
+.tool-key,
+.send,
+.mode-chip,
+.phrase,
+.where-chip,
+.search-clear,
+.dock-agent,
+.deck-open,
+.q-step,
+.check-offer,
+.md-copy,
+.share-open,
+.switch-back,
+.work-changes,
+.arch-go,
+.computer-act,
+.rc-copy,
+.wait-go,
+.steer-now,
+.queue-resume {
+  position: relative;
+}
+
+.filter::after,
+.tool-key::after,
+.send::after,
+.mode-chip::after,
+.phrase::after,
+.where-chip::after,
+.search-clear::after,
+.dock-agent::after,
+.deck-open::after,
+.q-step::after,
+.check-offer::after,
+.md-copy::after,
+.share-open::after,
+.switch-back::after,
+.arch-go::after,
+.computer-act::after,
+.rc-copy::after,
+.steer-now::after,
+.queue-resume::after {
+  content: '';
+  position: absolute;
+  inset: var(--hit, -4px 0);
+}
+
+.tool-key,
+.send,
+.search-clear {
+  --hit: -4px;
+}
+
+.filter {
+  --hit: -7px 0;
+}
+
+.mode-chip,
+.phrase,
+.where-chip {
+  --hit: -2px 0;
+}
+
+.dock-agent {
+  --hit: 0 -4px;
+}
+
+.deck-open,
+.q-step {
+  --hit: -5px 0;
+}
+
+.md-copy {
+  --hit: -4px -2px;
+}
+
+.switch-back,
+.computer-act {
+  --hit: -6px 0;
+}
+
+.rc-copy {
+  --hit: -3px 0;
+}
+
+/* "Send now" under a waiting steer with a desktop before 0.2.45, and the paused queue's Resume (chat.css): 32 px drawn, 48 px to the finger */
+.steer-now,
+.queue-resume {
+  --hit: -8px 0;
+}

@@ -1,0 +1,960 @@
+/* ───────────── agents ─────────────
+   Two tiers, one set of columns. What works now sits on cards one step above the panel, and stays
+   in view while the rest scrolls under it: one mark (the ring, amber waiting on you, or the other
+   agent's mark for a hand-over), the task, its live time, and under it what it does now and how
+   many steps it took. What is done is a quiet list of one-line rows in the same columns: the task
+   and one figure, a mark only where it tells something (a failure, a hand-over, a workflow),
+   gathered under one line per wave (the message that set it going). Everything else (steps,
+   tokens, the report) is in the opened row. Monochrome: the agents' marks keep their colour, amber
+   is waiting on you, red a failure.
+
+   The panel's grid: rows and cards stand 8 px in from the pane's edge, what they hold 16 px (the
+   bars' own left edge, 17 px from the panel's outer line). Rows are the panel's 30 px. */
+
+/* The head's figures give way at their end on a narrow panel; the word "Agents" never does. */
+.rail-bar-meta.agx-head-meta {
+  flex-shrink: 1;
+  min-width: 0;
+  /* One line of whole counts: a count with no room wraps to a second line, which is cut away. */
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  max-height: 1lh;
+  overflow: hidden;
+}
+
+.agx-head-part {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The dot belongs to the count it leads, so it goes with it. */
+.agx-head-part + .agx-head-part::before {
+  content: '·';
+  margin: 0 0.36em;
+}
+
+/* The Agents tab's bar (it always holds the counts): its title never gives way to them. */
+.rail-bar.agx-bar > .rail-bar-title {
+  flex-shrink: 0;
+}
+
+/* A narrow panel keeps more of each task: the model gives way sooner. */
+@container agx (max-width: 340px) {
+  .agx-model {
+    max-width: 30%;
+  }
+}
+
+.agx-list {
+  /* The mark's column and the gap after it: the sub-line and the opened detail start at the title. */
+  --agx-mark: 16px;
+  --agx-indent: calc(var(--agx-mark) + 10px);
+  /* The card's inset (its padding inside its 1 px hairline); a row, which has no hairline until it is
+     opened, adds that pixel to its own padding, so the columns line up. */
+  --agx-inset: 7px;
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 28px;
+}
+
+/* The scroller is the measure of the working section's height (cqh below). */
+.agx-scroll {
+  container: agx / size;
+}
+
+/* ── working now: one block that sticks to the top of the pane ── */
+
+.agx-working {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  /* Out to the pane's edges, so a row passing under it is covered whole. */
+  margin: 0 -8px;
+  padding: 0 8px 12px;
+  background-color: var(--sheet);
+}
+
+/* Many at once: the block takes at most a good half of the pane and scrolls by itself. */
+/* Nothing works and history stands under it: the block takes no room. */
+.agx-working[data-empty] {
+  padding-bottom: 0;
+}
+
+.agx-working[data-many] {
+  max-height: 58cqh;
+}
+
+/* Its lower edge: the card it cuts sinks into the sheet (an overlay in the surface colour, never a
+   mask). It lies in the block's own bottom padding, so scrolled to the end it covers nothing. */
+.agx-working[data-many]::after {
+  content: '';
+  position: sticky;
+  bottom: 0;
+  display: block;
+  height: 12px;
+  margin-bottom: -12px;
+  background: linear-gradient(to bottom, transparent, var(--sheet));
+  pointer-events: none;
+}
+
+.agx-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ── a group's line: a wave (the message that set its agents going) or the commands ── */
+
+.agx-wave {
+  margin-top: 6px;
+}
+
+.agx-wave:first-child,
+.agx-working + .agx-wave {
+  margin-top: 0;
+}
+
+.agx-wave-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: var(--rail-row-h);
+  padding: 0 calc(var(--agx-inset) + 1px);
+  border-radius: var(--r-md);
+  font-size: var(--t-small);
+  text-align: left;
+  color: var(--text-3);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease);
+}
+
+.agx-wave-btn:hover {
+  background-color: var(--fill-2);
+  color: var(--text-2);
+}
+
+.agx-wave-btn:active {
+  background-color: var(--fill-3);
+}
+
+.agx-wave-btn:focus-visible {
+  outline-offset: var(--focus-inset);
+}
+
+.agx-caret {
+  transition: rotate var(--d-2) var(--ease-out);
+}
+
+.agx-wave[data-open] .agx-caret {
+  rotate: 90deg;
+}
+
+.agx-wave-time {
+  flex-shrink: 0;
+}
+
+.agx-wave-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.agx-wave-btn:hover .agx-wave-label,
+.agx-wave[data-open] .agx-wave-label {
+  color: var(--text);
+}
+
+/* What failed in it, said while the group is folded: a quiet word, red only while it is news (it
+   stands in the newest wave, or failed since the person last looked at the tab). */
+.agx-wave-failed {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.agx-wave-failed[data-news] {
+  color: var(--red-text);
+}
+
+.agx-wave-count {
+  flex-shrink: 0;
+  min-width: 2ch;
+  text-align: right;
+}
+
+/* Inside an opened day its waves and their rows stand one step in, so the day reads as their holder. */
+.agx-list > [data-nested] {
+  margin-left: 14px;
+}
+
+/* What an open group holds back: in the titles' column. */
+.agx-more-btn {
+  display: flex;
+  align-items: center;
+  height: var(--rail-row-h);
+  margin-left: calc(var(--agx-inset) + 1px + var(--agx-indent) - 8px);
+  padding: 0 8px;
+  border-radius: var(--r-ctl-sm);
+  font-size: var(--t-small);
+  color: var(--text-3);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease);
+}
+
+.agx-more-btn:hover {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.agx-more-btn:active {
+  background-color: var(--fill-3);
+}
+
+/* ── a row's actions ──
+   At the row's end, in the place of its time or figure, while the row is pointed at or holds the
+   focus: they swap in one frame once the pointer has rested (50 ms), nothing fades. An opened row
+   has the same actions in words, so its tools stay away. */
+
+:is(.agx-row, .agx-card) {
+  position: relative;
+}
+
+.agx-tools {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  display: flex;
+  gap: 2px;
+  visibility: hidden;
+}
+
+/* A card's first line stands 10 px down and is 20 px tall. */
+.agx-card > .agx-tools {
+  top: 9px;
+  right: 3px;
+}
+
+.agx-tool {
+  --ib: 22px;
+  border-radius: var(--r-ctl-xs);
+}
+
+:is(.agx-row:not(.agx-cmd), .agx-card):not([data-open]):is(:hover, :focus-within) > .agx-tools {
+  visibility: visible;
+  transition: visibility 0s 50ms;
+}
+
+:is(.agx-row:not(.agx-cmd), .agx-card):not([data-open]):is(:hover, :focus-within) > :is(.agx-row-btn, .agx-card-btn) :is(.agx-meta, .agx-time) {
+  visibility: hidden;
+  transition: visibility 0s 50ms;
+}
+
+/* A serving command's row is one button (it goes to its step): its Stop stands where its time stood. */
+.agx-cmd[data-stop]:is(:hover, :focus-within) > .agx-tools {
+  visibility: visible;
+  transition: visibility 0s 50ms;
+}
+
+.agx-cmd[data-stop]:is(:hover, :focus-within) > .agx-row-btn .agx-dur {
+  visibility: hidden;
+  transition: visibility 0s 50ms;
+}
+
+/* "Stop all" in the tab's head: a quiet word, the bar's own size. */
+.agx-stop-all {
+  --h: var(--ctl-h-sm);
+  white-space: nowrap;
+}
+
+.agx-stop-all[aria-disabled='true'] {
+  color: var(--text-3);
+}
+
+/* ── shared pieces of a line ── */
+
+.agx-mark {
+  display: grid;
+  place-items: center;
+  width: var(--agx-mark);
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--text-4);
+}
+
+.agx-mark .ring {
+  color: var(--text-2);
+}
+
+.agx-title {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The model it runs on, with its version, right-aligned before the agent's mark and the time: dim,
+   one size under the title, the first thing to give way on a narrow row. */
+.agx-model {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42%;
+  font-size: var(--t-small);
+  font-weight: var(--w-regular);
+  color: var(--text-3);
+}
+
+/* Report pending: the hourglass in the row's quiet ink. */
+.agx-mark[data-state='pending'] {
+  color: var(--text-3);
+}
+
+/* Waiting on you: the one amber mark. */
+.agx-wait-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--amber);
+}
+
+/* ── working now: a card each ── */
+
+.agx-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background-color: var(--panel);
+}
+
+.agx-card-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px var(--agx-inset) 11px;
+  border-radius: calc(var(--r-md) - 1px);
+  text-align: left;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.agx-card-btn:hover {
+  background-color: var(--fill-1);
+}
+
+.agx-card-btn:active {
+  background-color: var(--fill-2);
+}
+
+.agx-card-btn:focus-visible {
+  outline-offset: var(--focus-inset);
+}
+
+.agx-card[data-open] > .agx-card-btn {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.agx-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 20px;
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+/* The live time: fixed width, so the figures tick in place. */
+.agx-time {
+  flex-shrink: 0;
+  min-width: 6ch;
+  font-size: var(--t-small);
+  font-weight: var(--w-regular);
+  text-align: right;
+  color: var(--text-3);
+}
+
+/* What it does now, under the title. */
+.agx-sub {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 18px;
+  padding-left: var(--agx-indent);
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.agx-now {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  min-width: 0;
+}
+
+/* How much it has done so far, at the line's end under its time. */
+.agx-steps-n {
+  flex-shrink: 0;
+  padding-left: 10px;
+  color: var(--text-4);
+}
+
+/* Each new title arrives with a short rise; the old one simply goes. */
+.agx-now > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: agx-now-in var(--d-3) var(--ease-out);
+}
+
+@keyframes agx-now-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+/* Waiting on you is amber once, in the row's mark: the words beside it keep a readable ink. */
+.agx-now-wait {
+  color: var(--text-2);
+}
+
+/* The last line of a job's log or a command's output, where an agent says what it does: plain
+   text as it was written (never markup, never a link), one line, quiet. */
+.agx-out {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-3);
+}
+
+/* Who runs a job, or whose command it is, after the title: a word, quiet. */
+.agx-by {
+  flex: 0 1 auto;
+  max-width: 40%;
+  font-size: var(--t-small);
+  font-weight: var(--w-regular);
+  color: var(--text-3);
+}
+
+/* Nothing works: one calm sentence on the titles' edge, where the first card would stand. */
+.agx-idle {
+  margin: 0;
+  padding: 0 calc(var(--agx-inset) + 1px);
+  height: var(--rail-row-h);
+  display: flex;
+  align-items: center;
+  font-size: var(--t-ui);
+  color: var(--text-3);
+}
+
+/* Servers are no work: quiet rows after what works, in the rows' own columns. */
+.agx-serving {
+  display: flex;
+  flex-direction: column;
+}
+
+.agx-cards + .agx-serving {
+  margin-top: 6px;
+}
+
+.agx-phase {
+  flex-shrink: 0;
+  margin-right: 8px;
+  color: var(--text-2);
+}
+
+/* Its own task list, when it keeps one: a thin meter under the line, the figures in the opened card. */
+.agx-progress {
+  display: flex;
+  align-items: center;
+  padding: 7px 0 1px var(--agx-indent);
+}
+
+.agx-meter {
+  flex: 1;
+  height: 3px;
+}
+
+/* A workflow's phases as segments: done ones full, the one that runs filled by its agents done. */
+.agx-phases {
+  display: flex;
+  gap: 3px;
+  height: 3px;
+  margin: 8px 0 1px var(--agx-indent);
+}
+
+.agx-seg {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 99px;
+  background-color: var(--fill-3);
+}
+
+.agx-seg-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background-color: var(--text-3);
+  transition: transform var(--d-4) var(--ease-out);
+}
+
+.agx-seg[data-state='done'] > .agx-seg-fill {
+  background-color: var(--text-2);
+}
+
+/* ── done: one line each ── */
+
+.agx-row {
+  border-radius: var(--r-md);
+  transition: background-color var(--d-2) var(--ease);
+}
+
+/* Opened, it is a card like the working ones: the hairline is drawn inside, so the row keeps its place. */
+.agx-row[data-open] {
+  margin: 6px 0;
+  background-color: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.agx-row .agx-detail {
+  padding-right: calc(var(--agx-inset) + 1px);
+  padding-left: calc(var(--agx-inset) + 1px + var(--agx-indent));
+}
+
+/* The mark and the title stand in the cards' columns, the figure on the time's right edge, so
+   working and done read as one list. */
+.agx-row-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: var(--rail-row-h);
+  padding: 0 calc(var(--agx-inset) + 1px);
+  border-radius: var(--r-md);
+  font-size: var(--t-ui);
+  text-align: left;
+  color: var(--text-2);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease);
+}
+
+.agx-row-btn:hover {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.agx-row-btn:active {
+  background-color: var(--fill-3);
+}
+
+.agx-row-btn:focus-visible {
+  outline-offset: var(--focus-inset);
+}
+
+.agx-row[data-open] > .agx-row-btn {
+  color: var(--text);
+}
+
+.agx-row[data-open] > .agx-row-btn:hover {
+  background-color: var(--fill-1);
+}
+
+/* Every row leads with its state (AgentsTab `StateMark`). A failure is red only while it is news;
+   an older one keeps its cross in the row's quiet ink, and its word says the rest. */
+.agx-row[data-news] .agx-mark[data-state='failed'] {
+  color: var(--red);
+}
+
+/* A hand-over's agent, after the task: its mark, quiet (one step quieter on a finished row). */
+.agx-who {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.agx-row .agx-who .provider-mark[data-provider='codex'] {
+  color: var(--text-3);
+}
+
+/* A background command: its mark is the terminal's, quiet; a word and the time it was last heard of. */
+.agx-cmd .agx-meta {
+  gap: 8px;
+}
+
+.agx-cmd .agx-dur {
+  min-width: 0;
+}
+
+/* One figure: the time it took, or how it ended when that was not done. As wide as the live time's
+   column at least, so the models before it end on one edge ("Failed" fits it). */
+.agx-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  min-width: 6ch;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.agx-dur {
+  min-width: 5ch;
+  text-align: right;
+}
+
+.agx-outcome {
+  color: var(--text-3);
+}
+
+.agx-row[data-news] .agx-outcome {
+  color: var(--text-2);
+}
+
+/* Where a handed-over task's report stands ("Report pending"): no outcome, so never the failure's step. */
+.agx-row .agx-outcome[data-report] {
+  color: var(--text-3);
+}
+
+/* "Send report again" under a row whose report's delivery is unknown: one quiet action on the
+   title's edge (the row is a button itself, so the action stands on a line of its own). */
+.agx-again {
+  display: flex;
+  height: var(--rail-row-h);
+  align-items: center;
+  padding-left: calc(var(--agx-inset) + 1px + var(--agx-indent));
+}
+
+.agx-again > .agx-goto {
+  margin-top: 0;
+}
+
+.agx-again > .agx-goto:focus-visible {
+  outline-offset: var(--focus-inset);
+}
+
+/* On its way to the bridge: it keeps its place and takes no second press. */
+.agx-again > .agx-goto[aria-disabled='true'] {
+  color: var(--text-4);
+  background-color: transparent;
+  cursor: default;
+}
+
+/* A row that joins the list on screen rises into place, once. */
+:is(.agx-row, .agx-card, .agx-wave)[data-new] {
+  animation: rise-in var(--d-3) var(--ease-out) backwards;
+}
+
+/* ── opened ── */
+
+.agx-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 2px var(--agx-inset) 14px calc(var(--agx-inset) + var(--agx-indent));
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.agx-detail > * {
+  max-width: 100%;
+}
+
+.agx-facts {
+  color: var(--text-3);
+}
+
+.agx-why,
+.agx-error {
+  line-height: 1.5;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The task it was given: three lines on a hairline, the whole of it on a click. */
+.agx-prompt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  padding: 0 0 0 10px;
+  border-left: 1.5px solid var(--line-3);
+  font-size: var(--t-small);
+  line-height: 1.55;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-3);
+  transition: color var(--d-1) var(--ease);
+}
+
+.agx-prompt:hover {
+  color: var(--text-2);
+}
+
+.agx-prompt[data-whole] {
+  display: block;
+}
+
+.agx-prompt:focus-visible {
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Its latest steps: titles only, the commands stay in the conversation. */
+.agx-steps {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+}
+
+.agx-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 22px;
+  color: var(--text-2);
+}
+
+.agx-step-icon {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.agx-step-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.agx-step-meta {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.agx-fail {
+  color: var(--red);
+}
+
+/* Its report: a long one folds to its first lines over a short fade in the card's own tone. */
+.agx-report {
+  align-self: stretch;
+  font-size: var(--t-small);
+}
+
+.agx-report .md {
+  font-size: var(--t-small);
+}
+
+.agx-report-text {
+  position: relative;
+}
+
+.agx-report[data-folded] .agx-report-text {
+  max-height: 180px;
+  overflow: hidden;
+}
+
+.agx-report[data-folded] .agx-report-text::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 48px;
+  background: linear-gradient(to bottom, rgb(18 18 20 / 0), var(--panel));
+  pointer-events: none;
+}
+
+/* The end of a job's log, opened: a few plain lines as they were written, each on one line. */
+.agx-tail {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 2px;
+  padding-left: 10px;
+  border-left: 1.5px solid var(--line-3);
+  color: var(--text-3);
+}
+
+.agx-tail-line {
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.agx-tail-line:last-child {
+  color: var(--text-2);
+}
+
+/* A command as it was run: code, so the code face; wrapped, a few lines at most. */
+.agx-command {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  align-self: stretch;
+  font-family: var(--font-mono);
+  font-size: var(--t-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--text-3);
+}
+
+/* A row's actions, opened: one line of quiet buttons on the title's edge. */
+.agx-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.agx-acts > .agx-goto[aria-disabled='true'] {
+  color: var(--text-4);
+  background-color: transparent;
+  cursor: default;
+}
+
+.agx-more,
+.agx-goto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-radius: var(--r-ctl-xs);
+  font-size: var(--t-small);
+  color: var(--text-3);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease);
+}
+
+.agx-more {
+  margin-top: 4px;
+}
+
+.agx-more:hover,
+.agx-goto:hover {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.agx-more:active,
+.agx-goto:active {
+  background-color: var(--fill-3);
+}
+
+.agx-goto {
+  margin-top: -2px;
+}
+
+/* ── a workflow, opened: its phases with their agents ── */
+
+.agx-wf {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 6px;
+}
+
+.agx-wf-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  color: var(--text-2);
+}
+
+.agx-wf-index {
+  width: 12px;
+  flex-shrink: 0;
+  color: var(--text-4);
+}
+
+.agx-wf-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.agx-wf-count {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.agx-wf-phase[data-state='next'] .agx-wf-title {
+  color: var(--text-3);
+}
+
+.agx-wf-agent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 22px;
+  padding-left: 20px;
+  color: var(--text-3);
+}
+
+.agx-wf-mark {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  flex-shrink: 0;
+  color: var(--text-4);
+}
+
+.agx-wf-mark .ring {
+  color: var(--text-2);
+}
+
+.agx-wf-agent[data-state='error'] .agx-wf-mark {
+  color: var(--red);
+}
+
+.agx-wf-queued {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: var(--text-4);
+}
+
+.agx-wf-label {
+  flex: 0 1 auto;
+  max-width: 50%;
+  color: var(--text-2);
+}
+
+.agx-wf-dim {
+  color: var(--text-3);
+}
+
+.agx-wf-now {
+  flex: 1;
+  min-width: 0;
+}
+
+.agx-wf-meta {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.agx-row, .agx-card, .agx-wave)[data-new],
+  .agx-now > span:last-child {
+    animation: none;
+  }
+  .agx-seg-fill,
+  .agx-caret {
+    transition: none;
+  }
+}

@@ -1,0 +1,690 @@
+/* The prompt dock: flat cards that wait above the composer. */
+
+.pd-slot {
+  width: 100%;
+  transform-origin: 50% 100%;
+}
+
+.glass-card {
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-xl);
+  background-color: var(--panel);
+}
+
+/* ── shared card parts ── */
+
+.pc {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 14px 12px;
+  max-height: calc(100 * var(--vh) - var(--topbar-h) - 210px);
+}
+
+.pc-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pc-titles {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+/* The title's line opens with the request's mark, amber: it waits on the person. */
+.pc-title-marked {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.pc-mark {
+  flex-shrink: 0;
+  margin-top: 1.5px;
+  color: var(--amber);
+}
+
+.pc-title {
+  font-size: 14px;
+  font-weight: var(--w-semi);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.pc-desc {
+  margin-top: 3px;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+/* How many more wait: words in the card's quiet tone, no badge. */
+.pc-more {
+  flex-shrink: 0;
+  margin-top: 4px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.pc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.pc-body:empty {
+  display: none;
+}
+
+.pc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pc-cmd {
+  margin: 0;
+  padding: 10px 13px;
+  max-height: calc(8 * 20px + 20px);
+  font-size: 12.5px;
+  line-height: 20px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pc-cmd-prompt {
+  color: var(--text-3);
+  user-select: none;
+}
+
+/* The bar lives in the card's right padding (14px, the bar 10): its gutter is always kept and the
+   margin gives it back, so a diff is as wide as the card's words and buttons, scrolling or not
+   (it used to end 10px short of the buttons' edge). */
+.pc-scroll {
+  max-height: min(calc(38 * var(--vh)), 360px);
+  margin-right: -10px;
+  scrollbar-gutter: stable;
+  border-radius: var(--r-md);
+}
+
+.pc-diffs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The once-per-run warm-up card (PermissionCard.tsx): laid out at a card's width, never painted. */
+.pc-warm {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 760px;
+  visibility: hidden;
+  pointer-events: none;
+  contain: layout style;
+  z-index: -1;
+}
+
+/* A diff keeps its full height and the list scrolls; shrunk to fit, it would clip its own lines. */
+.pc-diffs > .dv {
+  flex-shrink: 0;
+  border-radius: var(--r-md);
+}
+
+/* The lower edge fades into the diff's well (black at .3 over the card) while more is below, so
+   no line is cut hard; sticky at the bottom of the scroller, it takes no room (the margin cancels
+   its height and the gap before it). */
+.pc-fade {
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  height: 28px;
+  margin: -36px 1px 0;
+  border-radius: 0 0 var(--r-md) var(--r-md);
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0), color-mix(in srgb, var(--panel) 70%, #000) 85%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--d-1) var(--ease-out);
+}
+
+.pc-fade[data-on] {
+  opacity: 1;
+}
+
+.pc-plan {
+  max-height: calc(45 * var(--vh));
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background-color: rgb(0 0 0 / 0.22);
+}
+
+/* The plan fades out at its lower edge while more is below, as the diffs do: across the padding
+   and down over it to the well's edge (sticky insets count from inside the padding). */
+/* 40 tall (the diffs' 28 plus the well's 12 of padding it runs down over), so a line cut at the
+   well's edge stands wholly under the fade, never as bare tops of glyphs. */
+.pc-plan > .pc-fade {
+  bottom: -12px;
+  height: 40px;
+  margin: -40px -16px 0;
+  border-radius: 0 0 calc(var(--r-md) - 1px) calc(var(--r-md) - 1px);
+}
+
+
+.pc-target {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  color: var(--text-3);
+}
+
+.pc-target-text {
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+}
+
+.pc-mcp {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--t-small);
+  color: var(--text);
+}
+
+.pc-mcp-sep {
+  color: var(--text-4);
+}
+
+.pc-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pc-fields:empty {
+  display: none;
+}
+
+.pc-field {
+  display: flex;
+  gap: 12px;
+  font-size: var(--t-small);
+  min-width: 0;
+}
+
+.pc-field-label {
+  width: 64px;
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.pc-field-value {
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.pc-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+/* The reason is a caution: its icon is the one amber mark. */
+.pc-reason svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--amber);
+}
+
+.pc-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The deck's order (triage `answerOrder`): no apart on the left, the plain allow last on the right. */
+.pc-foot-no,
+.pc-foot-yes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pc-foot-yes {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+/* A ghost's word on the text edge, as in the deck: its pill reaches 8 px past it. */
+.pc-foot-no {
+  margin-left: -8px;
+}
+
+.pc-foot-no .btn-ghost {
+  padding: 0 8px;
+}
+
+.pc-foot .btn {
+  gap: 8px;
+  /* A long option (an "Always allow" with a whole command) stays inside the card: its words cut. */
+  max-width: 100%;
+  min-width: 0;
+}
+
+.pc-foot .btn > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-hint {
+  font-weight: var(--w-regular);
+  color: var(--text-3);
+  /* The hint gives way before the option's own words. */
+  flex-shrink: 4;
+}
+
+.btn-primary .pc-hint {
+  color: rgb(0 0 0 / 0.5);
+}
+
+.pc-feedback {
+  flex-wrap: nowrap;
+  animation: rise-in var(--d-2) var(--ease-out);
+}
+
+.pc-feedback-field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── question card ── */
+
+/* One inset: the question, the options' marks, Skip's word and Next's edge keep the card's text
+   edges (14 px). A row's pill (hover, chosen) and Skip's reach 8 px past them, 6 px from the
+   card's edge, their corner the card's less 6. */
+.qc {
+  gap: 12px;
+}
+
+/* The stepper and the count stand on the question's first line, at the right; the caret's
+   glyph ends on the text edge. */
+.qc-head {
+  position: absolute;
+  z-index: 1;
+  top: 13px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 24px;
+}
+
+.qc-head:empty {
+  display: none;
+}
+
+.qc[data-head='step'] .qc-question {
+  padding-right: 104px;
+}
+
+.qc[data-head='more'] .qc-question {
+  padding-right: 120px;
+}
+
+.qc[data-head='both'] .qc-question {
+  padding-right: 224px;
+}
+
+.qc-stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.qc-head .pc-more {
+  margin-top: 0;
+}
+
+.qc-step {
+  width: 24px;
+  height: 24px;
+}
+
+.qc-count {
+  min-width: 40px;
+  text-align: center;
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.qc-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.qc-question {
+  font-size: var(--t-lead);
+  letter-spacing: -0.015em;
+}
+
+.qc-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 10px -8px 0;
+  max-height: calc(46 * var(--vh));
+  overflow: auto;
+}
+
+/* A choice is a plain row: nothing at rest, the hover fill under the pointer, and the chosen one
+   a flat pill (one fill step and the even hairline), as a selected row is everywhere. */
+.qc-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px;
+  border-radius: calc(var(--r-xl) - 6px);
+  text-align: left;
+  transition:
+    background-color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.qc-opt:hover {
+  background-color: var(--fill-1);
+}
+
+button.qc-opt:active {
+  background-color: var(--fill-2);
+  scale: 0.995;
+  transition-duration: var(--d-1), 70ms;
+}
+
+.qc-opt[data-on] {
+  background-color: var(--fill-2);
+  box-shadow: var(--press-up);
+}
+
+.qc-opt[data-on]:hover {
+  background-color: var(--fill-3);
+}
+
+.qc-opt:focus-visible {
+  outline-offset: -2px;
+}
+
+.qc-opt-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qc-opt-label {
+  font-size: var(--t-ui);
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.qc-opt-desc {
+  font-size: var(--t-small);
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.qc-opt[data-on] .qc-opt-desc {
+  color: var(--text-2);
+}
+
+.qc-mark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: 1px solid var(--line-3);
+  color: var(--text-inverse);
+  background-color: transparent;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.qc-radio {
+  border-radius: 50%;
+}
+
+.qc-box {
+  border-radius: var(--r-xs);
+}
+
+.qc-opt[data-on] .qc-mark {
+  border-color: transparent;
+  background-color: var(--text);
+}
+
+.qc-radio i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-inverse);
+}
+
+.qc-other-field {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  background: none;
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.qc-other-field::placeholder {
+  color: var(--text-3);
+}
+
+.qc-other-field:focus-visible {
+  outline: none;
+}
+
+.qc-opt.qc-other:focus-within {
+  box-shadow: inset 0 0 0 1px var(--focus-field);
+}
+
+/* Skip's word on the text edge, its pill where the option rows' pills begin. */
+.qc-foot {
+  flex-wrap: nowrap;
+  margin-left: -8px;
+}
+
+.qc-foot .qc-skip {
+  padding: 0 8px;
+}
+
+/* ── task strip: the farthest strip of the composer's stack (until.css), tucked 20 px behind the
+   next one's top edge, with the pane's corners and its hairline ── */
+
+.ts {
+  position: relative;
+  padding-bottom: 20px;
+  border-radius: var(--r-pane) var(--r-pane) 0 0;
+  background-color: var(--panel);
+}
+
+.ts-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding: 0 7px 0 14px;
+  text-align: left;
+  border-radius: calc(var(--r-pane) - 1px) calc(var(--r-pane) - 1px) 0 0;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.ts[data-open] .ts-row {
+  border-radius: calc(var(--r-pane) - 1px) calc(var(--r-pane) - 1px) var(--r-sm) var(--r-sm);
+}
+
+.ts-row:hover {
+  background-color: var(--fill-1);
+}
+
+.ts-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.ts-ring {
+  flex-shrink: 0;
+}
+
+.ts-ring circle {
+  fill: none;
+  stroke-width: 2.2;
+}
+
+.ts-ring-track {
+  stroke: rgb(255 255 255 / 0.12);
+}
+
+.ts-ring-fill {
+  stroke: var(--text-2);
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--d-4) var(--ease-out);
+}
+
+.ts-ring-check {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: fade-in var(--d-3) var(--ease-out) var(--d-3) backwards;
+}
+
+.ts-count {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+}
+
+.ts-label {
+  flex: 1;
+  font-size: var(--t-small);
+  color: var(--text-2);
+  animation: swap-in var(--d-3) var(--ease-out);
+}
+
+.ts-caret {
+  flex-shrink: 0;
+  margin-right: 7px;
+  color: var(--text-3);
+  transform: rotate(180deg);
+  transition: transform var(--d-3) var(--ease-out);
+}
+
+.ts[data-open] .ts-caret {
+  transform: rotate(0deg);
+}
+
+.ts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(34 * var(--vh));
+  padding: 2px 14px 10px;
+}
+
+.ts-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.ts-mark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.ts-item[data-status='pending'] .ts-mark i {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--text-4);
+  border-radius: 50%;
+}
+
+.ts-item[data-status='completed'] {
+  color: var(--text-3);
+}
+
+.ts-item[data-status='completed'] .ts-mark {
+  color: var(--text-3);
+}
+
+.ts-item[data-status='completed'] .ts-text {
+  text-decoration: line-through;
+  text-decoration-color: rgb(255 255 255 / 0.22);
+  text-decoration-thickness: 1px;
+}
+
+.ts-item[data-status='in_progress'] {
+  color: var(--text);
+}
+
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+/* Narrow column (side panel open): drop option hints first so the answers stay on one row. */
+.pc {
+  container-type: inline-size;
+}
+
+@container (max-width: 660px) {
+  .pc-hint {
+    display: none;
+  }
+  .pc-foot .btn {
+    padding: 0 10px;
+  }
+}

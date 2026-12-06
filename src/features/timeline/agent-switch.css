@@ -1,0 +1,52 @@
+/* Where a chat switched agents (AgentSwitch.tsx): a notice line with the agent's own mark and one quiet action. */
+
+.as-line .notice-label {
+  color: var(--text-2);
+}
+
+.as-back {
+  flex-shrink: 0;
+  height: 22px;
+  margin-left: -4px;
+  padding: 0 7px;
+  border-radius: var(--r-ctl-xs);
+  font-size: var(--t-small);
+  color: var(--text-3);
+  background-color: transparent;
+  transition:
+    color var(--d-1) var(--ease-out),
+    background-color var(--d-1) var(--ease-out);
+}
+
+.as-back:hover {
+  color: var(--text);
+  background-color: var(--fill-1);
+}
+
+.as-back:active {
+  scale: 0.97;
+}
+
+.as-back[aria-disabled='true'] {
+  color: var(--text-4);
+  background-color: transparent;
+  cursor: default;
+}
+
+.as-back[aria-disabled='true']:active {
+  scale: 1;
+}
+
+/* Where the chat moved to another account (MoveLine.tsx): the account in the line's ink, what the
+   move did to the context and how long it took in the second tone. While it runs, the living mark. */
+.mv-head {
+  color: var(--text-2);
+}
+
+.mv-quiet {
+  color: var(--text-3);
+}
+
+.mv-line[data-live] .notice-label {
+  color: var(--text-2);
+}

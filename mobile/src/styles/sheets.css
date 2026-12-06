@@ -1,0 +1,1669 @@
+/*
+ * Sheets: liquid glass, opaque (as the desktop's dialogs: a sheet never blurs), rising over a dimmed
+ * screen. They follow the finger, rubber-band upward, and ride up with the keyboard while a field in
+ * them has the focus. What sits on a sheet (cards, rows, wells) stays flat; its few small controls are
+ * tactile. Nothing on a sheet paints a gradient over its whole face (it would be painted again on every
+ * frame the sheet moves).
+ */
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.sheet-layer[data-closing] {
+  pointer-events: none;
+}
+
+/* its own layer: its opacity follows the sheet without painting anything again */
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.56);
+  will-change: opacity;
+}
+
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - var(--sat) - 26px);
+  /* a landscape phone: clear of the side bars and the camera cutout */
+  margin: 0 var(--sar) 0 var(--sal);
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  padding-bottom: calc(var(--sab) + 14px);
+  /* the pane: the ink; the rim, the inner edge and the depth are shadows (base.css) */
+  background: var(--sheet-ink);
+  /* the rim and the depth; no inner glow (its lower edge read as a seam once the body runs on below) */
+  box-shadow: var(--rim-ring), var(--shadow-glass);
+  isolation: isolate;
+  will-change: transform;
+  transition: translate var(--kb-ms) var(--ease-ime);
+}
+
+/* 2.21: the sheet's body goes on below the screen's edge, so a sheet pulled up past its top never
+   shows its lower end or the page under it (the owner: "zeigt sich sogar unten das ende"). The same
+   ink, a screen tall, its rim's two sides running on; it starts a pixel inside the sheet, over the
+   rim's lower line. Below the screen at rest; static paint, moved with the sheet by its transform. */
+.sheet::after {
+  content: '';
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  top: calc(100% - 2px);
+  height: 100lvh;
+  background: var(--sheet-ink);
+  box-shadow:
+    inset 1px 0 0 rgb(255 255 255 / 0.095),
+    inset -1px 0 0 rgb(255 255 255 / 0.095);
+  pointer-events: none;
+}
+
+/* the keyboard lifts a sheet only for a field of its own (a sheet opened from a focused prompt bar
+   rises while that keyboard goes away, and never rides it) */
+.sheet:focus-within {
+  max-height: calc(100% - var(--sat) - 26px - var(--kb));
+  translate: 0 calc(-1 * var(--kb));
+}
+
+.sheet[data-tall] {
+  min-height: 64%;
+}
+
+.sheet-grip {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+.sheet-grip span {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--fill-4);
+}
+
+.sheet-head {
+  padding: 2px 24px 12px;
+  touch-action: none;
+}
+
+.sheet-title {
+  font-size: var(--t-title);
+  font-weight: var(--w-display);
+  letter-spacing: -0.02em;
+}
+
+.sheet-sub {
+  margin: 22px 10px 9px;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-3);
+}
+
+.sheet-body {
+  /* shrinks to what the sheet's height leaves (a flex child keeps its content's height otherwise, and the
+     sheet's foot was cut at its edge in landscape) */
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px 8px;
+}
+
+/* a landscape phone: a sheet is a column of a readable width over the middle, not a strip edge to edge */
+@media (orientation: landscape) and (min-width: 640px) {
+  .sheet {
+    width: min(560px, calc(100% - var(--sal) - var(--sar)));
+    margin-inline: auto;
+  }
+}
+
+/* what scrolls up under the grip fades out instead of being cut: a short overlay in the sheet's ink
+   (its sheen included), shown once the list has moved (scroll-driven, on the compositor); it stops
+   a pixel short of the sides, so the rim runs on */
+.sheet-body::before {
+  content: '';
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: block;
+  height: 16px;
+  margin: 0 -11px -16px;
+  background: linear-gradient(rgb(24 24 27), rgb(24 24 27 / 0));
+  pointer-events: none;
+  opacity: 0;
+  animation: fade-in linear both;
+  animation-timeline: scroll(nearest block);
+  animation-range: 0 24px;
+}
+
+.sheet-foot {
+  position: sticky;
+  bottom: -8px;
+  margin: 12px -12px -8px;
+  padding: 14px 12px 8px;
+  background: linear-gradient(rgb(21 21 24 / 0), var(--sheet-ink) 18px);
+}
+
+/* ── choices ── */
+.choices {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-lg);
+  background: rgb(255 255 255 / 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+
+.choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 16px 8px 16px;
+  text-align: left;
+  font-size: var(--t-body);
+  color: var(--text);
+  transition: background-color 100ms;
+}
+
+.choice + .choice::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 52px;
+  right: 16px;
+  height: 1px;
+  background: var(--line);
+}
+
+.choice:not(:has(.choice-icon)) + .choice::before,
+.choice-mark + .choice-mark::before {
+  left: 16px;
+}
+
+.choice:active {
+  background: var(--fill-2);
+}
+
+.choice-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.choice[data-selected] .choice-icon {
+  color: var(--text);
+}
+
+.choice-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.choice-aside {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.choice-check {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+/* the check draws itself in when a row is chosen */
+.choice-check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 260ms var(--ease-out);
+}
+
+.choice[data-selected] .choice-check path {
+  stroke-dashoffset: 0;
+}
+
+.choice-quiet {
+  color: var(--text-2);
+}
+
+.choice-caret {
+  color: var(--text-4);
+}
+
+/* an answer to a question: the mark leads */
+.choice-mark {
+  align-items: flex-start;
+  padding-top: 15px;
+  padding-bottom: 15px;
+}
+
+.choice-mark[data-selected] {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.pick {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--line-3);
+  color: var(--ink);
+  flex-shrink: 0;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.pick[data-kind='check'] {
+  border-radius: 7px;
+}
+
+.pick svg {
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 140ms var(--ease-out), transform 260ms var(--ease-spring);
+}
+
+.choice[data-selected] .pick {
+  background: var(--text);
+  box-shadow: none;
+}
+
+.choice[data-selected] .pick svg {
+  opacity: 1;
+  transform: none;
+}
+
+.path {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.path-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.path-dir {
+  font-size: var(--t-caption);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.opt {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.opt-desc {
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+/* ── segmented: a shallow well; the chosen pill stands a hair above its floor and slides to what you pick ── */
+.seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  padding: 4px;
+  border-radius: var(--r-lg);
+  background: rgb(0 0 0 / 0.26);
+  box-shadow: var(--press-well);
+}
+
+.seg-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / var(--n));
+  border-radius: var(--r-md);
+  background: var(--fill-3);
+  box-shadow: var(--press-up);
+  transform: translateX(calc(var(--i) * 100%));
+  transition: transform 340ms var(--ease-spring);
+}
+
+.seg-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 6px;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+  color: var(--text-3);
+  transition: color 160ms;
+}
+
+.seg-opt[data-on] {
+  color: var(--text);
+}
+
+/* ── the model panel and the permissions sheet (2.21): the desktop's panel at hand size ──
+   Its head is the phrase the bar will say (rolling with the slider); rows of 48 px on the sheet's ink
+   (no wells, no radio discs): the agent's mark or the mode's icon, the name, the check at the end of
+   the one in use, the row in use in ivory and the rest a step quieter; the other agents' models under
+   their agent's name; a hairline, the speeds as one row, and effort as one slider at the foot with its
+   level riding over the thumb. Held, a row takes one fill step in the frame. */
+.mp-title {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  font-size: var(--t-lead);
+  font-weight: var(--w-strong);
+  letter-spacing: -0.01em;
+}
+
+.mp-title .phrase-words {
+  gap: 7px;
+}
+
+.mp-title .phrase-level {
+  color: var(--text-3);
+}
+
+/* while the thumb is held the level under it is named a step dimmer, as the desktop's bar does */
+.mp-title[data-preview] .phrase-level {
+  color: var(--text-4);
+}
+
+.mp {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 2px;
+}
+
+.mp-models {
+  display: flex;
+  flex-direction: column;
+}
+
+.mp-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 48px;
+  padding: 0 12px;
+  border-radius: calc(var(--r-sheet) - 12px);
+  font-size: var(--t-body);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+  text-align: left;
+  transition: background-color 100ms, color 140ms;
+}
+
+.mp-row:active {
+  background-color: var(--fill-2);
+  transition-duration: 0ms, 140ms;
+}
+
+.mp-row[data-on] {
+  color: var(--text);
+}
+
+.mp-row[aria-disabled='true'] {
+  color: var(--text-4);
+}
+
+.mp-row[aria-disabled='true']:active {
+  background-color: transparent;
+}
+
+.mp-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* An agent switch that waits for the chat's turn to end. */
+.mp-due {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.mp-icon {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.mp-row[data-on] .mp-icon {
+  color: var(--text);
+}
+
+.mp-row[data-tone='danger'] .mp-icon {
+  color: var(--red);
+}
+
+.mp-check {
+  flex-shrink: 0;
+  color: var(--text);
+}
+
+.mp-skel .skel {
+  height: 12px;
+}
+
+.mp-away {
+  display: flex;
+  flex-direction: column;
+}
+
+.mp-away-head {
+  display: flex;
+  align-items: flex-end;
+  height: 34px;
+  margin: 4px 12px 4px;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-3);
+}
+
+.mp-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 14px 0 0;
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+/* the speeds: one row of choices, a darker track and a flat pill (the sheet's corner less their insets) */
+.mp-foot .seg {
+  border-radius: calc(var(--r-sheet) - 12px);
+}
+
+.mp-foot .seg-thumb {
+  border-radius: calc(var(--r-sheet) - 16px);
+}
+
+/* the slider (the desktop's with stops): a thin track, an ivory fill to the thumb whose head breaks
+   into dither, a tick per stop, the level's word riding over the thumb (pinned inside the track's ends).
+   One number, --u, places the thumb, the fill and the word: under the finger it is written per move;
+   let go, it settles on its stop in 140 ms on one clock for all three. */
+@property --u {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.slider {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 70px;
+  padding: 0 14px 18px;
+  outline: none;
+  touch-action: none;
+  transition: --u 140ms var(--ease-out);
+}
+
+.slider[data-drag] {
+  transition: none;
+}
+
+.slider-track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background-color: rgb(255 255 255 / 0.08);
+}
+
+.slider-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  /* the dithered head stands just before the thumb, not under it */
+  width: max(0px, calc(var(--u) * 100% - 10px));
+  padding-right: 8px;
+  border-radius: inherit;
+  background: rgb(242 241 238 / 0.82) content-box;
+}
+
+.slider-fill::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  background-color: rgb(242 241 238 / 0.82);
+  -webkit-mask: var(--checker) 0 0 / 4px 4px;
+  mask: var(--checker) 0 0 / 4px 4px;
+}
+
+.slider-stop {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.3);
+}
+
+.slider-stop[data-on] {
+  background: rgb(10 10 11 / 0.5);
+}
+
+.slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--u) * 100%);
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background-color: var(--text);
+  box-shadow: var(--thumb-up);
+  transition: scale 160ms var(--ease-out);
+}
+
+/* the level's word over the thumb: centred on it, and held inside the track's ends */
+.slider-word {
+  position: absolute;
+  bottom: 22px;
+  left: calc(var(--u) * 100%);
+  transform: translateX(calc(var(--u) * -100%));
+  font-size: var(--t-small);
+  font-weight: var(--w-strong);
+  white-space: nowrap;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.slider[data-drag] .slider-thumb {
+  scale: 1.1;
+}
+
+.slider:focus-visible .slider-thumb {
+  box-shadow: var(--thumb-up), 0 0 0 3px rgb(242 241 238 / 0.45);
+}
+
+/* a model with one level or none: the quiet track, nothing to drag */
+.slider[data-off] .slider-track {
+  background-color: rgb(255 255 255 / 0.05);
+}
+
+.slider[data-off] .slider-stop {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.form-error {
+  margin: 12px 8px 0;
+  font-size: var(--t-small);
+  color: var(--red);
+}
+
+/* ── folders on the desktop ── */
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 8px;
+}
+
+.browser-here {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-lead);
+  font-weight: var(--w-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.browser-list {
+  align-self: flex-start;
+  width: 100%;
+}
+
+/* ── what the agent asks: a permission or questions ── */
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 8px 0;
+}
+
+.ask-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+/* the tool's mark: an amber icon leading the title's first line (the desktop's card that asks, 2.18; was
+   a glyph in an ink well) */
+.ask-glyph {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  color: var(--amber);
+  flex-shrink: 0;
+}
+
+.ask-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.ask-title {
+  font-size: var(--t-lead);
+  font-weight: var(--w-strong);
+  line-height: 1.34;
+  letter-spacing: -0.016em;
+  word-break: break-word;
+}
+
+.ask-sub {
+  margin-top: 4px;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.ask-count {
+  flex-shrink: 0;
+  height: 26px;
+  margin-top: 1px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  font-size: var(--t-caption);
+  font-weight: var(--w-strong);
+  line-height: 26px;
+  color: var(--text-2);
+}
+
+.ask-code {
+  margin: 0;
+  padding: 14px 16px;
+  max-height: 200px;
+  overflow: auto;
+  border-radius: var(--r-lg);
+  background: rgb(0 0 0 / 0.45);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: var(--mono);
+  font-size: var(--t-small);
+  line-height: 1.6;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
+.ask-code-sign {
+  color: var(--text-4);
+}
+
+.ask-well {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 50px;
+  padding: 12px 16px;
+  border-radius: var(--r-lg);
+  background: var(--fill-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.ask-well > svg {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.ask-path {
+  min-width: 0;
+  word-break: break-all;
+}
+
+.ask-path-dir {
+  color: var(--text-3);
+}
+
+.ask-path-name {
+  color: var(--text);
+}
+
+.ask-url {
+  min-width: 0;
+  word-break: break-all;
+  color: var(--text);
+}
+
+.ask-diff-card {
+  border-radius: var(--r-lg);
+  background: var(--fill-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+
+.ask-diff {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 16px;
+  font-size: var(--t-small);
+  color: var(--text-2);
+  text-align: left;
+  transition: background-color 100ms;
+}
+
+.ask-diff:active {
+  background: var(--fill-2);
+}
+
+.ask-diff > svg:first-child {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.ask-diff-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.ask-diff-caret {
+  margin-left: auto;
+  color: var(--text-4);
+  transition: transform 220ms var(--ease-out);
+}
+
+.ask-diff[aria-expanded='true'] .ask-diff-caret {
+  transform: rotate(180deg);
+}
+
+.ask-patch-wrap {
+  overflow: hidden;
+}
+
+.ask-patch {
+  margin: 0;
+  max-height: min(34vh, 320px);
+  padding: 12px 16px 14px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: var(--t-caption);
+  line-height: 1.6;
+  color: var(--text-2);
+  white-space: pre;
+  user-select: text;
+}
+
+.ask-plan {
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--fill-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--t-body);
+}
+
+.ask-reason {
+  font-size: var(--t-small);
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+/* a share's files, each by its whole path */
+.ask-files {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+
+.ask-diff-lines {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+.ask-diff-lines + .ask-diff-caret {
+  margin-left: 0;
+}
+
+/* a request the phone got shortened: the desktop answers it */
+.ask-desk {
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.q-cut {
+  margin-top: -8px;
+  padding: 0 2px;
+  font-size: var(--t-caption);
+  color: var(--text-3);
+}
+
+.q-desk {
+  padding: 4px 2px 2px;
+  text-align: center;
+}
+
+.ask-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* the permission's keys, or its note: the box follows the height between the two (AutoHeight) */
+.ask-actions-wrap {
+  margin: 10px -4px 0;
+  padding: 0 4px;
+}
+
+/* the keys stay in reach: what is asked scrolls under them, they never leave the sheet */
+.sheet-body > .ask > .ask-actions-wrap {
+  position: sticky;
+  z-index: 2;
+  bottom: -8px;
+  margin: 0 -20px -8px;
+  padding: 12px 20px 8px;
+  background: linear-gradient(rgb(21 21 24 / 0), var(--sheet-ink) 12px);
+}
+
+.ask-actions-wrap .ask-actions {
+  margin-top: 0;
+}
+
+/* deny with a note: a field (a darker well; its hairline turns soft ivory on focus) over Back and Deny */
+.ask-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ask-note-input {
+  /* grows with its words (no measuring on every key, lib/fit.ts) */
+  field-sizing: content;
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  max-height: 132px;
+  padding: 15px 16px 14px;
+  border: 0;
+  border-radius: var(--r-lg);
+  outline: none;
+  resize: none;
+  background: rgb(0 0 0 / 0.4);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: var(--t-body);
+  line-height: 1.45;
+}
+
+.ask-note-input:focus {
+  box-shadow: inset 0 0 0 1px rgb(242 241 238 / 0.28);
+}
+
+.ask-note-input::placeholder {
+  color: var(--text-4);
+}
+
+/* one key speaks (the ivory one); the others are a step quieter */
+.ask-btn:not(.btn-primary) {
+  font-weight: var(--w-medium);
+}
+
+.ask-btn {
+  height: 52px;
+  border-radius: var(--r-lg);
+  font-size: var(--t-body);
+  font-weight: var(--w-strong);
+}
+
+.ask-split {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+
+/* Later: a quiet word under the keys, a full row for the thumb */
+.ask-later {
+  height: 44px;
+  color: var(--text-3);
+}
+
+/* a key that is answering stays at full strength while the others step back */
+.ask-btn[data-busy] {
+  opacity: 1;
+}
+
+/* the waiting line above the composer counts what else waits */
+.waiting-more {
+  font-size: var(--t-caption);
+  color: var(--text-3);
+}
+
+/* ── questions: a step per question, one at a time ── */
+.q-steps {
+  display: flex;
+  gap: 6px;
+  margin: 0 -20px 2px;
+  padding: 0 20px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.q-steps::-webkit-scrollbar {
+  display: none;
+}
+
+.q-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 13px 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--fill-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-3);
+  transition: background-color 140ms, color 140ms, transform 100ms;
+}
+
+.q-step:active {
+  transform: scale(0.96);
+}
+
+/* the question on show: its tab stands a hair above the others (tactile) */
+.q-step[data-on] {
+  background: var(--fill-3);
+  box-shadow: var(--press-up);
+  color: var(--text);
+}
+
+.q-step:active {
+  box-shadow: var(--press-down);
+}
+
+.q-step[data-done] {
+  color: var(--text-2);
+}
+
+.q-step-n {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  font-size: var(--t-caption);
+  font-weight: var(--w-strong);
+  opacity: 0.8;
+}
+
+.q-step[data-done] > svg {
+  width: 18px;
+}
+
+.q-pane {
+  margin: 0 -8px;
+  padding: 0 8px;
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.q-title {
+  padding: 0 16px;
+}
+
+/* the answers as plain rows (2.18, the desktop's card that asks): nothing at rest, no well around them,
+   the press fill, the chosen one a flat pill; their marks on the question's text edge */
+.q-choices {
+  margin: 0;
+  gap: 2px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.q-choices .choice {
+  border-radius: calc(var(--r-sheet) - 12px);
+}
+
+.q-choices .choice + .choice::before {
+  display: none;
+}
+
+.q-choices .choice-mark[data-selected] {
+  background: var(--fill-2);
+  box-shadow: var(--press-up);
+}
+
+.q-other {
+  align-items: center;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  cursor: text;
+}
+
+.q-other-glyph {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.q-other[data-selected] .q-other-glyph {
+  color: var(--text);
+}
+
+.q-other-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: var(--t-body);
+}
+
+.q-other-input::placeholder {
+  color: var(--text-4);
+}
+
+.q-actions {
+  margin-top: 6px;
+}
+
+.q-links {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+}
+
+/* a long question keeps its answer key in reach */
+.sheet[data-tall] .q-actions {
+  position: sticky;
+  bottom: -8px;
+  margin: 0 -20px;
+  padding: 22px 20px 4px;
+  background: linear-gradient(rgb(21 21 24 / 0), var(--sheet-ink) 24px);
+}
+
+/* ── remote control ── */
+/* ── Remote control: the agent's mark in its well, the switch, the state; the link as one row ── */
+.rc {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 2px 4px;
+}
+
+.rc-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 4px 0 6px;
+}
+
+/* the mark in a shallow well of ink; on, a hair of light rises in it */
+.rc-mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 50px;
+  height: 50px;
+  border-radius: var(--r-md);
+  background: rgb(0 0 0 / 0.3);
+  box-shadow: var(--press-well);
+  transition: background-color 200ms var(--ease-out);
+}
+
+.rc-mark[data-on] {
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: var(--press-up);
+}
+
+.rc-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.rc-title {
+  font-size: var(--t-lead);
+  font-weight: var(--w-strong);
+  letter-spacing: -0.012em;
+}
+
+.rc-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-small);
+  line-height: 1.35;
+  color: var(--text-2);
+}
+
+.rc-status span {
+  min-width: 0;
+}
+
+.rc-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.rc-status[data-tone='ok'] .rc-dot {
+  background: var(--text);
+  box-shadow: 0 0 0 3px rgb(242 241 238 / 0.12);
+}
+
+.rc-status[data-tone='waiting'] .rc-dot {
+  background: var(--amber);
+}
+
+.rc-status[data-tone='error'] .rc-dot {
+  background: var(--red);
+}
+
+.rc-status[data-tone='off'] {
+  color: var(--text-3);
+}
+
+.rc-switch {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  height: 44px;
+  padding: 0 2px;
+}
+
+.rc-switch:disabled {
+  opacity: 0.6;
+}
+
+.rc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+/* the link: one row in a well, the host bright, the rest quiet and cut; a tap copies it */
+.rc-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+  height: 56px;
+  padding: 0 8px 0 16px;
+  border-radius: var(--r-lg);
+  background: rgb(0 0 0 / 0.3);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  text-align: left;
+  transition: background-color 100ms;
+}
+
+.rc-link:active {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.rc-link-glyph {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.rc-url {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--t-small);
+}
+
+.rc-host {
+  color: var(--text);
+  font-weight: var(--w-strong);
+}
+
+.rc-rest {
+  color: var(--text-3);
+}
+
+.rc-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 38px;
+  padding: 0 13px 0 11px;
+  border-radius: var(--r-pill);
+  background: var(--fill-3);
+  box-shadow: var(--press-up);
+  font-size: var(--t-small);
+  font-weight: var(--w-strong);
+  color: var(--text);
+}
+
+.rc-link:active .rc-copy {
+  box-shadow: var(--press-down);
+}
+
+.rc-code {
+  padding: 14px 0 4px;
+  font-size: var(--t-display);
+  font-weight: var(--w-strong);
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.rc-body .btn-primary {
+  margin-top: 2px;
+}
+
+/* ── a question before something final ── */
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 8px 0;
+}
+
+.confirm-title {
+  font-size: var(--t-title);
+  font-weight: var(--w-display);
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.confirm-sub {
+  margin-bottom: 12px;
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+/* a new folder: the row turns into its name field */
+.new-folder {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.new-folder-input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  font: inherit;
+  color: var(--text);
+}
+
+.new-folder-input::placeholder {
+  color: var(--text-4);
+}
+
+.new-folder-error {
+  flex-basis: 100%;
+  padding: 0 0 6px 36px;
+  font-size: var(--t-caption);
+  color: var(--red);
+}
+
+/* ── the deck: what waits on you across chats, one card at a time ── */
+.deck {
+  display: flex;
+  flex-direction: column;
+}
+
+/* the chat a card is from, over it: its mark and name, where it is in the deck, and the way there */
+.deck-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding: 0 4px 0 10px;
+}
+
+.deck-chat {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deck-count {
+  flex-shrink: 0;
+  font-size: var(--t-caption);
+  color: var(--text-3);
+}
+
+.deck-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-small);
+  font-weight: var(--w-strong);
+  color: var(--text-2);
+  transition: background-color 100ms, color 100ms;
+}
+
+.deck-open:active {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.deck-card {
+  position: relative;
+}
+
+.deck-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 34px 0 38px;
+  font-size: var(--t-lead);
+  font-weight: var(--w-strong);
+  color: var(--text-2);
+}
+
+.deck-done-mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background-color: var(--fill-2);
+  box-shadow: var(--press-up);
+  color: var(--text);
+}
+
+/* a scroll-driven fade is never paused off screen (lib/screen.ts AWAY_CSS; it asks for no frame) */
+html[data-away] .sheet-body::before {
+  animation-play-state: running !important;
+}
+
+/* ── "Working now" (screens/WorkSheet.tsx): the desktop Agents tab's cards at hand size, flat rows on the sheet ── */
+.wn-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 4px 4px;
+}
+
+.wn-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 60px;
+  padding: 12px 8px;
+}
+
+.wn-row + .wn-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 36px;
+  right: 8px;
+  height: 1px;
+  background: var(--line);
+}
+
+.wn-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 22px;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.wn-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.wn-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.wn-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--t-body);
+  font-weight: var(--w-medium);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wn-by {
+  max-width: 34%;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* "Working now"'s head, the desktop Agents tab's: "3 working · 1 report pending · 2 done", and "Stop all" at its end */
+.wn-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin: -6px 0 0;
+  padding: 0 8px;
+}
+
+.wn-head {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A sub-agent's model with its version, dim, at the end of its second line: whole while there is room, cut last. */
+.wn-model {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wn-time {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.wn-sub {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-height: 20px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.wn-now {
+  flex: 0 4 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wn-steps {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.wn-steps::before {
+  content: '·';
+  margin: 0 7px;
+  color: var(--text-4);
+}
+
+/* A row's act: a column of its own at the row's end, centred on its two lines. */
+.wn-end {
+  flex-shrink: 0;
+  align-self: center;
+  display: flex;
+}
+
+/* The Now screen's key in the row's flow, as wide as "Stop now" in both states (asking moves nothing), its target 48 px tall. */
+.now-stop.wn-stop {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  justify-content: center;
+  min-width: 104px;
+  padding: 0 12px;
+}
+
+.now-stop.wn-stop::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
+}
+
+.now-stop.wn-stop-all {
+  min-width: 112px;
+}
+
+.wn-row[data-quiet] .wn-title {
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.wn-dash {
+  width: 9px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.wn-wait {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+.wn-more,
+.wn-empty {
+  margin: 14px 8px 10px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+/* ── Share into Sable (screens/ShareSheet.tsx): what was shared, as it will go into the draft, then where ── */
+.share-preview {
+  margin: 0 12px 16px;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.share-title {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.share-sheet .choice-aside {
+  max-width: 36%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Nothing here is ever the current one: no empty check slot, so the folder word ends on the rows' own inset. */
+.share-sheet .choice-check {
+  display: none;
+}

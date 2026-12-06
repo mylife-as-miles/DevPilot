@@ -1,0 +1,99 @@
+/* Find in conversation: a slim floating bar at the conversation's top right (Find.tsx). */
+
+.cfind {
+  position: absolute;
+  top: 10px;
+  right: 18px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  width: min(380px, calc(100% - 36px));
+  height: 40px;
+  padding: 0 5px 0 6px;
+  border-radius: var(--r-xl);
+}
+
+.cfind {
+  animation: cfind-in 180ms var(--ease-out) backwards;
+}
+
+/* While the bar is open the conversation starts under it: the first message stood with its top
+   edge under the bar's rim (the bar ends 50 px down, the first card began at 48). The bar's bottom
+   plus one row's gap; scrolled anywhere but the top, scroll anchoring keeps what is read in place.
+   The bar marks the session while it stands (FindBar.tsx `data-find`): no :has() on the session. */
+.session[data-find] .tl-content {
+  padding-top: 44px;
+}
+
+@keyframes cfind-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cfind {
+    animation-name: fade-in;
+  }
+}
+
+.cfind .icon-btn {
+  --ib: var(--ctl-h-sm, 26px);
+  flex-shrink: 0;
+  border-radius: var(--r-ctl-sm, 7px);
+}
+
+.cfind-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin-right: 4px;
+  padding: 0 9px 0 8px;
+  /* The bar is the field: its well is a darker fill with no hairline of its own, so the glass rim
+     stays the one outline (a second ring 4 px inside it, ivory while typing, read as two fields). */
+  border: 1px solid transparent;
+  border-radius: calc(var(--r-xl) - 6px);
+  background-color: var(--well-strong);
+  color: var(--text-3);
+  cursor: text;
+}
+
+.cfind-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.cfind-field input::placeholder {
+  color: var(--text-4);
+}
+
+.cfind-count {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* The marks: every match in soft ivory, the current one solid. Painted by the browser over the
+   text (CSS highlights): nothing in the conversation is re-rendered or wrapped. */
+::highlight(sable-find) {
+  background-color: rgb(242 241 238 / 0.2);
+  color: inherit;
+}
+
+::highlight(sable-find-at) {
+  background-color: rgb(242 241 238 / 0.92);
+  color: #0d0d0f;
+}

@@ -1,0 +1,1119 @@
+/*
+ * The sidebar sits right on the window's body (app.css, --shell): no panel and no border of its
+ * own, one step lighter than the stage's sheet beside it. Light comes from rows. One grid for
+ * everything: an icon column 16 px wide whose centre is 20 px from the sidebar's left edge (brand
+ * mark, action icon, folder icons, status marks, account mark), a text column at 38 px (wordmark,
+ * labels, folder names, titles), and one right edge for times, counts and hover tools.
+ * One inset: every pill (a row's hover and selection, a header's hover, New session, the footer's
+ * controls) stands 6 px in from both edges (`--side-inset`), so the pills and the words inside them
+ * keep one left and one right edge from the top of the sidebar to its foot. In the list the right
+ * inset is the scroll bar's own gutter of the same width, so the bar stands at the very edge.
+ */
+
+.side {
+  --side-bg: var(--shell);
+  /* The dimmest words keep their contrast on the lighter ground (times, counts, folder icons). */
+  --text-4: var(--text-4-shell);
+  /* What a row's hover tools fade over: the row's own fill composited on the ground. */
+  --row-hover: color-mix(in srgb, var(--side-bg) 94%, white);
+  --row-active: color-mix(in srgb, var(--side-bg) 91%, white);
+  --side-inset: 6px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  user-select: none;
+}
+
+/* ── top block ── */
+
+.side-top {
+  flex-shrink: 0;
+  padding: 0 var(--side-inset) 10px;
+}
+
+/* One pixel taller than the top bar and pushed down by one: the stage's hairline sits above its bar,
+   so both rows share a centre line. */
+.side-brand {
+  display: flex;
+  align-items: center;
+  height: calc(var(--topbar-h) + 1px);
+  padding-top: 1px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  /* The mark's cells fill its 20 px box edge to edge at this size: 8 px to the wordmark. */
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px 0 4px;
+  border-radius: var(--r-sm);
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.brand:hover {
+  background-color: var(--fill-1);
+}
+
+.brand:active {
+  background-color: var(--fill-2);
+}
+
+.brand:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+.brand .wordmark {
+  color: var(--text);
+}
+
+.side-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.side-new {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+  text-align: left;
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease);
+}
+
+.side-new-icon {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: color var(--d-1) var(--ease);
+}
+
+.side-new:hover {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.side-new:hover .side-new-icon {
+  color: var(--text);
+}
+
+.side-new:active {
+  background-color: var(--fill-3);
+}
+
+.side-new:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+/* The row's height and square, as the footer's Settings is: their glyphs share a centre line with it
+   and with the tools at a folder's end (a 28 px button stood a pixel off both). */
+.side-tool {
+  --ib: var(--ctl-h);
+}
+
+/* ── list ── */
+
+.side-list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  /* The scroller spans the column. Its rows keep the one inset on the left; on the right the inset is
+     the bar's own gutter, as wide as the inset and always kept (`scrollbar-gutter: stable`), so the
+     bar stands at the sidebar's very edge and a row is as wide when the list scrolls as when it does
+     not (the bar's 10 px track used to sit inside the inset: rows ended 16 px from the edge).
+     No bottom padding: the bottom fade below is the list's own last 30px (see there). */
+  padding: 0 0 0 var(--side-inset);
+  scrollbar-gutter: stable;
+  /* Never sideways: anything a few pixels wider than the rows (the shield, a copy on its way out)
+     gave the list a horizontal bar while it scrolled, 10 px that took the list's height from under
+     the rows and gave it back 140 ms after the wheel stopped (the list jumped at its end, the bar
+     showed at its foot). */
+  overflow-x: hidden;
+  outline: none;
+  /* Opaque, so the scroller gets its own layer even at 1x (where a transparent one keeps LCD text by
+     repainting on every scroll step instead). */
+  background-color: var(--side-bg);
+}
+
+/* The list's bar is the inset's width: a 3 px thumb 1 px from the sidebar's edge and 2 px clear of a
+   row's pill (base.css draws the rest: no buttons, the thumb only while the pointer is over the list). */
+.side-list::-webkit-scrollbar {
+  width: var(--side-inset);
+}
+
+.side-list::-webkit-scrollbar-thumb {
+  border-width: 1px 1px 1px 2px;
+}
+
+/* While the list scrolls, a clear shield over the visible rows takes the pointer, so rows sliding
+   under it do not hover. One element shows and hides; the rows' own styles never change (turning
+   their pointer-events off instead restyled every row on each toggle). */
+.side-shield {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: none;
+  height: 0;
+}
+
+/* Exactly the visible height (set when the scroll starts): any taller and it would lengthen the list
+   it sits in, so a short list could scroll on into empty ground while the shield is up. */
+.side-shield::before {
+  content: '';
+  position: absolute;
+  /* No further right than the rows: past them it made the list wider than its box. */
+  inset: 0 0 auto -2px;
+  height: var(--shield-h, 0px);
+}
+
+.side-list[data-scrolling] > .side-shield {
+  display: block;
+}
+
+/* Edge fades: sticky overlays in the ground colour (no mask, so scrolling stays cheap). */
+.side-list::before,
+.side-list::after {
+  content: '';
+  position: sticky;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+}
+
+.side-list::before {
+  top: 0;
+  height: 10px;
+  margin-bottom: -10px;
+  background: linear-gradient(to bottom, var(--side-bg), transparent);
+}
+
+/* The bottom fade takes its own 30px after the last row instead of lying over it: at the end of the
+   list (or in a list too short to scroll) it covers only empty ground, so the last row keeps its
+   tone; while more rows are below, it sticks to the bottom edge and they pass under it, a whole
+   row's height, so no half-read title sits against the footer. */
+.side-list::after {
+  bottom: 0;
+  height: 30px;
+  background: linear-gradient(to top, var(--side-bg), transparent);
+}
+
+.side-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px;
+  color: var(--text-3);
+  font-size: var(--t-ui);
+  line-height: 1.5;
+  /* Arrives as every empty sentence does (ui.css): unseen for 150 ms, then a fade. */
+  animation: var(--empty-in);
+}
+
+/* The first chat arrives: the empty state fades where it stood (out of the flow, so the list takes
+   its place at once) and the first rows come in once it has gone (no words cross), never cut in one frame. */
+.side-empty[data-leaving] {
+  position: absolute;
+  inset: 0 4px auto 2px;
+  z-index: 1;
+  pointer-events: none;
+  animation: side-empty-out 110ms linear forwards;
+}
+
+.side-empty[data-leaving] ~ .side-rows {
+  animation: side-rows-in 200ms var(--ease-out) 120ms backwards;
+}
+
+@keyframes side-empty-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes side-rows-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.side-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 30px;
+}
+
+.side-skel-row {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 40px 0 36px;
+}
+
+.side-skel-row .skel {
+  height: 8px;
+}
+
+/* ── folders ── */
+
+.sgroup + .sgroup {
+  margin-top: 12px;
+}
+
+/* A folder in the hand (folder-drag.ts): one step above the ground, opaque over the folders it
+   passes, one soft shadow. Only transform moves it; the others slide out of its way. */
+.sgroup[data-dragging] {
+  position: relative;
+  z-index: 4;
+  border-radius: var(--r-md);
+  background-color: var(--row-hover);
+  box-shadow: var(--shadow-pop);
+  will-change: transform;
+}
+
+/* Held over a project: it folds to its header and hangs below the pointer, as it will stand
+   inside the project; the project's header stays in view to answer. `translate` is
+   separate from the transform that follows the pointer. */
+.sgroup[data-dragging] {
+  transition: translate var(--d-2) var(--ease-out);
+}
+
+.sgroup[data-dragging][data-into] {
+  translate: 0 20px;
+  clip-path: inset(0 0 calc(100% - 30px) 0 round var(--r-sm));
+}
+
+.sgroup[data-dragging][data-into] .sgroup-tools {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sgroup[data-dragging] {
+    transition: none;
+  }
+}
+
+.sgroup[data-dropped] {
+  position: relative;
+  z-index: 4;
+}
+
+.side-list[data-dragging] {
+  cursor: grabbing;
+}
+
+.side-list[data-dragging] > .side-shield {
+  display: block;
+}
+
+/* Folders held over the sidebar from the file manager: the list answers with a soft ivory edge. */
+.side[data-drop] .side-list {
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--focus-field);
+}
+
+.sgroup-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  border-radius: var(--r-sm);
+  transition: background-color var(--d-1) var(--ease);
+  /* What its hover tools fade over (as a row's do): the ground, and the header's fill on it. */
+  --head-ground: var(--side-bg);
+  --head-bg: var(--head-ground);
+}
+
+.sgroup-head:hover,
+.sgroup-head[data-menu],
+.sgroup-head[data-state='open'] {
+  background-color: var(--fill-1);
+  --head-bg: color-mix(in srgb, var(--head-ground) 96.5%, white);
+  transition-duration: 0s;
+}
+
+/* Under the pointer (see "session row" below): a header the pointer moved on from, to another
+   row of the list, lets go in that frame; only leaving the list fades. */
+.side-list:hover .sgroup-head:not(:hover),
+.side-list:hover .sgroup-head:not(:hover) .sgroup-name,
+.side-list:hover .sgroup-head:not(:hover) .sgroup-icon {
+  transition-duration: 0s;
+}
+
+.sgroup[data-dragging] > .sgroup-head {
+  --head-ground: var(--row-hover);
+}
+
+.sgroup-head-static:hover {
+  background: none;
+}
+
+.sgroup-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  text-align: left;
+}
+
+.sgroup-toggle:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+.sgroup-head-static {
+  gap: 10px;
+  padding: 0 6px;
+}
+
+.sgroup-icon {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  color: var(--text-4);
+  flex-shrink: 0;
+  transition: color var(--d-1) var(--ease);
+}
+
+.sgroup-name {
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-3);
+  transition: color var(--d-1) var(--ease);
+}
+
+.sgroup-head:hover .sgroup-name,
+.sgroup-head[data-keys] .sgroup-name {
+  color: var(--text-2);
+  transition-duration: 0s;
+}
+
+.sgroup-head:hover .sgroup-icon,
+.sgroup-head[data-keys] .sgroup-icon {
+  color: var(--text-3);
+  transition-duration: 0s;
+}
+
+/* A collapsed folder: its count, or the most pressing state inside it. */
+.sgroup-end {
+  display: grid;
+  place-items: center end;
+  margin-left: auto;
+  min-width: 16px;
+}
+
+.sgroup-count {
+  font-size: var(--t-micro);
+  color: var(--text-4);
+}
+
+.sgroup-head:hover .sgroup-end,
+.sgroup-head[data-keys] .sgroup-end,
+.sgroup-head[data-menu] .sgroup-end {
+  opacity: 0;
+  transition: opacity 1ms linear var(--row-rest);
+}
+
+/* Over a long name's end, never through it: a short fade in the header's own fill backs them. */
+.sgroup-tools {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  translate: 0 -50%;
+  display: flex;
+  gap: 0;
+  padding-left: 18px;
+  background: linear-gradient(to right, transparent, var(--head-bg) 16px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Pointed at, its menu open, or reached with the keys. Not on any focus inside: a header (or a
+   row) a click or a closing menu left focused would keep its tools up after the pointer left.
+   They take the pointer in the frame they begin to show; reached with the keys, at once.
+   "Reached with the keys" is `data-keys` on the header or the row (lib/keys-within.ts mirrors
+   the browser's :focus-visible): as `:has(:focus-visible)` before a combinator it put every row
+   in Chrome's one :has() invalidation set. */
+.sgroup-head:hover .sgroup-tools,
+.sgroup-head[data-keys] .sgroup-tools,
+.sgroup-head[data-menu] .sgroup-tools {
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    opacity var(--d-1) var(--ease) var(--row-rest),
+    pointer-events 0s linear var(--row-rest) allow-discrete;
+}
+
+.sgroup-head[data-keys] .sgroup-tools,
+.sgroup-head[data-keys] .sgroup-end {
+  transition-delay: 0s;
+}
+
+/* Row tools are .icon-btn-xs sitting on a lit row: the row shifts the tone scale up one step
+   (--ctl-hover / --ctl-press), the size, radius, timing and press are the family's. */
+.sgroup-head,
+.srow {
+  --ctl-hover: var(--fill-3);
+  --ctl-press: var(--fill-4);
+}
+
+.sgroup-tool,
+.srow-act {
+  display: grid;
+  place-items: center;
+  width: var(--ctl-h-xs);
+  height: var(--ctl-h-xs);
+  /* The row's corner less the 4px to its edges. */
+  border-radius: calc(var(--r-sm) - 4px);
+  color: var(--text-3);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.sgroup-tool:hover,
+.sgroup-tool[data-state='open'],
+.srow-act:hover,
+.srow-act[data-state='open'] {
+  background-color: var(--ctl-hover);
+  color: var(--text);
+}
+
+.sgroup-tool:active,
+.srow-act:active {
+  background-color: var(--ctl-press);
+  scale: var(--press-icon);
+  transition-duration: var(--d-1), var(--d-1), 70ms;
+}
+
+/* Disabled but still readable: its hint says why. */
+.menu-item.sgroup-remove[data-disabled] {
+  opacity: 0.6;
+}
+
+/* .sgroup-body is clipped only while it folds or unfolds (fold.tsx), so rows sliding into a gap
+   that closes are never cut off. Its box slides over what is above it meanwhile (its rows slide the
+   other way and stand still): it takes no click there, its rows do. */
+.sgroup-body[data-folding] {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sgroup-body[data-folding] > * {
+  pointer-events: auto;
+}
+
+.srows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 1px;
+}
+
+/* ── session row ── */
+
+/* Under the pointer. The row's light is there in the frame the pointer is (fill, title, mark:
+   nothing fades in) and gone in the frame the pointer moved on to another row, so a fast pointer
+   never leaves a trail of rows fading out; only when the pointer leaves the list does the last
+   row's fill ease away. The tools at the row's end wait until the pointer rests (--row-rest):
+   the time gives way in the same frame they begin to arrive, never one over the other, and a
+   pointer passing through changes nothing at the row's end. Leaving, they are gone at once.
+   (The time's step is a 1 ms fade, not 0 s: both are then opacity transitions the compositor
+   starts on one clock, so a busy main thread cannot show the tools over the time for a frame.) */
+.side-list {
+  --row-rest: 50ms;
+}
+
+.srow {
+  position: relative;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: var(--r-sm);
+  isolation: isolate;
+  --row-bg: var(--side-bg);
+}
+
+/* Hover fill under the row (the pill is a separate layer that slides). */
+.srow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  background: var(--fill-2);
+  opacity: 0;
+  transition: opacity var(--d-2) var(--ease);
+}
+
+.side-list:hover .srow:not(:hover)::before,
+.side-list:hover .srow:not(:hover) .srow-title,
+.side-list:hover .srow:not(:hover) .srow-agent {
+  transition-duration: 0s;
+}
+
+.srow:hover,
+.srow[data-keys],
+.srow[data-menu],
+.srow[data-state='open'] {
+  --row-bg: var(--row-hover);
+}
+
+.srow:hover::before,
+.srow[data-menu]::before,
+.srow[data-state='open']::before {
+  opacity: 1;
+  transition-duration: 0s;
+}
+
+.srow[data-active] {
+  --row-bg: var(--row-active);
+}
+
+.srow[data-active]::before {
+  opacity: 0;
+}
+
+/* A new row waits until the rows below have mostly made room (Flip), so its text never lands on theirs. */
+.srow[data-enter] {
+  animation: srow-in var(--d-3) var(--ease-out) 120ms both;
+}
+
+@keyframes srow-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .srow[data-enter] {
+    animation: none;
+  }
+}
+
+/* The selected row: one step of light with an even hairline (flat controls, ui.css).
+   It slides between rows (ActivePill). */
+.srow-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* Paint only. Sliding from the row it left, it lies over the rows on its way, above them when its
+     own row is lower in the list (each row is a stacking context of its own): a press there landed on
+     the pill and the click on no row at all (desk2, `reentry.mjs`: there and straight back). */
+  pointer-events: none;
+  border-radius: inherit;
+  background-color: var(--fill-3);
+  /* Flat controls (ui.css): one fill step and one even hairline. */
+  box-shadow: var(--press-up);
+}
+
+/* The row's contents skip style, layout and paint while scrolled out of view: 500 rows cost what 30 do.
+   The pill stays outside, so its slide is never clipped. */
+.srow-in {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  border-radius: inherit;
+  content-visibility: auto;
+}
+
+.srow-mark {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+
+/* Whose session it is, on every row: the agent's own mark (the one colour in the list), a step
+   back at rest and whole on the row you point at or have open. */
+.srow-agent {
+  opacity: 0.72;
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.srow:hover .srow-agent,
+.srow[data-keys] .srow-agent,
+.srow[data-active] .srow-agent {
+  opacity: 1;
+  transition-duration: 0s;
+}
+
+.srow-archived .srow-agent {
+  opacity: 0.4;
+}
+
+.srow-main {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 42px 0 32px;
+  border-radius: inherit;
+  text-align: left;
+}
+
+/* The ring is the row's, on a layer above the hover tools: drawn on the title button it went under
+   their fade, and the row's right end lost its edge. */
+.srow-main:focus-visible {
+  outline: none;
+}
+
+.srow:has(> .srow-in > .srow-main:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+  pointer-events: none;
+}
+
+.srow-title {
+  font-size: var(--t-ui);
+  color: var(--text-2);
+  transition: color var(--d-1) var(--ease);
+}
+
+.srow:hover .srow-title,
+.srow[data-status='awaiting'] .srow-title {
+  color: var(--text);
+  transition-duration: 0s;
+}
+
+.srow[data-active] .srow-title,
+.srow[data-unread] .srow-title {
+  color: var(--text);
+}
+
+.srow-archived .srow-title {
+  color: var(--text-3);
+}
+
+/* The right end: the time at rest, or the session's state in its place; the tools over either on
+   hover (they cover the title's end, nothing moves). */
+.srow-end {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+/* While the title is edited: kept in place, not shown. Its "…" stays where it was, so the menu that
+   Rename came from fades out where it stood (with no box to follow, it jumped to the window's corner). */
+.srow-end[hidden] {
+  visibility: hidden;
+}
+
+.srow-time {
+  padding-right: 8px;
+  font-size: var(--t-micro);
+  color: var(--text-4);
+}
+
+.srow[data-active] .srow-time,
+.srow[data-unread] .srow-time {
+  color: var(--text-3);
+}
+
+/* Files to review (seen states): the Changes tab's mark and a figure where the time stands, neutral. */
+.srow-review {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-3);
+}
+
+/* A ring while it works, a dot when it wants you: their right edge on the times' right edge. */
+.srow-state {
+  display: grid;
+  place-items: center end;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+}
+
+/* A dot is drawn in the middle of its 12 px slot: set over by what it leaves of the slot, so its ink
+   ends on the times' right edge as the ring's does (the unread dot stood 3 px short of it). */
+.srow-state > .status-glyph[data-tone='unread'] {
+  translate: 3px 0;
+}
+
+.srow-state > .status-glyph[data-tone='error'] {
+  translate: 2.5px 0;
+}
+
+/* A quieter ring on rows you are not looking at. */
+.srow-state .ring {
+  color: var(--text-2);
+}
+
+.srow[data-active] .srow-state .ring,
+.srow:hover .srow-state .ring {
+  color: var(--text);
+}
+
+/* Waiting to start by itself (Spare): a quiet clock, one step up on the open row. */
+.srow-state[data-tone='spare'] {
+  color: var(--text-3);
+}
+
+.srow[data-active] .srow-state[data-tone='spare'] {
+  color: var(--text-2);
+}
+
+.srow-acts {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 4px 0 18px;
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: linear-gradient(to right, transparent, var(--row-bg) 16px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The account the chat runs on, leading the tools in the time's own size and tone: a word, no chip. */
+.srow-acct {
+  max-width: 76px;
+  margin-right: 4px;
+  font-size: var(--t-micro);
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+/* With the word the title's fade is longer and the word stands clear of the cut title: it must
+   never read as the title's last word. */
+.srow-acts:has(> .srow-acct) {
+  padding-left: 32px;
+  background: linear-gradient(to right, transparent, var(--row-bg) 26px);
+}
+
+/* They take the pointer in the frame they begin to show, never while the time still stands there
+   (pointer-events steps with the opacity's delay). Reached with the keys, they are there at once. */
+.srow:hover .srow-acts,
+.srow[data-keys] .srow-acts,
+.srow[data-menu] .srow-acts {
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    opacity var(--d-1) var(--ease) var(--row-rest),
+    pointer-events 0s linear var(--row-rest) allow-discrete;
+}
+
+/* (One selector per part, so Chrome files each rule under its class: a rule that ends in `:is(…)`
+   is tried on every element of the page.) */
+.srow:hover .srow-time,
+.srow:hover .srow-state,
+.srow[data-keys] .srow-time,
+.srow[data-keys] .srow-state,
+.srow[data-menu] .srow-time,
+.srow[data-menu] .srow-state {
+  opacity: 0;
+  transition: opacity 1ms linear var(--row-rest);
+}
+
+.srow[data-keys] .srow-acts,
+.srow[data-keys] .srow-time,
+.srow[data-keys] .srow-state {
+  transition-delay: 0s;
+}
+
+
+.srow-rename,
+.sgroup-rename {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  margin: 0 4px 0 30px;
+  padding: 0 6px;
+  border: 1px solid var(--focus-field);
+  border-radius: calc(var(--r-sm) - 3px);
+  font-size: var(--t-ui);
+  color: var(--text);
+  background-color: var(--well-strong);
+  user-select: text;
+}
+
+.srow-rename:focus,
+.sgroup-rename:focus {
+  outline: none;
+}
+
+/* The chat's title as a field: its words stay where the title stood, to the pixel and in its weight
+   (25 + the field's 1px edge + 6 = the title's 32), so taking the field and giving it back moves
+   no letter. */
+.srow-rename {
+  margin-left: 25px;
+}
+
+/* The folder's name as a field: its words stay where the name stood. */
+.sgroup-rename {
+  margin: 0 -4px 0 -7px;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+}
+
+.sgroup-rename::placeholder {
+  color: var(--text-4);
+}
+
+.sgroup-head[data-renaming] {
+  background: none;
+}
+
+/* Not shown, but kept in place: the menu Rename came from fades out beside its "…", not in a corner. */
+.sgroup-head[data-renaming] .sgroup-tools {
+  visibility: hidden;
+}
+/* ── archived toggle ── */
+
+.sarchived {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 30px;
+  margin-top: 1px;
+  padding: 0 8px 0 32px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-small);
+  color: var(--text-4);
+  text-align: left;
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease);
+}
+
+.sarchived .srow-mark {
+  color: var(--text-4);
+}
+
+/* A folder's first archived chat: the line comes in once the row put away into it has gone (the row
+   was the folder's last when the line takes its very place), so no two words ever cross. */
+.sarchived[data-enter] {
+  animation: sarchived-in var(--d-3) var(--ease-out) 130ms backwards;
+}
+
+@keyframes sarchived-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sarchived[data-enter] {
+    animation: none;
+  }
+}
+
+.sarchived:hover {
+  background-color: var(--fill-1);
+  color: var(--text-2);
+}
+
+.sarchived:active {
+  background-color: var(--fill-2);
+}
+
+.sarchived:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+.sarchived-count {
+  font-size: var(--t-micro);
+}
+
+.sarchived[aria-expanded='true'] {
+  color: var(--text-3);
+}
+
+.del-title {
+  color: var(--text);
+  font-weight: var(--w-medium);
+}
+
+/* ── resize: a handle in the gap between sidebar and stage (Resize.tsx; a child of .app right after .app-side) ── */
+
+.side-resize {
+  position: absolute;
+  top: calc(var(--gap) + var(--topbar-h) + 12px);
+  bottom: calc(var(--gap) + 12px);
+  left: calc(var(--gap) + var(--sidebar-w));
+  width: var(--gap);
+  z-index: 5;
+  cursor: col-resize;
+  border-radius: 4px;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+
+.app[data-sidebar='false'] > .side-resize {
+  display: none;
+}
+
+.side-resize::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(50% - 1.5px);
+  width: 3px;
+  height: 72px;
+  translate: 0 -50%;
+  border-radius: 3px;
+  background-color: var(--line-3);
+  opacity: 0;
+  /* Grows by scale, not height: the handle never lays out while it answers. */
+  scale: 1 0.56;
+  transition:
+    opacity var(--d-1) var(--ease),
+    background-color var(--d-1) var(--ease),
+    scale var(--d-3) var(--ease-out);
+}
+
+.side-resize:hover::after,
+.side-resize:focus-visible::after,
+.side-resize[data-dragging]::after {
+  opacity: 1;
+  scale: 1;
+}
+
+.side-resize[data-dragging]::after {
+  background-color: rgb(255 255 255 / 0.5);
+}
+
+.side-resize:focus-visible {
+  outline: none;
+}
+
+[data-side-resizing],
+[data-side-resizing] * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+[data-side-resizing] .app-side,
+[data-side-resizing] .app-side > * {
+  transition: none !important;
+}
+
+/* Frames swallow pointer events: keep the drag smooth over the Browser tab. */
+[data-side-resizing] :is(iframe, webview) {
+  pointer-events: none;
+}
+
+/* ── projects: folders under one name (Sidebar.tsx SetSection) ── */
+
+/* A project's folders stand on the sidebar's one grid, not a step in: every title keeps the one
+   column. The project's own icon (the stack) and the space round the project say what belongs to
+   it: its folders follow closer together than sections do. Every header has the one tone. */
+.sset-body {
+  position: relative;
+}
+
+.sset-folders {
+  position: relative;
+  padding-top: 2px;
+}
+
+.sset-folders > .sgroup + .sgroup {
+  margin-top: 4px;
+}
+
+/* Folded: the agents of its chats and how many there are; the tools take their place on hover. */
+.sset-end {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  padding-left: 8px;
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.sset-agents {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.sset-agent {
+  opacity: 0.6;
+}
+
+.sgroup-head:hover .sset-end,
+.sgroup-head[data-keys] .sset-end,
+.sgroup-head[data-menu] .sset-end {
+  opacity: 0;
+}
+
+.sset-empty {
+  margin: 0;
+  padding: 5px 8px 6px 32px;
+  font-size: var(--t-ui);
+  color: var(--text-3);
+  animation: var(--empty-in);
+}
+
+/* A folder held over a project: its header answers with a soft ivory edge. */
+.sgroup[data-drop-into] > .sgroup-head {
+  background-color: var(--fill-2);
+  box-shadow: inset 0 0 0 1px var(--focus-field);
+}
+
+/* A project's folder taken out above or below it: a hairline where it will stand. */
+.sgroup[data-drop-out='before'] > .sgroup-head {
+  box-shadow: 0 -1px 0 var(--focus-field);
+}
+
+.sgroup[data-drop-out='after'] {
+  box-shadow: 0 1px 0 var(--focus-field);
+}
+
+/* A section that arrives after the list was drawn (a folder moved into or out of a project, Pinned
+   with its first chat). Like a new row it waits until what is below has mostly made room (Flip), so
+   its words never land on the ones sliding away under it.
+   Backwards only: once in, it holds nothing, so a drag's transform moves it. */
+.sgroup[data-enter] {
+  animation: srow-in var(--d-3) var(--ease-out) 120ms backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sgroup[data-enter] {
+    animation: none;
+  }
+}

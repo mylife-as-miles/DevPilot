@@ -1,0 +1,2784 @@
+/* The composer, "the cove": one pane of plain glass (styles/ui.css "material: glass") whose
+   bottom-right corner is not a corner. A concave arc carves it, and in that cove rests the send
+   key, an object of its own: the pane's corner, cut loose. The key has the pane's own corner
+   radius, so pane and key together still read as one calm rounded rectangle, with one even
+   channel between them. The same on home and in a session.
+
+   The card (`.cmp-card`) stays a plain rectangle that everything measures and lays out in; it
+   paints nothing itself. Its paint is the layers of Cove.tsx, all static:
+   - the frost (`.cmp-frost`): the backdrop blur alone, cut to the pane's outline by a mask;
+   - the glass (`.cmp-glass`): one even frosted fill, clipped to the pane's outline; the pane's
+     inner glow, the same all round (the cove's from a disc of its own);
+   - the rim (`.cmp-rim`): one even hairline along the whole outline, the cove included;
+   - the shade (`.cmp-shade`): the contact line and the shadows of glass, hugging the cove's curve
+     too. Nothing else falls into the cove: round the key, in the channel and out to the card's
+     corner, the field is as crisp and as bright as it is outside the pane.
+   No glint, no sheen, no thinner edges. Focus draws no ring, never lightens the pane and never
+   darkens what is round it: two layers only fade in, both inside the outline (a little more ink
+   in the glass, the hairline a step clearer all the way round). Monochrome: the only colour is
+   the field's, through the glass and in the channel. Only those opacities and the pointer's
+   light (ui/spot.ts) ever move. (The card itself is moved by a fraction of a pixel where a CSS
+   pixel is no whole number of device pixels, so its layers stand on whole ones: pixel-snap.ts.) */
+
+.composer {
+  position: relative;
+  width: 100%;
+}
+
+.cmp-card {
+  /* The cove, measured from the card's bottom-right corner. One family of corners, from two
+     numbers: the pane's radius (20) and the channel (6).
+     - 20: every convex corner of the pane, the three plain ones and the two horns where its
+       straight edges turn into the cove; and the key, a disc of 20 in the corner (centre K, 20 in).
+     - 26 = 20 + 6: the cove, a circle about K.
+     - 14 = 20 - 6: what nests 6 in from an edge (the attach disc, every chip of the last line).
+     A horn of 20 that touches a cove of 26 about K ends its straight edge 66 from the corner
+     (20 + 26 + 20), a whole pixel, and meets the cove exactly above (or beside) K: the cove is a
+     quarter circle. The last chip's round end (14) then has the base horn's own centre (66 from
+     the corner, 20 up): it nests in the horn as the attach disc nests in the bottom-left corner.
+     The numbers between the two marks are derived from the key, the channel and where the
+     straight edges end (tests/cove.test.ts derives them again and compares). */
+  /* cove:begin */
+  --cove-key: 40px;
+  --cove-gap: 6px;
+  --cove-cut: 66px;
+  --cove-pane: shape(
+    from 20px 0,
+    hline to calc(100% - 20px),
+    arc to 100% 20px of 20px cw,
+    vline to calc(100% - 66px),
+    arc to calc(100% - 20px) calc(100% - 46px) of 20px cw,
+    arc to calc(100% - 46px) calc(100% - 20px) of 26px ccw,
+    arc to calc(100% - 66px) 100% of 20px cw,
+    hline to 20px,
+    arc to 0 calc(100% - 20px) of 20px cw,
+    vline to 20px,
+    arc to 20px 0 of 20px cw,
+    close
+  );
+  /* The same outline as a mask, for the pane's blur (`.cmp-frost`). A backdrop blur is not cut by
+     a clip-path once a round-cornered ancestor clips as well (the stage's sheet does): Chromium
+     then draws the blurred backdrop against the outer clip and the element's own box, and the
+     blur filled the whole card, cove and corner included: a dark blurred square behind the key.
+     A mask travels with the backdrop. Three layers that overlap by 20, so no line shows where
+     they meet at any display scale: everything above the cove, everything left of it, and the
+     corner's piece, 86 square (the cove's 66 and the overlap), drawn as the same three arcs. */
+  --cove-frost:
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 66px) no-repeat,
+    linear-gradient(#000 0 0) 0 100% / calc(100% - 66px) 86px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='86' height='86'%3E%3Cpath d='M0 0H86V20A20 20 0 0 1 66 40A26 26 0 0 0 40 66A20 20 0 0 1 20 86H0Z'/%3E%3C/svg%3E") 100% 100% / 86px 86px no-repeat;
+  /* The rim along the cove: the band between that curve and the same curve the rim's width in
+     (tokens.css --rim-w: 1px, or two device pixels where 1px is less). The inner curve is the
+     outer one offset: the horns' radii less the width, the cove's more, and they still meet on
+     the line between their centres, the width further from the corner. */
+  --cove-band: shape(
+    from 100% calc(100% - 66px),
+    arc to calc(100% - 20px) calc(100% - 46px) of 20px cw,
+    arc to calc(100% - 46px) calc(100% - 20px) of 26px ccw,
+    arc to calc(100% - 66px) 100% of 20px cw,
+    vline to calc(100% - var(--rim-w)),
+    arc to calc(100% - 46px - var(--rim-w)) calc(100% - 20px) of calc(20px - var(--rim-w)) ccw,
+    arc to calc(100% - 20px) calc(100% - 46px - var(--rim-w)) of calc(26px + var(--rim-w)) cw,
+    arc to calc(100% - var(--rim-w)) calc(100% - 66px) of calc(20px - var(--rim-w)) ccw,
+    close
+  );
+  /* The rest of the rim: the band along the straight edges and the three plain corners, from the
+     outline to the same outline the rim's width in, cut where the cove's band begins. A path, as
+     the cove's band is: every part of the ring is anti-aliased the same way (a masked box had
+     its straight edges snapped to whole device pixels and only its corners anti-aliased). */
+  --rim-rest: shape(
+    from 100% calc(100% - 66px),
+    vline to 20px,
+    arc to calc(100% - 20px) 0 of 20px ccw,
+    hline to 20px,
+    arc to 0 20px of 20px ccw,
+    vline to calc(100% - 20px),
+    arc to 20px 100% of 20px ccw,
+    hline to calc(100% - 66px),
+    vline to calc(100% - var(--rim-w)),
+    hline to 20px,
+    arc to var(--rim-w) calc(100% - 20px) of calc(20px - var(--rim-w)) cw,
+    vline to 20px,
+    arc to 20px var(--rim-w) of calc(20px - var(--rim-w)) cw,
+    hline to calc(100% - 20px),
+    arc to calc(100% - var(--rim-w)) 20px of calc(20px - var(--rim-w)) cw,
+    vline to calc(100% - 66px),
+    close
+  );
+  /* The corner's quarter of the plane without the pane: the channel, the key's place, and the
+     room beyond the corner where the shadows fall. */
+  --cove-notch: shape(
+    from 100% calc(100% - 66px),
+    arc to calc(100% - 20px) calc(100% - 46px) of 20px cw,
+    arc to calc(100% - 46px) calc(100% - 20px) of 26px ccw,
+    arc to calc(100% - 66px) 100% of 20px cw,
+    vline to calc(100% + 240px),
+    hline to calc(100% + 200px),
+    vline to calc(100% - 66px),
+    close
+  );
+  /* Everything but that quarter: the pane's straight edges and plain corners. */
+  --cove-rest: polygon(
+    -240px -240px,
+    calc(100% + 240px) -240px,
+    calc(100% + 240px) calc(100% - 66px),
+    calc(100% - 66px) calc(100% - 66px),
+    calc(100% - 66px) calc(100% + 240px),
+    -240px calc(100% + 240px)
+  );
+  /* The cove as a disc about the key's centre, and the stretch of it that is the pane's edge
+     (the quarter between the two points where the horns take over). */
+  --cove-disc: 52px;
+  --cove-disc-out: -6px;
+  --cove-arc: polygon(26px 26px, 26px -26px, -26px -26px, -26px 26px);
+  /* A horn's rounding as a disc, where it stands, and its stretch of the edge (a quarter). */
+  --horn-disc: 40px;
+  --horn-at: 46px;
+  --horn-arc-side: polygon(20px 20px, 60px 20px, 60px 60px, 20px 60px);
+  --horn-arc-base: polygon(20px 20px, 60px 20px, 60px 60px, 20px 60px);
+  /* cove:end */
+  /* The pane's depth (tokens.css --shadow-pane, --rim-inner), layer by layer, for the corner's
+     quarter, where the pane's outline is not a box's: the contact line and the near shadow follow
+     the cove; the soft shadow is the whole silhouette's (pane and key together are the box).
+     Nothing else falls into the cove: round the key the field is as crisp and as bright as it is
+     outside the pane. The bar lies on the field: it casts little, so the field keeps its colour
+     round it, and focus adds nothing outside the pane. */
+  --cove-contact: var(--pane-contact);
+  --cove-near: var(--pane-near);
+  --cove-far: var(--pane-far);
+  --cove-glow: 0 0 12px 0 rgb(255 255 255 / 0.02);
+  /* How far a layer that is cut by a path paints past the outline. Chromium snaps a box's own
+     fill to whole device pixels and does not snap its clip-path: with the fill as large as the
+     outline, a pane at a fraction of a pixel (an odd stage width, home's centred column, any
+     scale that is no whole number) lost up to a pixel of its rim along the top and left edges
+     and none along the others. Measured at 125% with the pane half a pixel off: the left edge at
+     89% of the mean and the top at 119%. With the fill reaching past the outline the path alone
+     decides every edge, at any offset. */
+  --cove-bleed: 2px;
+  /* The hairlines of the controls on the pane (the attach disc, the chips): the flat controls' own
+     (tokens.css --press-up, --press-down) at the rim's width and with its thinned light, so a
+     round control reads as even round its curve as the pane's rim does. */
+  --press-up: inset 0 0 0 var(--rim-w) rgb(255 255 255 / calc(0.06 * var(--rim-k)));
+  --press-down: inset 0 0 0 var(--rim-w) rgb(255 255 255 / calc(0.1 * var(--rim-k)));
+  position: relative;
+  z-index: 1;
+  container: cmp / inline-size;
+  padding: 10px 6px 6px;
+  border-radius: 20px;
+}
+
+/* ── the pane's paint (Cove.tsx) ── */
+
+.cmp-shade,
+.cmp-frost,
+.cmp-glass,
+.cove-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.cmp-shade > *,
+.cmp-shade > .sh-q > *,
+.cmp-glass > *,
+.cove-ring > * {
+  position: absolute;
+}
+
+/* The frost: the blur of what is behind the pane, and nothing else. Cut to the pane by a mask
+   (--cove-frost above has why a clip-path does not do it); its three plain corners are the box's
+   own, which a backdrop blur follows exactly. It paints nothing itself, so its edge is never
+   seen: the glass over it has the outline. */
+.cmp-frost {
+  z-index: -1;
+  -webkit-backdrop-filter: var(--blur-pane);
+  backdrop-filter: var(--blur-pane);
+  -webkit-mask: var(--cove-frost);
+  mask: var(--cove-frost);
+}
+
+/* The glass: the fill, cut to the pane. Its box reaches past the outline (--cove-bleed) and the
+   path is laid out in its content box, which is the card's own box. */
+.cmp-glass {
+  --cmp-fill: var(--glass-pane);
+  inset: calc(var(--cove-bleed) * -1);
+  z-index: -1;
+  padding: var(--cove-bleed);
+  background-color: var(--cmp-fill);
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  clip-path: var(--cove-pane) content-box;
+}
+
+/* The pane's thickness: the faint glow just inside the rim, on the card's own box. */
+.cmp-glass::after {
+  content: '';
+  position: absolute;
+  inset: var(--cove-bleed);
+  border-radius: 20px;
+  box-shadow: var(--rim-inner);
+}
+
+/* The inner glow along the cove: the light of a disc as large as the cove, falling outward into
+   the pane (the box's own inset glow never reaches this edge). */
+.gl-glow {
+  right: calc(var(--cove-disc-out) + var(--cove-bleed));
+  bottom: calc(var(--cove-disc-out) + var(--cove-bleed));
+  width: var(--cove-disc);
+  height: var(--cove-disc);
+  border-radius: 50%;
+  box-shadow: var(--cove-glow);
+}
+
+/* Focus, part one: a little more ink in the glass (the pane settles, it never goes lighter). */
+.gl-ink {
+  inset: 0;
+  background-color: var(--glass-pane-lift);
+  opacity: 0;
+  transition: opacity 240ms var(--ease-out);
+}
+
+/* A ring along the outline, in two parts with the same origin: the straight edges and the three
+   plain corners, cut off where the cove begins; and the cove's own curve. Both are paths of the
+   same kind, so the ring is anti-aliased the same way all round, and both are the rim's width
+   (tokens.css --rim-w: two device pixels where 1px is less, which always holds one whole pixel
+   at any angle). Every fill laid on them is thinned by the same factor (--rim-k), so the ring
+   holds the light of a 1px hairline at every display scale, the same along the edges as round
+   the corners. Each part's fill reaches past the outline (--cove-bleed) and its path is laid out
+   in its content box, the card's own: the band is whole on every side wherever the pane stands. */
+.cove-ring > .cr-edge,
+.cove-ring > .cr-cove {
+  inset: calc(var(--cove-bleed) * -1);
+  padding: var(--cove-bleed);
+}
+
+.cove-ring > .cr-edge {
+  clip-path: var(--rim-rest) content-box;
+}
+
+.cove-ring > .cr-cove {
+  clip-path: var(--cove-band) content-box;
+}
+
+/* The rim: one even hairline, the same along the cove as along the straight edges. */
+.cmp-rim {
+  z-index: 1;
+}
+
+.cmp-rim > i {
+  background: var(--rim-hair);
+}
+
+/* Focus, part two: the hairline a step clearer, on the rim's own pixels, all the way round. */
+.cmp-rim-lift {
+  z-index: 1;
+  opacity: var(--cmp-held, 0);
+  transition: opacity 240ms var(--ease-out);
+}
+
+.cmp-rim-lift > i {
+  background-color: rgb(255 255 255 / calc(0.03 * var(--rim-k)));
+}
+
+/* The shade, under the glass. Away from the cove it is the pane's own token on a box (cut off
+   where the cove begins). In the corner's quarter the outline is not a box's: the soft shadow
+   is the box's (pane and key together, and a box's shadow is never drawn inside the box), the
+   contact line and the near shadow are drawn by three discs, the cove's inward, the horns'
+   outward, each kept to its own stretch of the curve: a shade a few px deep that hugs the pane's
+   edge and falls off. The channel and the corner beyond the key have nothing of their own (a
+   dark disc lay there until 24 Nov and read as the card's rectangle behind the key). */
+.cmp-shade {
+  z-index: -2;
+}
+
+.sh-body {
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--shadow-pane);
+  clip-path: var(--cove-rest);
+}
+
+.sh-q {
+  inset: 0;
+  border-radius: inherit;
+  clip-path: var(--cove-notch);
+}
+
+.sh-far {
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--cove-far);
+}
+
+.sh-cove {
+  right: var(--cove-disc-out);
+  bottom: var(--cove-disc-out);
+  width: var(--cove-disc);
+  height: var(--cove-disc);
+  border-radius: 50%;
+  box-shadow:
+    inset var(--cove-contact),
+    inset var(--cove-near);
+  clip-path: var(--cove-arc);
+}
+
+.sh-horn {
+  width: var(--horn-disc);
+  height: var(--horn-disc);
+  border-radius: 50%;
+  box-shadow: var(--cove-contact), var(--cove-near);
+}
+
+.sh-horn[data-at='side'] {
+  right: 0;
+  bottom: var(--horn-at);
+  clip-path: var(--horn-arc-side);
+}
+
+.sh-horn[data-at='base'] {
+  right: var(--horn-at);
+  bottom: 0;
+  clip-path: var(--horn-arc-base);
+}
+
+/* Focus changes nothing outside the pane: no deeper shadow (it darkened the field round the bar).
+   Only the two layers above fade in, both inside the outline.
+   The pane is "held" while focus is anywhere in the composer or one of its menus is open (the
+   chip that opened it says so; the chips under the home composer count): opening a menu takes
+   focus out of the field, and a pane that let its ink go at that moment went lighter under the
+   menu. Held, it keeps what focus gave it; it never goes lighter on a press, on focus or while a
+   menu is open. (A card that stands alone, as in the gallery, holds itself.)
+   The holder's own rule says it (`--cmp-held`, below with `--cmp-ph`) and the layers read it: a
+   `…:has(…) .cmp-rim-lift` joined Chrome's one :has() invalidation set (lib/keys-within.ts). */
+.cmp-glass > .gl-ink {
+  opacity: var(--cmp-held, 0);
+}
+
+/* The pointer on the bar: the whole rim steps up a little, evenly (the ring's own fill, faded in
+   with the ring), and a touch more near the pointer. The bar is wide and low, so the pointer is
+   always close to its top and bottom edges: a light that only followed it would brighten those two
+   and leave the sides dark. The ring is the composer's own (Cove.tsx), so it follows the cove:
+   ui/spot.ts moves one disc in each of its parts. */
+.cmp-card > .spot-ring {
+  --spot: rgb(255 255 255 / calc(0.05 * var(--rim-k)));
+  --spot-r: 280px;
+  padding: 0;
+  overflow: visible;
+  -webkit-mask: none;
+  mask: none;
+}
+
+.cmp-card > .spot-ring > .spot-part {
+  overflow: hidden;
+  background-color: rgb(255 255 255 / calc(0.035 * var(--rim-k)));
+}
+
+/* The disc's origin is the card's corner (ui/spot.ts moves it in the card's own pixels): its part
+   reaches --cove-bleed past the card on every side. */
+.cmp-card > .spot-ring > .spot-part > i {
+  position: absolute;
+  left: calc(var(--spot-r) * -1 + var(--cove-bleed));
+  top: calc(var(--spot-r) * -1 + var(--cove-bleed));
+  width: calc(var(--spot-r) * 2);
+  height: calc(var(--spot-r) * 2);
+  background: radial-gradient(circle closest-side, var(--spot), transparent);
+  transform: translate(-9999px, -9999px);
+}
+
+.cmp-card[data-spot-on] > .spot-ring > .spot-part > i {
+  will-change: transform;
+}
+
+/* When the governor sheds effects, the glass goes opaque and stops blurring. Its ink is then the
+   tone the pane has over the bare stage (tokens.css --glass-pane-solid), never the lighter grey of
+   an opaque menu: under load the bar must not turn into a pale slab. */
+:root[data-quality] .cmp-frost {
+  display: none;
+}
+
+:root[data-quality] .cmp-glass {
+  --cmp-fill: var(--glass-pane-solid);
+}
+
+/* Where a shape cannot be drawn the pane is a plain rounded box and the key lies on its corner. */
+@supports not (clip-path: shape(from 0 0, hline to 1px, close)) {
+  .cmp-frost {
+    -webkit-mask: none;
+    mask: none;
+  }
+
+  .cmp-glass {
+    inset: 0;
+    padding: 0;
+    clip-path: none;
+  }
+
+  .cmp-glass::after {
+    inset: 0;
+  }
+
+  .sh-body {
+    clip-path: none;
+  }
+
+  /* The rim as every other pane's: a masked ring round the box. */
+  .cove-ring > .cr-edge {
+    inset: 0;
+    padding: var(--rim-w);
+    border-radius: inherit;
+    clip-path: none;
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+
+  .cove-ring > .cr-cove,
+  .sh-q,
+  .gl-glow {
+    display: none;
+  }
+}
+
+/* ── text ── */
+
+/* Long text scrolls inside the field and is cut at the field's own edges, top and bottom alike.
+   Nothing is laid over the lower edge: a fade in "the card's colour" cannot match a translucent
+   pane (it showed as a pale band across the glass), and a mask on a scroller is not allowed.
+   The words start 16 in from the pane's edge (the controls below nest 6 in, round in the corner). */
+.cmp-field {
+  position: relative;
+  margin: 0 7px;
+}
+
+.cmp-input {
+  display: block;
+  width: 100%;
+  padding: 5px 3px;
+  border: 0;
+  background: none;
+  resize: none;
+  font-size: var(--t-body);
+  line-height: 22px;
+  color: var(--text);
+  caret-color: var(--text);
+  overflow-y: hidden;
+}
+
+.cmp-input[data-ready] {
+  transition: height var(--d-2) var(--ease-out);
+}
+
+.cmp-input::placeholder {
+  color: var(--cmp-ph, var(--text-3));
+  opacity: 1;
+  transition: color 360ms var(--ease-out);
+}
+
+/* With focus the placeholder steps back, so the caret leads; it stays back while the pane is held
+   (a menu of the bar is open), so nothing on the pane comes forward under a menu. The state sets a
+   property on the holder and the placeholder reads it: written as one selector that ends in the
+   pseudo-element (`…:has(…) .cmp-input::placeholder`), Chrome restyled every element of the document
+   on every insertion anywhere (a streamed item, a menu, a toast: 40 to 60 ms each with a chat open).
+   The same for the focus layers (`--cmp-held`) and the rolled placeholder (it reads `--cmp-ph`). */
+:is(.composer, .cmp-card):is(:focus-within, :has([aria-expanded='true'])) {
+  --cmp-ph: rgb(122 121 117 / 0.72);
+  --cmp-held: 1;
+}
+
+.cmp-input:focus,
+.cmp-input:focus-visible {
+  outline: none;
+}
+
+.cmp-mirror {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 0 !important;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.cmp-card[data-shell] .cmp-input {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-variant-ligatures: none;
+}
+
+/* The suggestion sits on one line: the text truncates and the Tab hint stays beside it. */
+.cmp-ghost {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  padding: 5px 3px;
+  font-size: var(--t-body);
+  line-height: 22px;
+  color: var(--text-3);
+  white-space: pre;
+  pointer-events: none;
+  opacity: 0.78;
+  animation: fade-in var(--d-3) var(--ease);
+}
+
+/* The suggestion a composer starts with (a chat switched to) is there at once (Composer `bornWith`). */
+.cmp-ghost[data-still] {
+  animation: none;
+}
+
+.cmp-card[data-shell] .cmp-ghost {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+}
+
+.cmp-ghost-pre {
+  color: transparent;
+}
+
+.cmp-ghost-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sending: the text rolls up behind the field's top edge and the next placeholder rises in. */
+.cmp-roll {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cmp-roll > div {
+  padding: 5px 3px;
+  font-size: var(--t-body);
+  line-height: 22px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--text);
+}
+
+/* In a held pane the rolled copy has the tone the real placeholder has there (`--cmp-ph`, set by the
+   holder), so the two swap unseen. */
+.cmp-roll > .cmp-roll-ph {
+  position: absolute;
+  inset: 0 0 auto;
+  color: var(--cmp-ph, var(--text-3));
+  white-space: nowrap;
+}
+
+/* ── a sent message as signal (flight.ts, signal.ts, signal-shape.ts, signal-draw.ts) ──
+   Three layers over everything, opacity only: the field's words going in dither order (four
+   layers, each a quarter of the 4x4 ordered dither under a static mask), the line (a canvas a
+   worker draws: the hairline from the key and the card opening out of where it arrives), and over
+   it the card or row the message lands as (its words, its well taking over from the canvas's, then
+   the whole card): the words are never under the canvas's well. */
+
+.send-signal {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+}
+
+/* The field's words, one quarter of the dither per layer, standing where they stood. */
+.send-gather {
+  position: fixed;
+  z-index: 59;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.send-gather > div {
+  position: absolute;
+  left: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.send-gather > div[data-one-line] {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A quarter of the dither: the mask (veil.ts `quarterTiles`) is set inline and never changes. */
+.send-q {
+  mask-repeat: repeat;
+  -webkit-mask-repeat: repeat;
+  mask-position: 0 0;
+  -webkit-mask-position: 0 0;
+}
+
+.send-bubble,
+.send-flight {
+  position: fixed;
+  z-index: 61;
+  margin: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+
+.send-in {
+  position: relative;
+}
+
+/* The whole card, in flow (it gives the layer its size); its quarters lie over it. */
+.send-whole {
+  position: relative;
+  isolation: isolate;
+  opacity: 0;
+}
+
+.send-words {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  opacity: 0;
+}
+
+/* The words' layer carries the words only: the well comes by its own layer. */
+.send-words .user-card::before {
+  display: none;
+}
+
+/* The card's surface (timeline.css `.user-card::before`, the same numbers). */
+.send-surface {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px 18px 6px 18px;
+  background-color: rgb(0 0 0 / 0.34);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.075);
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* A queued message's words as the tray row shows them (composer.css `.cq-row`, `.cq-text`). */
+.send-row-text {
+  height: 28px;
+  padding-left: 35px;
+  padding-right: 8px;
+  font-size: var(--t-ui);
+  line-height: 28px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The field closes to one line with the words gathering out of it (flight.ts animates its height
+   from the words' frame, on their curve): no transition of its own meanwhile. */
+.cmp-card[data-pouring] .cmp-input[data-ready] {
+  transition: none;
+}
+
+/* While the words still leave, the emptied field shows no caret of its own: it stood at the
+   field's left edge, blinking beside words on their way out. It is back with the pane at rest
+   (what is typed meanwhile shows as it is typed). */
+.cmp-card[data-pouring] .cmp-input {
+  caret-color: transparent;
+}
+
+/* The send key's launch (launch.ts): a copy of the disc in place of the real one for a moment,
+   with the key's own contact line and drop (the numbers of `--cove-contact` and tokens.css
+   `--key-up`: the copy lives outside the card). */
+.sk-launch {
+  position: fixed;
+  z-index: 61;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-inverse);
+  background-color: var(--text);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.42),
+    var(--key-up);
+  /* The arrow leaves through the disc's edge and is cut there. */
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cmp-card[data-launching] > .cmp-keys {
+  opacity: 0;
+}
+
+.sk-launch .sk-glyph {
+  display: block;
+}
+
+.sk-launch-sq {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 3px;
+  background-color: currentColor;
+}
+
+/* Hidden by opacity, not by colour: the placeholder's colour has a transition (focus), so coming
+   back from transparent it was blank for a frame and then faded in when the rolled copy handed
+   over to it (seen after every queued message). */
+.cmp-card[data-rolling] .cmp-input::placeholder {
+  opacity: 0;
+}
+
+/* The suggestion waits too: nothing shows beside the words while they are still leaving. */
+.cmp-card[data-rolling] .cmp-ghost {
+  opacity: 0;
+}
+
+/* ── the pane's last line: every control 28 px, on the key's centre line ──
+   The line sits 6 from the pane's edges, so the round attach button nests in the bottom-left
+   corner (a disc of 14 in a corner of 20) as the key nests in the cove, and its centre line is
+   the key's. It ends 6 before the cove, the width of the channel. */
+
+.cmp-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  height: 28px;
+  padding-right: 46px;
+}
+
+.cmp-side {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 28px;
+}
+
+/* A change of chat: the old bar's words leave as a dead copy laid over each side with the side's own
+   layout (the right side held by its right end, as the phrase holds it) while the new words roll in
+   (bar-roll.ts). Paint only. */
+.bar-ghost {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* As wide as the old words were: the side it lies on may be narrower now (a shorter model name). */
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.bar-ghost-left {
+  left: 0;
+}
+
+.bar-ghost-right {
+  right: 0;
+}
+
+/* While a turn runs and the field has words (Composer.tsx `SendHint`): what the two sends do, in
+   the bar's free space and nowhere else (flex-basis 0, so no chip moves). Too narrow for it whole,
+   it wraps onto a second line the bar cuts away: it is there whole or not at all. */
+.cmp-hint {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  justify-content: center;
+  min-width: 0;
+  height: 28px;
+  overflow: hidden;
+  font-size: var(--t-small);
+  line-height: 28px;
+  color: var(--text-3);
+  pointer-events: none;
+  animation: cmp-hint-in var(--d-2) var(--ease-out) both;
+}
+
+.cmp-hint::before {
+  content: '';
+  width: 0;
+  height: 28px;
+}
+
+.cmp-hint-in {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  white-space: nowrap;
+}
+
+.cmp-hint-dot {
+  margin: 0 2px;
+  color: var(--text-4);
+}
+
+@keyframes cmp-hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The send key's tip while a turn runs: both sends, each with its keys. */
+.tip-sends {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tip-sends-dot {
+  margin: 0 2px;
+  opacity: 0.6;
+}
+
+.cmp-side:first-child {
+  flex-shrink: 0;
+}
+
+.cmp-right {
+  flex-shrink: 1;
+  margin-left: auto;
+}
+
+.cmp-attach {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+/* A flat disc (ui.css "material: flat controls"): one fill step and an even hairline. Hover is the
+   next fill step, held one more with the give in scale, open holds the hover step with the
+   hairline a step clearer. */
+.cmp-attach {
+  margin-right: 2px;
+  color: var(--text-2);
+  background-color: var(--fill-2);
+  box-shadow: var(--press-up);
+}
+
+.cmp-attach:hover {
+  color: var(--text);
+  background-color: var(--fill-3);
+}
+
+.cmp-attach:active {
+  background-color: var(--fill-4);
+  box-shadow: var(--press-down);
+  scale: var(--press-icon);
+  transition-duration: var(--d-1), var(--d-1), 70ms;
+}
+
+.cmp-attach[aria-expanded='true'] {
+  color: var(--text);
+  background-color: var(--fill-3);
+  box-shadow: var(--press-down);
+}
+
+/* Drawn on whole pixels from the button's centre, so it never sits half a pixel off. */
+.cmp-plus {
+  display: block;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  transition: rotate var(--d-2) var(--ease-out);
+}
+
+/* Pointed at, the plus moves with its key (icons/animated/, which knows `.cmp-plus`); open, it turns. */
+.cmp-attach[aria-expanded='true'] .cmp-plus {
+  rotate: 45deg;
+}
+
+/* ── chips: the words on the pane's last line (Chip.tsx) ──
+   Quiet text with even spacing. A chip has no edge of its own until it is pointed at, held, open
+   or on; the mode chip, which is always on, keeps one fill step. A chip's fill and hairline are
+   its skin (below), so that a label changing its width is one glide and never a layout per frame. */
+
+.tb-chip {
+  --chip-bg: transparent;
+  --chip-ring: none;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-ui);
+  white-space: nowrap;
+  color: var(--text-2);
+  transition:
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.tb-chip:hover,
+.tb-chip[aria-expanded='true'] {
+  --chip-bg: var(--fill-2);
+  color: var(--text);
+}
+
+.tb-chip:active {
+  --chip-bg: var(--fill-3);
+  scale: var(--press);
+  transition-duration: var(--d-1), 70ms;
+}
+
+/* Held or open, the fill gets the even hairline. */
+.tb-chip:is(:active, [aria-expanded='true']) {
+  --chip-ring: var(--press-down);
+}
+
+.tb-chip svg {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: color var(--d-1) var(--ease);
+}
+
+.tb-chip:hover svg,
+.tb-chip[aria-expanded='true'] svg {
+  color: var(--text-2);
+}
+
+/* The skin of a chip: the same long pill drawn twice, each behind a window. The window at the
+   chip's fixed end shows 20px of the first, its cap. The window over the rest shows the second,
+   whose cap is the chip's moving end: Chip.tsx slides it when the label's width changes (a
+   transform, so the edge glides on the compositor). Each pill runs on far past the other's
+   window, so the two always meet on a straight part: together they are one pill in every frame,
+   hairline and all, and nothing is ever scaled. `--chip-room` is how far the moving window
+   reaches past the chip while a wider pill is on its way in. A chip that is a disc (ultracode's
+   mark alone, the mode as its icon) is too short for a straight part: there the windows meet in
+   its middle (`--chip-cap`, half the chip), where both pills are at their full height, so the two
+   caps make one exact circle. Before a glide Chip.tsx (`seat`) moves that line onto a whole device
+   pixel (`--chip-cap-px`, `--chip-half-fix`: half a device pixel at most), or the gliding window,
+   which the compositor cuts, and the one that stays overlap by a column while it moves. */
+[data-chip] > .chip-skin {
+  --chip-cap: min(var(--chip-cap-px, 20px), calc(50% + var(--chip-half-fix, 0px)));
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.chip-skin > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+
+.chip-skin > i > i {
+  position: absolute;
+  top: 0;
+  width: 640px;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background-color: var(--chip-bg);
+  box-shadow: var(--chip-ring);
+  transition: background-color var(--d-1) var(--ease);
+}
+
+[data-anchor='right'] > .chip-skin > .cs-fix {
+  right: 0;
+  width: var(--chip-cap);
+}
+
+[data-anchor='right'] > .chip-skin > .cs-fix > i {
+  right: 0;
+}
+
+[data-anchor='right'] > .chip-skin > .cs-move {
+  left: calc(var(--chip-room, 0px) * -1);
+  right: var(--chip-cap);
+}
+
+[data-anchor='right'] > .chip-skin > .cs-move > i {
+  left: var(--chip-room, 0px);
+}
+
+[data-anchor='left'] > .chip-skin > .cs-fix {
+  left: 0;
+  width: var(--chip-cap);
+}
+
+[data-anchor='left'] > .chip-skin > .cs-fix > i {
+  left: 0;
+}
+
+[data-anchor='left'] > .chip-skin > .cs-move {
+  left: var(--chip-cap);
+  right: calc(var(--chip-room, 0px) * -1);
+}
+
+[data-anchor='left'] > .chip-skin > .cs-move > i {
+  right: var(--chip-room, 0px);
+}
+
+/* What a chip says, part by part. */
+.chip-part {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+/* A part that left: where it stood, for the few frames it takes to go (Chip.tsx fades it). */
+.chip-part.chip-ghost {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: inline-flex;
+  overflow: visible;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip-ghost {
+    display: none;
+  }
+}
+
+/* Mode: one fill step at rest, like a button. Every mode is neutral ivory; bypass keeps a red icon
+   (it carries meaning: nothing asks first), its word the chip's own tone, as in the menu. */
+.cm-mode {
+  --chip-bg: var(--fill-2);
+  --chip-ring: var(--press-up);
+  gap: 6px;
+  padding: 0 11px 0 9px;
+  flex-shrink: 0;
+  color: var(--text);
+  font-weight: var(--w-medium);
+}
+
+.cm-mode:hover,
+.cm-mode[aria-expanded='true'] {
+  --chip-bg: var(--fill-3);
+}
+
+.cm-mode:active {
+  --chip-bg: var(--fill-4);
+}
+
+.cm-mode svg,
+.cm-mode:hover svg {
+  color: var(--text-2);
+}
+
+/* On the part, not the chip: a red icon that leaves stays red while it goes. */
+.cm-mode > .cm-danger,
+.cm-mode > .cm-danger svg {
+  color: var(--red);
+}
+
+/* A chip of an agent nothing is known of yet (never seen on this machine): a still, quiet pill in
+   the chip's place, so the line keeps its layout. Nothing shimmers; the chips that take its place
+   come in together, once (`data-late`). An agent seen before never shows this (caps-seen.ts). */
+.chip-skel {
+  display: inline-block;
+  flex: none;
+  height: 28px;
+  border-radius: var(--r-pill);
+  background-color: var(--fill-1);
+}
+
+/* From a third of its strength, not from nothing: the pill it replaces is gone in the same frame,
+   and a chip that began at zero left the line empty for that frame (a blink between the two). */
+.tb-chip[data-late] {
+  animation: chip-arrive 200ms var(--ease-out) backwards;
+}
+
+@keyframes chip-arrive {
+  from {
+    opacity: 0.32;
+  }
+}
+
+/* The copy of the card that flies to the dock (home/handoff.ts) is a new element: its chips
+   would arrive again, dim for a frame under the send. */
+.handoff-ghost .tb-chip[data-late] {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-chip[data-late] {
+    animation: none;
+  }
+}
+
+/* A shell command goes to the terminal, not the agent: its model and effort step out of the way
+   (their room is kept, so nothing moves). */
+.cmp-agent {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  transition:
+    opacity var(--d-1) var(--ease),
+    visibility 0s;
+}
+
+.cmp-card[data-shell] .cmp-agent {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--d-1) var(--ease),
+    visibility 0s var(--d-1);
+}
+
+/* Shell mode badge. */
+.cmp-shell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+  background-color: var(--fill-2);
+  animation: fade-in var(--d-2) var(--ease-out);
+}
+
+/* ── model and effort: one phrase on the bar (Phrase.tsx) ──
+   "Opus 5.5 · Extra high": one chip with the bar's skin and states. The model in --text, the dot in
+   --text-3, the level a step quieter until the chip is pointed at, open or focused. The phrase is
+   as wide as its words and reads tight at every level: the name, the dot with one gap each side,
+   the level. Its right end holds (the end by the key, so it always ends the same distance from
+   it, and the panel hangs from it); a new level rolls in by the way it went and what stands left
+   of the word glides by the difference (Chip.tsx). The slot holds the chip, so it can give in a
+   narrow pane. */
+.ph-slot {
+  display: grid;
+  grid-template-columns: minmax(0, auto);
+  min-width: 0;
+}
+
+.ph-slot > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.ph {
+  gap: 0;
+  padding: 0 10px;
+  color: var(--text);
+}
+
+/* A word that rolls (the level; ultracode's word) is cut at its chip's top and bottom, never at
+   its sides: the skin's moving end may reach past the chip while it glides. */
+.ph,
+.ux {
+  overflow-x: visible;
+  overflow-y: clip;
+}
+
+.ph-bolt {
+  margin-right: 5px;
+}
+
+.ph .ph-bolt svg {
+  color: var(--text);
+}
+
+/* The model's name is the part of the line that gives. */
+.ph > .ph-model {
+  flex-shrink: 1;
+  overflow: hidden;
+}
+
+.ph-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The dot is the gap: 15 wide with the glyph in its middle, so the words stand as far from it on
+   both sides at every level and the phrase reads as one. */
+.ph-dot {
+  flex: none;
+  justify-content: center;
+  width: 15px;
+  color: var(--text-3);
+}
+
+.ph-word {
+  color: var(--text-2);
+  transition: color var(--d-1) var(--ease);
+}
+
+.ph:is(:hover, :focus-visible, [aria-expanded='true']) .ph-word {
+  color: var(--text);
+}
+
+/* A level dragged to in the panel, before it lands: in the word's own place, a step dimmer. */
+.ph-word > [data-preview] {
+  color: var(--text-3);
+}
+
+/* A model picked while the turn runs: it runs from the next message (the tooltip says so), so it
+   stands in the waiting tone, as a message that waits in the queue. */
+.ph-name[data-due] {
+  opacity: 0.6;
+}
+
+/* ── ultracode: a switch of its own beside the phrase (Ultracode.tsx) ──
+   Off, its mark alone: a bare round chip of 28 in the quiet tone of every chip without a fill.
+   On, a chip that is on, as every engaged control: the hover fill held, the hairline a step up,
+   the mark ivory, and the word after the mark. The mark stands 7 in from the chip's far end in
+   both (a disc of 14 about the cap's own centre), so it rides that end as the chip opens. */
+.ux {
+  flex: none;
+  justify-content: center;
+  gap: 5px;
+  width: 28px;
+  padding: 0;
+}
+
+/* Off, a bare chip as the phrase beside it is: no fill and no edge at rest, the mark in the
+   level word's tone, so it reads as one of the line's words and not as a stray glyph. The bar's
+   fills stay on its left (the attach disc, the mode chip): drawn as the attach button's disc, it
+   stood as a second attach button at the bar's other end. Pointed at, the hover fill; held, the
+   hairline (as every chip, .tb-chip above); on, a chip that is on. */
+.ux:not([data-on]) svg {
+  color: var(--text-2);
+}
+
+.ux:not([data-on]):hover svg {
+  color: var(--text);
+}
+
+.ux[data-on] {
+  --chip-bg: var(--fill-2);
+  --chip-ring: var(--press-down);
+  width: auto;
+  padding: 0 11px 0 7px;
+  color: var(--text);
+  /* A chip with a fill says its word at the mode chip's weight. */
+  font-weight: var(--w-medium);
+}
+
+.ux[data-on] svg,
+.ux[data-on]:hover svg {
+  color: var(--text);
+}
+
+/* Turning off: the chip keeps its fill while its end comes home (Ultracode.tsx), so the mark rides
+   a pill that closes; the fill lets go once it is a disc again. The hairline went with the state,
+   in the frame. */
+.ux[data-closing] {
+  --chip-bg: var(--fill-2);
+}
+
+.ux[data-on]:hover {
+  --chip-bg: var(--fill-3);
+}
+
+.ux[data-on]:active {
+  --chip-bg: var(--fill-4);
+}
+
+/* A narrow pane (the side panel open, a small window, a larger Interface size) sheds in this
+   order, and the cove and the key never change: ultracode keeps its mark alone (on, a disc that
+   is on); then the model's name and the dot go (the panel and the tooltip still say it) and the
+   level's word stays, since the keys change it; then the mode chip becomes its icon. */
+@container cmp (max-width: 520px) {
+  .ux[data-on] {
+    width: 28px;
+    padding: 0;
+  }
+
+  .ux > .ux-word {
+    display: none;
+  }
+}
+
+@container cmp (max-width: 400px) {
+  .ph[data-word] > :is(.ph-model, .ph-dot) {
+    display: none;
+  }
+}
+
+@container cmp (max-width: 330px) {
+  .cm-mode {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .cm-mode > .cm-mode-label {
+    display: none;
+  }
+}
+
+/* A chip's focus ring is its skin's, not the button's outline: the effort chip changes its name
+   while it has the keyboard's focus (the arrows step the scale), and an outline takes the new
+   width at once while the skin glides to it, so for a few frames the pips stood outside the
+   ring. On the skin the ring is the same pill in every frame (inset: the skin's windows cut
+   anything outside it). After every other `--chip-ring` rule, so it wins while it shows (the
+   gallery shows its chips outside a pane). */
+:is(.cmp-card, .gal) .tb-chip:focus-visible {
+  outline: none;
+  --chip-ring: inset 0 0 0 var(--focus-w) var(--focus);
+}
+
+/* ── the panel at the phrase (Phrase.tsx): one column, 8 px off the phrase and flush with its right
+   end. Nearest the phrase the models, every row led by its agent's mark (the only colour) with the
+   names on one edge and the check at the end of the model in use, as in every menu of the bar;
+   with other agents listed, each agent's models stand under its name, the chat's own nearest the
+   phrase. Nearest the phrase what is set for the model: its effort as one slider (ui.css `.sls`),
+   the level's word riding over the thumb, then the speeds as one row of choices, a hairline, and
+   the models (the chat's own first). The slider's row is always there (a model with one level or
+   none shows the quiet disabled track), so a pick never moves a row under the pointer. The list is as long as it is now (`--mx-rows`,
+   panel-nav.ts `panelRows`), scrolling past twelve rows. ── */
+.mx {
+  width: 256px;
+  min-width: 0;
+}
+
+.mx-models {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mx-list {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--mx-rows, 5) * 28px);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.mx-list > *,
+.mx-group > * {
+  flex-shrink: 0;
+}
+
+/* Above the phrase the list is laid out from its end: it opens scrolled to the chat's own models
+   (the last group, nearest the phrase) and what arrives later comes in above them. */
+.mx[data-side='top'] .mx-list {
+  flex-direction: column-reverse;
+}
+
+.mx-group {
+  display: flex;
+  flex-direction: column;
+}
+
+/* An agent's name over its models: quiet, on the names' edge (8 px of the row and the 14 px mark
+   with its 9 px gap), and no row of its own to stop on. */
+.mx-head {
+  display: flex;
+  align-items: flex-end;
+  height: 28px;
+  padding: 0 8px 6px 31px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.mx .menu-item {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 8px;
+}
+
+/* The mark leads every row at full colour on the model in use and the row pointed at, a step
+   quieter on the rest (`.mm-mark`), so the list reads as names first. */
+.mx-row .mm-mark {
+  flex: none;
+}
+
+/* Another agent's model while the chat works: it waits for the turn's end, and says so at the row
+   when pointed at (a pick there plays the word, and the panel stays). The word takes its room only
+   on that row, so the other rows keep their whole names. */
+.mx-why {
+  display: none;
+  flex: none;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.menu-item.mx-row[data-held] {
+  color: var(--text-3);
+}
+
+.menu-item.mx-row[data-held]:is([data-highlighted], :hover) .mx-why,
+.menu-item.mx-row[data-pending] .mx-why {
+  display: block;
+}
+
+/* The switch that waits for the turn's end: the row in full ink, its words a step quieter. */
+.menu-item.mx-row[data-pending] {
+  color: var(--text);
+}
+
+.menu-item.mx-row[data-pending] .mx-why {
+  color: var(--text-2);
+}
+
+/* Held, it steps up as every menu's does (ui.css `--glide-held`). */
+.mx > .menu-glide {
+  background-color: var(--glide-held, var(--fill-1));
+}
+
+.mx .mm-search {
+  flex: none;
+  margin: 0;
+}
+
+/* What is set for the model, at the far end: the speeds and the scale, 4 apart. */
+.mx-set {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The effort: the slider across the panel on the rows' inset (8 px), its word over the thumb; the
+   row is the same 50 px at every model that has a scale (panel-nav.ts `SCALE_PX`). */
+.mx-effort {
+  display: flex;
+  align-items: flex-end;
+  height: 50px;
+  padding: 0 8px 4px;
+}
+
+.mx-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* A model with one level or none: the track alone, quiet, in the same row (no word, no thumb). */
+.mx-effort[data-none] :is(.sls-thumb, .sls-tick, .sls-word) {
+  visibility: hidden;
+}
+
+.mx-sep {
+  height: 1px;
+  margin: 4px 6px 3px;
+  background-color: var(--line);
+}
+
+/* The speeds: Settings' segmented control across the whole width, one row of the grid (a track of
+   28, its options 22), its corners the pane's less the 4 px it stands in. */
+.seg.mx-speeds {
+  display: flex;
+  width: 100%;
+  height: 28px;
+  border-radius: calc(var(--r-float) - 4px);
+}
+
+.mx-speeds > .seg-item {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: calc(var(--r-float) - 7px);
+  cursor: default;
+  outline: none;
+}
+
+.mx-speeds > .seg-item > .seg-pill {
+  border-radius: calc(var(--r-float) - 7px);
+}
+
+.mx-speeds > .seg-item[data-highlighted]:not([data-active='true']) {
+  color: var(--text-2);
+  background-color: var(--fill-1);
+}
+
+.mx-speeds > .seg-item:focus-visible {
+  box-shadow: inset 0 0 0 var(--focus-w) var(--focus);
+}
+
+/* The once-per-session question before a paid speed goes on, in its own row, still under the
+   speed's name: Enter turns it on, Escape leaves it off. The row holds the focus and shows it as
+   every row does, by the highlight. */
+.mx-ask {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 3px 0 8px;
+  border-radius: 12px;
+  font-size: var(--t-ui);
+  color: var(--text-2);
+  animation: mx-ask-in 140ms var(--ease-out);
+}
+
+.mx-ask:focus,
+.mx-ask:focus-visible {
+  outline: none;
+  background-color: var(--hl);
+  color: var(--text);
+}
+
+.mx-ask > svg {
+  flex: none;
+  color: var(--text);
+}
+
+.mx-ask-on {
+  --h: var(--ctl-h-xs);
+  padding: 0 9px;
+  border-radius: var(--r-ctl-xs);
+  font-size: var(--t-small);
+}
+
+@keyframes mx-ask-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mx-ask {
+    animation: none;
+  }
+}
+
+/* ── the "ultra" edge (Ultracode.tsx): turning on, the pane's rim takes one slightly clearer
+   hairline that comes up all round at once, and the field answers once from ultracode's chip ──
+   The rim's own ring (Cove.tsx `CoveRing`, so it follows the cove): the same strength on every side
+   and round every corner. Opacity only; monochrome; nothing runs round the rim. */
+
+.uc {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.uc-line > i {
+  background-color: rgb(242 241 238 / calc(0.09 * var(--rim-k)));
+}
+
+.uc[data-phase='rise'] > .uc-line {
+  animation: fade-in 340ms var(--ease) 60ms backwards;
+}
+
+.uc[data-phase='drain'] > .uc-line {
+  opacity: 0;
+  transition: opacity 280ms var(--ease);
+}
+
+/* ── the key: send and stop share the cove ── */
+
+/* The key rests in the cove: a disc of the pane's own corner radius, in the card's corner, the
+   channel between it and the pane the same 6 all the way round. It is no child of the glass, so
+   nothing clips it and it keeps its own material. */
+.cmp-keys {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  width: 40px;
+  height: 40px;
+}
+
+.cmp-keys > * {
+  grid-area: 1 / 1;
+}
+
+/* With something to send it is the one ivory key: a flat ivory face with a dark glyph and a short
+   soft drop (styles/tokens.css --key-up), no gradient, no lips. Hover goes to white; held, it sinks
+   (the give in scale: the channel around it widens by as much), dims a touch and its drop shortens
+   in the same frame. With nothing to send it is a disc of the pane's own glass, one fill step up,
+   with the pane's rim and a dim arrow: the corner the pane let go of, waiting. */
+.cmp-send,
+.cmp-stop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--text-inverse);
+  background-color: var(--text);
+  box-shadow: var(--cove-contact), var(--key-up);
+  transition: scale 80ms var(--ease-out);
+}
+
+/* Pointed at and held, the face eases. The swap between the glass key and the ivory one (there is
+   something to send now, or no longer) is the state's own frame: eased from the glass's
+   translucent fill, the disc went darker than either for a frame before it lit (filmed at 125%:
+   the glass, a dark disc without rim, grey, ivory). The ivory face comes up in 90 ms by opacity
+   instead (`key-lit`), from the frame of the keystroke. */
+.cmp-send:is(:hover, :active) {
+  transition:
+    background-color var(--d-1) var(--ease),
+    scale 80ms var(--ease-out);
+}
+
+.cmp-send[data-on][data-ready] {
+  animation: key-lit 90ms var(--ease-out);
+}
+
+@keyframes key-lit {
+  from {
+    opacity: 0.45;
+  }
+}
+
+/* The card copy that flies to the dock (home/handoff.ts) is a new element: its key would light
+   again, a dip under the send. */
+.handoff-ghost .cmp-send {
+  animation: none;
+}
+
+/* The glass key's rim: the pane's hairline, the same all round (off on the ivory face), at the
+   pane's width and light (tokens.css --rim-w). */
+.cmp-send::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: var(--rim-w);
+  border-radius: inherit;
+  background: var(--rim-hair);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cmp-send:hover {
+  background-color: #fff;
+}
+
+.cmp-send:active,
+.cmp-stop:active {
+  background-color: #e6e4df;
+  box-shadow: var(--cove-contact), var(--key-down);
+}
+
+.cmp-send:active {
+  scale: 0.94;
+}
+
+.cmp-send[data-on]:not([data-ready]) {
+  color: var(--text-3);
+  background-color: var(--glass-pane);
+  background-image: linear-gradient(var(--fill-2), var(--fill-2)), var(--grain);
+  background-size:
+    auto,
+    var(--grain-size);
+  -webkit-backdrop-filter: var(--blur-pane);
+  backdrop-filter: var(--blur-pane);
+  box-shadow: var(--rim-inner), var(--cove-contact), var(--cove-near);
+  pointer-events: none;
+}
+
+.cmp-send[data-on]:not([data-ready])::before {
+  opacity: 1;
+}
+
+:root[data-quality] .cmp-send[data-on]:not([data-ready]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--glass-pane-solid);
+}
+
+/* The two keys swap in one frame. The stop key never moves, pulses or changes on hover; held, it
+   dims like the send key (no scale). */
+.cmp-send:not([data-on]),
+.cmp-stop:not([data-on]) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.cmp-stop {
+  transition: none;
+}
+
+.cmp-stop-sq {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background-color: currentColor;
+}
+
+/* One arrow in every state: straight up to send (and to queue while a turn runs), leaning into the
+   turn to steer. The lean is the only move between states: a short turn about the arrow's centre.
+   About 12 px tall in the 40 px disc, its stroke 2.1 px: at 18 px (10 px tall) it read small and
+   timid beside the bar's 13 px words. */
+.sk-glyph {
+  display: block;
+  width: 21px;
+  height: 21px;
+  overflow: visible;
+}
+
+.sk-glyph path {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform-box: view-box;
+}
+
+.sk-arrow {
+  transform-box: view-box;
+  transform-origin: 8px 8.25px;
+  transition: transform 140ms var(--ease-out);
+}
+
+.sk-shaft {
+  transform-origin: 8px 3.6px;
+}
+
+.sk-glyph[data-glyph='steer'] .sk-arrow {
+  transform: rotate(45deg);
+}
+
+.cmp-send[data-ready]:is(:hover, :focus-visible) .sk-glyph[data-glyph='send'] .sk-arrow {
+  transform: translateY(-1px);
+}
+
+/* ── full-stage drop state ── */
+
+.stage-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background-color: rgb(8 8 10 / 0.72);
+  pointer-events: none;
+  animation: fade-in 120ms var(--ease);
+}
+
+.stage-drop::before {
+  content: '';
+  position: absolute;
+  inset: 14px;
+  border-radius: var(--r-xl);
+  box-shadow: inset 0 0 0 1px rgb(242 241 238 / 0.14);
+}
+
+.stage-drop-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 18px 0 15px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+  background: var(--grain) 0 0 / var(--grain-size), var(--panel-3);
+  box-shadow: var(--glass-edge), var(--shadow-pop);
+  animation: drop-rise 160ms var(--ease-out);
+}
+
+.stage-drop-label svg {
+  color: var(--text-2);
+}
+
+@keyframes drop-rise {
+  from {
+    translate: 0 6px;
+  }
+}
+
+/* ── attachments ── */
+
+/* Attachments stand 10 in from the pane's top and side, so their corners are the pane's corner
+   less that: 10 (thumbnails and files alike). */
+.att-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 8px;
+}
+
+.att {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.att-img {
+  width: 52px;
+  height: 52px;
+}
+
+.att-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+  outline: 1px solid var(--line-2);
+  outline-offset: -1px;
+}
+
+.att-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  max-width: 260px;
+  padding: 0 11px 0 9px;
+  border-radius: 10px;
+  color: var(--text);
+  background-color: var(--fill-2);
+  box-shadow: var(--press-up);
+}
+
+.att-file-icon {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.att-file-name {
+  min-width: 0;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+}
+
+.att-file-meta {
+  flex-shrink: 0;
+  font-size: var(--t-micro);
+  color: var(--text-3);
+}
+
+.att-x {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--text-inverse);
+  background-color: var(--text-2);
+  opacity: 0;
+  scale: 0.8;
+  transition:
+    opacity var(--d-1) var(--ease),
+    scale var(--d-1) var(--ease-out),
+    background-color var(--d-1) var(--ease);
+}
+
+.att:hover .att-x,
+.att:focus-within .att-x {
+  opacity: 1;
+  scale: 1;
+}
+
+.att-x:hover {
+  background-color: var(--text);
+}
+
+.att-x:focus-visible {
+  border-radius: 50%;
+}
+
+/* ── typeahead ── */
+
+/* Grows out of the caret (SuggestMenu drives the clip with a spring); rows keep their size. */
+.sg.pop {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  translate: none;
+  animation: none;
+}
+
+.sg-list {
+  min-height: 0;
+  scroll-padding: 4px;
+}
+
+.sg-group {
+  padding: 7px 8px 3px;
+  font-size: var(--t-micro);
+  font-weight: var(--w-medium);
+  color: var(--text-3);
+}
+
+.sg-group:first-child {
+  padding-top: 4px;
+}
+
+/* One line per row, like the command palette: an icon where the row is a thing (a file, a folder,
+   an agent), the name, then what places it, dim. The active row is the dithered selection pill. */
+/* The selection: one pill under the active row's content (ui useSlidePill moves it between rows). */
+.sg-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.sg-row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  padding: 0 8px;
+  /* 4 in from the menu's corner (16), as in every menu the bar opens. */
+  border-radius: 12px;
+  color: var(--text-2);
+  cursor: default;
+  scroll-margin: 4px;
+  transform-origin: 50% 100%;
+  transition:
+    background-color 80ms var(--ease-out),
+    color 80ms var(--ease-out);
+}
+
+.sg-row[data-active] {
+  color: var(--text);
+}
+
+.sg-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: -1px;
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: color 80ms var(--ease-out);
+}
+
+.sg-icon svg {
+  display: block;
+}
+
+.sg-row[data-active] .sg-icon {
+  color: var(--text);
+}
+
+.sg-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* No description column: the name, and a file's folder, take the whole row (the list is as wide
+   as its widest row, SuggestMenu `suggestWidth`). */
+.sg-row:is([data-kind='file'], [data-kind='dir'], [data-kind='agent']) .sg-main {
+  gap: 10px;
+}
+
+.sg-label {
+  flex-shrink: 0;
+  max-width: 100%;
+  font-size: var(--t-ui);
+  font-weight: var(--w-regular);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A file's folder: the UI font, dim, elided from its start so the folders nearest the name stay. */
+.sg-dir {
+  min-width: 0;
+  font-size: var(--t-small);
+  color: var(--text-4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+  unicode-bidi: plaintext;
+  transition: color 80ms var(--ease-out);
+}
+
+.sg-row[data-active] .sg-dir {
+  color: var(--text-3);
+}
+
+.sg-hint {
+  min-width: 0;
+  max-width: 200px;
+  font-size: var(--t-ui);
+  color: var(--text-4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sg-slash {
+  color: var(--text-4);
+  font-weight: var(--w-regular);
+}
+
+/* A match, quietly: the bright tone and the semibold weight, no line (the palette's `.hl`): the
+   weight keeps it in view on the highlighted row, whose words are all ivory. */
+.sg-hit {
+  background: none;
+  color: var(--text);
+  font-weight: var(--w-semi);
+}
+
+.sg-empty {
+  padding: 7px 8px;
+  font-size: var(--t-ui);
+  color: var(--text-3);
+  animation: var(--empty-in);
+}
+
+/* ── menus and popovers opened from the composer ── */
+
+/* Rows nest 4 in from the menu's corner (16), so their corners, and the highlight that glides
+   under them, are 12 (the corner less the distance to it). */
+.cm-pop {
+  padding: 4px;
+}
+
+.cm-pop .menu-item,
+.cm-pop > .menu-glide {
+  border-radius: 12px;
+}
+
+.cm-row {
+  gap: 10px;
+  min-height: 28px;
+  padding: 3px 8px;
+  align-items: center;
+}
+
+/* A working tree's folder name, when it differs from the branch shown beside it. */
+.cm-row-dim {
+  font-size: var(--t-ui);
+  color: var(--text-3);
+  min-width: 0;
+  /* The branch is what the row is: the folder gives way first. */
+  max-width: 35%;
+}
+
+.cm-row-name {
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.cm-row-path {
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.cm-check {
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.menu-item.cm-row .cm-check svg {
+  color: var(--text);
+}
+
+/* The mode menu (and Settings' model lists): short rows (lead, name, check), no headers, no descriptions. */
+.mm-pop {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  max-height: calc(var(--radix-dropdown-menu-content-available-height, 100vh) / var(--ui-zoom, 1));
+}
+
+.mm-pop > * {
+  flex-shrink: 0;
+}
+
+.mm-row {
+  gap: 9px;
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: var(--t-ui);
+  color: var(--text-2);
+}
+
+.mm-row[data-current] {
+  color: var(--text);
+}
+
+/* The agent's mark keeps its own colour; rows that are not in use show it dimmed. */
+.mm-mark {
+  opacity: 0.55;
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.menu-item.mm-row[data-current] .mm-mark,
+.menu-item.mm-row[data-highlighted] .mm-mark {
+  opacity: 1;
+}
+
+.mm-lead {
+  color: var(--text-3);
+}
+
+/* A mode that never asks: its icon red here as on the chip, its word the row's own; it holds over
+   the row's lit and hover tones (ui.css `.menu-item … svg`, the glide's own hover rule). */
+.pop .menu-item.mm-row svg.mm-lead.mm-danger.mm-danger:not(.provider-mark) {
+  color: var(--red);
+}
+
+.mm-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.mm-hit {
+  font-weight: var(--w-semi);
+  color: var(--text);
+}
+
+.mm-check {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  flex-shrink: 0;
+}
+
+.menu-item.mm-row .mm-check svg {
+  color: var(--text);
+}
+
+/* The check settles onto the row that was picked (the menu is on its way back into its chip by
+   then, and the chip already says the new value): one small move, once. */
+:is(.mm-check, .cm-check) > svg {
+  animation: check-settle 160ms var(--ease-out) backwards;
+}
+
+@keyframes check-settle {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.mm-check, .cm-check) > svg {
+    animation: none;
+  }
+}
+
+.mm-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin: 0 0 2px;
+  padding: 0 8px;
+  border-radius: 12px;
+  color: var(--text-3);
+}
+
+.mm-search:focus-within {
+  color: var(--text-2);
+}
+
+.mm-field {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.mm-field::placeholder {
+  color: var(--text-3);
+}
+
+.mm-field:focus-visible {
+  outline: none;
+}
+
+.mm-empty {
+  padding: 7px 8px 8px;
+  font-size: var(--t-ui);
+  color: var(--text-3);
+  animation: var(--empty-in);
+}
+
+/* ── queued messages: a tray tucked behind the composer's top edge ──
+   The last layer of the stack on the pane's top edge (until.css has the strips above it and the
+   stack's hairline): the pane's width and corners. */
+
+/* The clip is the tray's resting box: the tray unfolds up out of the card and folds back into it. */
+/* Only its lower edge cuts (20 in behind the pane): a tray drawn where it stood a moment ago
+   (QueueTray.tsx `glideTray`, on the dock's one clock) may stand higher than its box. */
+.cq-clip {
+  position: relative;
+  z-index: 0;
+  margin-bottom: -20px;
+  clip-path: inset(-480px 0 0 0);
+}
+
+/* The tray's body goes on below its box, so a tray drawn higher than its place never shows a gap
+   above the pane: the panel and its side hairlines, cut by the clip's lower edge. */
+.cq::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 200px;
+  background-color: var(--panel);
+  box-shadow:
+    inset 1px 0 0 var(--rim-light),
+    inset -1px 0 0 var(--rim-light);
+  pointer-events: none;
+}
+
+.cq-clip:empty {
+  display: none;
+}
+
+.cq {
+  position: relative;
+  padding-bottom: 20px;
+  border-radius: 20px 20px 0 0;
+  background-color: var(--panel);
+}
+
+.cq-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 2px 16px 0;
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+/* A word in the strip's own tone, regular: it names the rows, it is not a heading over them. */
+.cq-title {
+  min-width: 0;
+  color: var(--text-3);
+}
+
+/* Paused (SessionMeta.queuePaused): why, a step clearer, as it waits on the person; Resume, the
+   one act for the whole tray, at the head's end on the rows' acts' edge. */
+.cq-head[data-paused] .cq-title {
+  color: var(--text-2);
+}
+
+.cq-resume {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  margin-left: auto;
+  margin-right: -8px;
+  padding: 0 8px 0 7px;
+  border-radius: var(--r-ctl-xs);
+  font-size: var(--t-small);
+  color: var(--text);
+  background-color: var(--fill-1);
+  transition:
+    background-color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.cq-resume:hover {
+  background-color: var(--fill-2);
+}
+
+.cq-resume:active {
+  scale: var(--press);
+  transition-duration: var(--d-1), 70ms;
+}
+
+.cq-resume:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+/* An odometer: the old value leaves its clipped line as the new one arrives. */
+.roll {
+  display: inline-grid;
+  overflow: hidden;
+  line-height: 1.25;
+  vertical-align: bottom;
+}
+
+.roll > * {
+  grid-area: 1 / 1;
+}
+
+.roll-new {
+  animation: roll-in-up 150ms var(--ease-out) both;
+}
+
+.roll-old {
+  animation: roll-out-up 110ms var(--ease-in) forwards;
+}
+
+.roll[data-dir='down'] .roll-new {
+  animation-name: roll-in-down;
+}
+
+.roll[data-dir='down'] .roll-old {
+  animation-name: roll-out-down;
+}
+
+@keyframes roll-in-up {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+@keyframes roll-out-up {
+  to {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+}
+
+@keyframes roll-in-down {
+  from {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+}
+
+@keyframes roll-out-down {
+  to {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+.cq-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: 152px;
+  padding: 0 6px 6px;
+}
+
+.cq-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+  height: 28px;
+  /* The words 16 in from the tray's side, on the field's own edge. */
+  padding: 0 3px 0 10px;
+  /* Rows stand 6 in from the tray's sides, as the chips stand 6 in from the pane's: the same 14. */
+  border-radius: 14px;
+  outline: none;
+  cursor: grab;
+  overflow: hidden;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.cq-row:hover,
+.cq-row:focus-within {
+  background-color: var(--fill-1);
+}
+
+/* The keyboard row: one fill step and dithered light falling off from its leading edge. */
+.cq-row:focus-visible {
+  background-color: var(--fill-2);
+}
+
+.cq-row:focus-visible::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--dither-fade) left top / var(--dither-fade-size) repeat-y;
+  image-rendering: pixelated;
+  opacity: 0.07;
+  pointer-events: none;
+}
+
+/* Lifted while dragged: a layer up, with the floating shadow; the others make room on a spring. */
+.cq-row[data-lifted] {
+  z-index: 2;
+  cursor: grabbing;
+  overflow: visible;
+  background-color: var(--panel-3);
+  box-shadow: var(--glass-edge), var(--shadow-pop);
+}
+
+/* A small mark after the words, in the row's second tone: a message kept by hand (Spare), and the
+   count of its attachments. */
+.cq-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  font-size: var(--t-micro);
+  color: var(--text-3);
+}
+
+.cq-text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-ui);
+  color: var(--text-2);
+}
+
+.cq-row:is(:hover, :focus-within, [data-lifted]) .cq-text {
+  color: var(--text);
+}
+
+/* The acts lie over the row's end (QueueTray.tsx `Act`), shown on hover or focus: nothing in the
+   row moves for them and at rest the words have the whole row. Their ground is the row's own (the
+   tray's panel under the row's fill, `--cq-fill`), and a short fade in the same two layers lets the
+   words go under them. */
+.cq-row {
+  --cq-fill: transparent;
+}
+
+.cq-row:is(:hover, :focus-within) {
+  --cq-fill: var(--fill-1);
+}
+
+.cq-row:focus-visible {
+  --cq-fill: var(--fill-2);
+}
+
+.cq-actions {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  bottom: 2px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-left: 2px;
+  border-radius: calc(var(--r-ctl-xs) * 2);
+  background-color: var(--panel);
+  background-image: linear-gradient(var(--cq-fill), var(--cq-fill));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.cq-actions::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 100%;
+  bottom: 0;
+  width: 20px;
+  background:
+    linear-gradient(to right, transparent, var(--cq-fill)),
+    linear-gradient(to right, transparent, var(--panel));
+  pointer-events: none;
+}
+
+/* A row standing in until the bridge has the message (QueueTray `expectQueued`). */
+.cq-actions[hidden] {
+  display: none;
+}
+
+.cq-row:is(:hover, :focus-within, :focus-visible) .cq-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cq-row[data-lifted] .cq-actions {
+  opacity: 0;
+}
+
+/* Each act a bare icon chip of the row's rhythm: the hover fill, its name in a tooltip. */
+.cq-act {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--text-3);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.cq-act:hover {
+  color: var(--text);
+  background-color: var(--fill-1);
+}
+
+.cq-act:active {
+  background-color: var(--fill-2);
+  scale: var(--press);
+  transition-duration: var(--d-1), var(--d-1), 70ms;
+}
+
+.cq-act:focus-visible {
+  color: var(--text);
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+/* ── mention pills: a layer behind the field with the same metrics ── */
+
+.cmp-hl {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  pointer-events: none;
+  overflow: hidden;
+  user-select: none;
+}
+
+.cmp-card[data-shell] .cmp-hl {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-variant-ligatures: none;
+}
+
+/* A token in the text: one flat step lighter than the field, softly squared, no rim. It never
+   changes the text's box: the fill is grown by a spread of its own colour. */
+.cmp-pill {
+  color: transparent;
+  border-radius: 5px;
+  background: var(--pill-bg, #000);
+  box-shadow: 0 0 0 2px var(--pill-bg, #000);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.cmp-pill[data-kind='mention'],
+.cmp-pill[data-kind='command'],
+.cmp-pill[data-kind='skill'] {
+  --pill-bg: var(--fill-3);
+}
+
+/* The "!" is one narrow mono glyph: a ring around it crowded the command. A soft fill, no ring. */
+/* Its fill is grown by padding that a negative margin cancels (the text does not move), not by a
+   spread: at fractional scales (110 %, 2x) the spread left a seam ring inside the fill. Wider by
+   1px a side only, so it stays clear of the command's first letter. */
+.cmp-pill[data-kind='shell'] {
+  --pill-bg: #232328;
+  padding: 3px 1px;
+  margin: 0 -1px;
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.cmp-field > textarea.cmp-input:not(.cmp-mirror) {
+  position: relative;
+}
+
+/* ── home: the next session's agent, folder and working tree ──
+   Chips like the pane's own (Chip.tsx): a label that changes is one glide, and the chips after it
+   ride along. The row is as wide as the pane; where that is narrow the labels give in this order:
+   the working tree's name, the folder's, the account's; a very narrow row keeps the tree as its
+   mark alone. */
+
+.home-chips-row {
+  container: chips / inline-size;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 10px;
+  /* 7 + the chip's 8: the first chip's mark stands on the field's text edge (16 px in), not 3 px
+     short of it. */
+  padding: 0 4px 0 7px;
+  min-width: 0;
+}
+
+.hc {
+  --chip-bg: transparent;
+  --chip-ring: none;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 9px 0 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+  white-space: nowrap;
+  min-width: 0;
+  flex: 0 1 auto;
+  transition:
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+button.hc:hover,
+.hc[aria-expanded='true'] {
+  --chip-bg: var(--fill-2);
+  color: var(--text);
+}
+
+button.hc:active {
+  --chip-bg: var(--fill-3);
+  scale: var(--press);
+  transition-duration: var(--d-1), 70ms;
+}
+
+button.hc:is(:active, [aria-expanded='true']) {
+  --chip-ring: var(--press-down);
+}
+
+/* A label that gives when the row is narrow: it shortens with an ellipsis, the rest keeps its size. */
+.chip-part.chip-give {
+  display: block;
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hc-icon {
+  color: var(--text-3);
+}
+
+/* The caret turns over while the chip's menu is open (one small move, its own centre). */
+.hc-caret {
+  color: var(--text-3);
+  opacity: 0.7;
+  margin-left: -1px;
+  transition: rotate var(--d-2) var(--ease-out);
+}
+
+.hc[aria-expanded='true'] .hc-caret {
+  rotate: 180deg;
+}
+
+/* No folder yet: a plain chip at rest. Amber only once a send waited on it (Controls.tsx `asked`),
+   until a folder is chosen. */
+.hc[data-asked] {
+  color: var(--amber);
+}
+
+.hc[data-asked] .hc-icon,
+.hc[data-asked] .hc-caret {
+  color: var(--amber);
+}
+
+.hc-static {
+  color: var(--text-3);
+}
+
+/* The working tree is the first to give, down to its mark's width and its caret. */
+.hc-tree {
+  flex-shrink: 4;
+  max-width: 240px;
+}
+
+.hc-account {
+  max-width: 180px;
+  font-weight: var(--w-regular);
+  color: var(--text-3);
+}
+
+@container chips (max-width: 380px) {
+  .hc-tree > .chip-give {
+    display: none;
+  }
+
+  .hc-tree {
+    flex-shrink: 0;
+  }
+}
+
+/* The agent menu: as tall as the window allows, its rows scrolling inside (as the model menu's do). */
+.hc-pop {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--radix-dropdown-menu-content-available-height, 100vh) / var(--ui-zoom, 1));
+}
+
+.hc-list {
+  min-height: 0;
+  margin: -4px;
+  padding: 4px;
+  border-radius: inherit;
+}
+
+/* An agent with accounts nested under it stands a little apart from its neighbours; agents with
+   one account each are plain rows, 28px apart as in the mode, model and folder menus. (The group
+   says it holds accounts, Controls.tsx `data-accounts`: no :has().) */
+.hc-group[data-accounts] + .hc-group,
+.hc-group + .hc-group[data-accounts] {
+  margin-top: 2px;
+}
+
+/* An agent's accounts, nested under it. */
+/* An account is a choice like its agent's row: the same size, its name on the agent's name,
+   a step quieter until it is the one in use. */
+.hc-acct {
+  gap: 10px;
+  min-height: 28px;
+  padding: 3px 8px 3px 33px;
+  font-size: var(--t-ui);
+  color: var(--text-2);
+}
+
+.hc-acct[data-current] {
+  color: var(--text);
+}
+
+/* Every agent's mark in one box, so no row stands taller than the others. */
+.menu-item .hc-mark {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+/* Sign in is a chip's word like the others (amber is for what waits on the person); in the agent
+   menu it is the row's quiet end. */
+.hc-signin {
+  color: inherit;
+}
+
+.cm-check .hc-signin {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+/* ── the home-to-session hand-off: the card copy that flies to the dock ── */
+
+/* The copy never shows focus (its field is no field). */
+.handoff-ghost .cmp-card > .cmp-rim-lift,
+.handoff-ghost .cmp-card > .cmp-glass > .gl-ink {
+  opacity: 0;
+}

@@ -1,0 +1,597 @@
+/* The triage deck: every waiting prompt across sessions, as a stack of glass cards over the app.
+   The front card is the composer's material (frosted ink, grain, the even rim of glass, one soft
+   shadow, radius 20); the two behind are the same glass one step deeper
+   each: lower, narrower, darker, their rim quieter. The app stays in view under a calm dim, so the backdrop's light
+   still reads around the stack. Monochrome; the agent's mark is the one colour. */
+
+.tri-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: rgb(5 5 7 / 0.64);
+  animation: fade-in var(--d-3) var(--ease);
+}
+
+.tri-overlay[data-state='closed'] {
+  animation: tri-fade var(--d-3) var(--ease-in) forwards;
+}
+
+.tri {
+  --tri-top: max(56px, calc(13 * var(--vh)));
+  position: fixed;
+  z-index: var(--z-modal);
+  top: var(--tri-top);
+  left: 50%;
+  translate: -50% 0;
+  width: min(680px, calc(100 * var(--vw) - 32px));
+  outline: none;
+  /* Rises into place; the cards fade in themselves (an opacity here would cut the glass off from
+     what is behind it while it runs). */
+  animation: tri-in 260ms var(--ease-out);
+}
+
+.tri[data-state='closed'] {
+  animation: tri-out var(--d-3) var(--ease-in) forwards;
+}
+
+.tri[data-state='closed'] :is(.tri-card, .tri-end) {
+  animation: tri-fade var(--d-3) var(--ease-in) forwards;
+}
+
+@keyframes tri-in {
+  from {
+    transform: translateY(12px);
+  }
+}
+
+@keyframes tri-out {
+  to {
+    transform: translateY(-6px) scale(0.985);
+  }
+}
+
+@keyframes tri-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ── the stack ── */
+
+.tri-stack {
+  position: relative;
+}
+
+/* The stack casts one soft shadow on the app, as the composer does; each card only a close one on
+   the card behind it, so the edges below the front stay readable. The shadow is drawn outside its
+   box only, never through the glass. */
+.tri-stack::after {
+  content: '';
+  position: absolute;
+  inset: 0 12px;
+  z-index: -1;
+  border-radius: var(--r-pane);
+  box-shadow: 0 22px 48px -14px rgb(0 0 0 / 0.72);
+  pointer-events: none;
+  transition: opacity var(--d-3) var(--ease-out);
+}
+
+.tri-stack:has(> .tri-end)::after {
+  opacity: 0;
+}
+
+.tri[data-state='closed'] .tri-stack::after {
+  animation: tri-fade var(--d-3) var(--ease-in) forwards;
+}
+
+/* Every card sits at the top of the stack; the ones behind are scaled from their lower edge, so
+   only a strip of each shows below the card in front. */
+.tri-card {
+  --tri-fill: rgb(16 16 19 / 0.86);
+  --tri-edge: 1;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  transform-origin: 50% 100%;
+  border-radius: var(--r-pane);
+  background-color: var(--tri-fill);
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  /* The same at every depth (a shadow never animates): the pane's inner glow (--rim-inner), a close
+     contact shadow that draws the card's edge over the one behind, and a dark outline against the app. */
+  box-shadow:
+    var(--rim-inner),
+    0 2px 4px -1px rgb(0 0 0 / 0.55),
+    0 0 0 1px rgb(0 0 0 / 0.32);
+  overflow: hidden;
+  transition: background-color 220ms var(--ease-out);
+}
+
+/* The even rim (.glass-rim's ::before, ui.css): it steps back with the card, by opacity only. */
+.tri-card::before {
+  opacity: var(--tri-edge);
+  transition: opacity 220ms var(--ease-out);
+}
+
+/* In front: frosted, so the light behind the stack shows through softly. */
+.tri-card[data-depth='0'] {
+  -webkit-backdrop-filter: var(--blur-pane);
+  backdrop-filter: var(--blur-pane);
+}
+
+/* Behind: the same glass a step deeper each, nearly opaque (no blur of their own: the front one's
+   frost covers them, and only their edges show). */
+.tri-card[data-depth='1'] {
+  --tri-fill: rgb(14 14 16 / 0.96);
+  --tri-edge: 0.8;
+}
+
+.tri-card[data-depth='2'] {
+  --tri-fill: rgb(11 11 13 / 0.96);
+  --tri-edge: 0.55;
+}
+
+/* A card's edge behind the front answers the pointer: a click brings it forward. */
+.tri-card[data-depth='1']:hover {
+  --tri-fill: rgb(19 19 22 / 0.96);
+  --tri-edge: 0.9;
+}
+
+.tri-card[data-depth='2']:hover {
+  --tri-fill: rgb(16 16 19 / 0.96);
+  --tri-edge: 0.7;
+}
+
+/* When the governor sheds effects, the glass goes opaque and stops blurring. */
+:root[data-quality] .tri-card[data-depth='0'] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  --tri-fill: var(--glass-solid);
+}
+
+.tri-card-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: calc(100 * var(--vh) - var(--tri-top) - 48px);
+  /* One inset: the chat's mark, the question, the choices' marks and a ghost's word start on the
+     text edge (18 px), the last button ends on the other; a row's pill and a ghost's reach 8 px
+     past, 10 px from the card's edge, their corner the card's less 10. */
+  padding: 12px 18px 18px;
+  overflow: auto;
+  container-type: inline-size;
+  opacity: 1;
+  /* The next card's words come in once the answered one has mostly gone. */
+  transition: opacity var(--d-3) var(--ease-out) 110ms;
+}
+
+/* Moved (keys or a click on an edge): nothing covers the stack, so the words come at once. */
+.tri[data-move='shift'] .tri-card-inner {
+  transition-delay: 0ms;
+}
+
+/* The card behind keeps its request laid out, unseen, for the moment it comes forward. */
+.tri-card:not([data-depth='0']) .tri-card-inner {
+  opacity: 0;
+  transition: opacity 70ms var(--ease);
+}
+
+/* ── where it comes from ── */
+
+.tri-from {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  margin: 0 -8px;
+}
+
+.tri-from-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--r-md);
+  font-size: var(--t-small);
+  color: var(--text-2);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.tri-from-link:hover {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.tri-from-link:active {
+  background-color: var(--fill-3);
+  scale: var(--press);
+  transition-duration: var(--d-1), var(--d-1), 70ms;
+}
+
+.tri-from-title {
+  flex-shrink: 1;
+  min-width: 48px;
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+/* The folder gives way first when the row is short of room. */
+.tri-from-folder {
+  flex-shrink: 4;
+}
+
+.tri-pos {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-right: 8px;
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.tri-pos-of {
+  color: var(--text-3);
+}
+
+/* ── what it asks ── */
+
+.tri-ask {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.tri-ask-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.tri-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 22px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.tri-desc {
+  margin-top: 3px;
+  font-size: var(--t-ui);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+/* The request's subject (the in-chat card's parts, prompts.css), set a little deeper in the glass. */
+.tri-subject {
+  gap: 10px;
+}
+
+.tri .pc-cmd {
+  padding: 12px 14px;
+  border-radius: var(--r-lg);
+  background-color: rgb(0 0 0 / 0.3);
+  font-size: 12.5px;
+}
+
+.tri .pc-scroll {
+  max-height: min(calc(36 * var(--vh)), 320px);
+  border-radius: var(--r-lg);
+}
+
+.tri .dv {
+  border-radius: var(--r-lg);
+  background-color: rgb(0 0 0 / 0.3);
+}
+
+.tri .pc-fade {
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+}
+
+.tri .pc-plan {
+  max-height: min(calc(42 * var(--vh)), 400px);
+  border-radius: var(--r-lg);
+  background-color: rgb(0 0 0 / 0.26);
+}
+
+.tri .pc-target {
+  border-radius: var(--r-lg);
+}
+
+/* ── a question: its choices ── */
+
+.tri-qpage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  margin-top: 2px;
+}
+
+.tri-qpage .tri-ask {
+  margin-top: 0;
+}
+
+.tri-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(46 * var(--vh));
+  margin: 0 -8px;
+  overflow: auto;
+}
+
+/* A choice is a plain row: nothing at rest, the hover fill, and the chosen one a flat pill. */
+.tri-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 8px;
+  border-radius: calc(var(--r-pane) - 10px);
+  text-align: left;
+  transition:
+    background-color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.tri-opt:hover {
+  background-color: var(--fill-1);
+}
+
+button.tri-opt:active {
+  background-color: var(--fill-2);
+  scale: 0.995;
+  transition-duration: var(--d-1), 70ms;
+}
+
+.tri-opt[data-on] {
+  background-color: var(--fill-2);
+  box-shadow: var(--press-up);
+}
+
+.tri-opt[data-on]:hover {
+  background-color: var(--fill-3);
+}
+
+.tri-opt:focus-visible {
+  outline-offset: -2px;
+}
+
+.tri-opt-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tri-opt-label {
+  font-size: var(--t-ui);
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.tri-opt-other {
+  color: var(--text-2);
+}
+
+.tri-opt-desc {
+  font-size: var(--t-small);
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.tri-opt[data-on] .tri-opt-desc {
+  color: var(--text-2);
+}
+
+/* The mark: a quiet ring or box that fills ivory, the ink dot or check growing in it. */
+.tri-mark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--text-inverse);
+  box-shadow: inset 0 0 0 1.5px var(--line-3);
+  transition: background-color var(--d-2) var(--ease);
+}
+
+.tri-radio {
+  border-radius: 50%;
+}
+
+.tri-box {
+  border-radius: var(--r-xs);
+}
+
+.tri-mark[data-on] {
+  background-color: var(--text);
+  box-shadow: none;
+}
+
+.tri-radio i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--text-inverse);
+  transform: scale(0);
+  transition: transform var(--d-3) var(--ease-out);
+}
+
+.tri-box svg {
+  opacity: 0;
+  transform: scale(0.5);
+  transition:
+    opacity var(--d-1) var(--ease),
+    transform var(--d-3) var(--ease-out);
+}
+
+.tri-mark[data-on] i,
+.tri-mark[data-on] svg {
+  opacity: 1;
+  transform: none;
+}
+
+/* The mark's check is part of the choice, not the row's icon: it does not answer the hover. */
+.tri .tri-opts .tri-opt .tri-mark svg[data-icon],
+.tri .tri-opts .tri-opt .tri-mark svg[data-icon] * {
+  animation: none;
+}
+
+.tri-opt-field:focus-within {
+  box-shadow: inset 0 0 0 1px var(--focus-field);
+}
+
+.tri-other-field {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  background: none;
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.tri-other-field::placeholder {
+  color: var(--text-3);
+}
+
+.tri-other-field:focus-visible {
+  outline: none;
+}
+
+/* Where a request of several questions is. */
+.tri-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 8px;
+}
+
+.tri-steps i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--fill-4);
+  transition: background-color var(--d-2) var(--ease);
+}
+
+.tri-steps i[data-on] {
+  background-color: var(--text);
+}
+
+/* ── the answers ── */
+
+.tri-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: -8px;
+  padding-top: 4px;
+}
+
+.tri-foot-no,
+.tri-foot-yes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tri-foot-yes {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.tri-foot .btn {
+  --h: 32px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+}
+
+/* A ghost's word on the text edge: its pill is the rows' 8 px past it. */
+.tri-foot .btn-ghost {
+  padding: 0 8px;
+}
+
+/* No with a note: the field takes the row. */
+.tri-note {
+  margin-left: 0;
+  flex-wrap: nowrap;
+  animation: rise-in var(--d-2) var(--ease-out);
+}
+
+.tri-note-field {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border-radius: var(--r-md);
+}
+
+@container (max-width: 520px) {
+  .tri-foot .btn {
+    padding: 0 11px;
+  }
+}
+
+/* ── the end ── */
+
+.tri-end {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px 0 13px;
+  border-radius: var(--r-pill);
+  /* Glass, as the front card: the rim is .glass-rim's ::before. */
+  background-color: rgb(16 16 19 / 0.86);
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  -webkit-backdrop-filter: var(--blur-pane);
+  backdrop-filter: var(--blur-pane);
+  box-shadow: var(--rim-inner), var(--shadow-glass);
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.tri-end-mark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--text-inverse);
+  background-color: var(--text);
+}
+
+:root[data-quality] .tri-end {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--glass-solid);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tri,
+  .tri[data-state='closed'] {
+    animation-duration: 1ms;
+  }
+}

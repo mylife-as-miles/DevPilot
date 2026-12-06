@@ -1,0 +1,1609 @@
+/* Limits and usage: Settings > Usage, the compact glance for popovers, the side panel's limits. */
+
+/* ───────────── limits ───────────── */
+
+/*
+ * Settings > Usage lays every limit out in one set of columns, so figures line up from the totals
+ * through the accounts to an opened account's windows: mark, name, the 5-hour cell, the weekly
+ * cell, the time to the reset, the caret. A window line spans both cells with one meter, which
+ * starts where the 5-hour meter starts and ends where the weekly one ends.
+ */
+.ult,
+.ulo,
+.ul-account {
+  --ul-cell: clamp(112px, 24%, 144px);
+  --ul-gap: 12px;
+  --ul-cols: 16px minmax(0, 1fr) var(--ul-cell) var(--ul-cell) 64px 12px;
+  /* Inside a cell: its length, the meter, the percent. */
+  --ul-cell-cols: 20px minmax(0, 1fr) 34px;
+  --ul-cell-gap: 7px;
+}
+
+.ul-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ul-account.card {
+  padding: 6px 6px 8px;
+}
+
+.ul-account.card > * {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.ul-account.card > .ulw-msg {
+  padding-left: calc(10px + 16px + var(--ul-gap));
+}
+
+.ul-account-head,
+.ul-glance-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 20px;
+}
+
+.ul-account-head {
+  display: grid;
+  grid-template-columns: var(--ul-cols);
+  column-gap: var(--ul-gap);
+  height: 36px;
+}
+
+.ul-account-mark {
+  justify-self: center;
+}
+
+.ul-account-who {
+  grid-column: 2 / 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ul-account-name {
+  min-width: 0;
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.ul-account-plan {
+  flex-shrink: 1;
+  min-width: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.ul-account-asof {
+  flex-shrink: 0;
+}
+
+.ul-account-asof:empty {
+  display: none;
+}
+
+.ul-account-col {
+  grid-column: 5;
+  font-size: var(--t-micro);
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+/* ── one window as a line in the columns (WindowLine) ── */
+
+.ulw {
+  display: grid;
+  grid-template-columns: var(--ul-cols);
+  column-gap: var(--ul-gap);
+  align-items: center;
+  min-height: 30px;
+}
+
+.ulw-label {
+  grid-column: 2;
+  min-width: 0;
+  font-size: var(--t-ui);
+  color: var(--text-2);
+}
+
+.ulw-bar {
+  grid-column: 3 / 5;
+  display: grid;
+  grid-template-columns: var(--ul-cell-cols);
+  column-gap: var(--ul-cell-gap);
+  align-items: center;
+}
+
+.ulw-meter {
+  grid-column: 2;
+  height: 3px;
+}
+
+.ulw-pct,
+.ulw-value {
+  font-size: var(--t-small);
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.ulw-pct {
+  grid-column: 3;
+}
+
+.ulw-value {
+  grid-column: 2 / 4;
+}
+
+/* The meter beside it says the level (amber, red): the figure keeps its ink, so a used-up window
+   is one red mark, not two. */
+
+.ulw[data-past] .ulw-label {
+  color: var(--text-3);
+}
+
+.ulw-reset {
+  grid-column: 5;
+  justify-self: end;
+  border-radius: 4px;
+  font-size: var(--t-small);
+  white-space: nowrap;
+  color: var(--text-3);
+  cursor: default;
+}
+
+.ulw-reset:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* Where the pace leads: one quiet line under the meter, from where the meter starts. */
+.ulw-note {
+  grid-column: 3 / 6;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-top: -5px;
+  padding: 0 0 7px calc(20px + var(--ul-cell-gap));
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.ulw-note[data-warn] {
+  color: var(--text-2);
+}
+
+/* Against an even pace: a line of its own in the same quiet tone, close under where the pace leads. */
+.ulw-even[data-after] {
+  margin-top: -9px;
+}
+
+/* A reset to use, extra usage, the credits switch: under the line they belong to. */
+.ulw-sub {
+  display: grid;
+  grid-template-columns: var(--ul-cols);
+  column-gap: var(--ul-gap);
+  padding: 2px 0 8px;
+}
+
+.ulw-sub > * {
+  grid-column: 3 / 6;
+  margin: 0;
+  padding-left: calc(20px + var(--ul-cell-gap));
+}
+
+.ulw-sub > .ul-resets {
+  margin-top: 0;
+}
+
+.ulw-sub-wide {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.ulw-sub-wide > * {
+  grid-column: 2 / 6;
+  padding-left: 0;
+}
+
+.ulw-msg {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  margin: 0;
+  padding-left: calc(16px + var(--ul-gap));
+  font-size: var(--t-ui);
+  color: var(--text-3);
+}
+
+.ulw-skel-label {
+  grid-column: 2;
+  display: block;
+  height: 9px;
+}
+
+.ulw-skel-meter {
+  grid-column: 2 / 4;
+  display: block;
+  height: 3px;
+}
+
+/* An opened account in the overview: its lines straight under its row, in the row's columns. */
+.ul-account[data-inline] {
+  padding: 0 10px 8px;
+}
+
+.ulw-asof {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px calc(12px + var(--ul-gap)) 0 0;
+}
+
+.ul-asof {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  border-radius: 4px;
+  transition: opacity var(--d-2) var(--ease);
+}
+
+.ul-asof.is-pending {
+  opacity: 0.5;
+}
+
+.ul-asof:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+.ul-pace-mark {
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 99px;
+  background-color: var(--amber);
+}
+
+.ul-label {
+  font-size: var(--t-ui);
+  color: var(--text-2);
+}
+
+.ul-note-btn {
+  margin-left: auto;
+}
+
+/*
+ * Compact (the account switcher's popover, the side panel): the same window lines, reflowed for a
+ * narrow column. The name sits above its meter; the percent and the time to the reset keep two
+ * columns of their own, under the head's "Resets in"; the pace starts where the meter starts.
+ */
+.ulw-list[data-compact],
+.ul-glance {
+  --ulc-cols: minmax(0, 1fr) 34px 50px;
+  --ulc-gap: 10px;
+}
+
+.ulw-list[data-compact] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ulw-list[data-compact] .ulw {
+  grid-template-columns: var(--ulc-cols);
+  column-gap: var(--ulc-gap);
+  min-height: 0;
+}
+
+.ulw-list[data-compact] .ulw-label,
+.ulw-list[data-compact] .ulw-skel-label {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  margin-bottom: 7px;
+}
+
+.ulw-list[data-compact] .ulw-bar {
+  display: contents;
+}
+
+.ulw-list[data-compact] .ulw-meter {
+  grid-row: 2;
+  grid-column: 1;
+}
+
+.ulw-list[data-compact] .ulw-skel-meter {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+.ulw-list[data-compact] .ulw-pct {
+  grid-row: 2;
+  grid-column: 2;
+}
+
+.ulw-list[data-compact] .ulw-value {
+  grid-row: 2;
+  grid-column: 1 / 3;
+}
+
+.ulw-list[data-compact] .ulw-reset {
+  grid-row: 2;
+  grid-column: 3;
+}
+
+.ulw-list[data-compact] .ulw-note {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  padding: 0;
+}
+
+.ulw-list[data-compact] .ulw-even {
+  grid-row: 4;
+}
+
+.ulw-list[data-compact] .ulw-even[data-after] {
+  margin-top: 2px;
+}
+
+.ulw-list[data-compact] .ulw-skel-label {
+  height: 9px;
+}
+
+.ulw-list[data-compact] > .ulw-sub {
+  display: block;
+  margin-top: -5px;
+  padding: 0;
+}
+
+.ulw-list[data-compact] > .ulw-sub > * {
+  padding-left: 0;
+}
+
+.ulw-list[data-compact] > .ulw-sub > .ul-resets {
+  margin-top: 0;
+}
+
+/* The refresh icon turns once per click. */
+.ul-refresh[data-turning] svg {
+  animation: ul-turn 640ms var(--ease-out);
+}
+
+@keyframes ul-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ul-refresh[data-turning] svg {
+    animation-duration: 1ms;
+  }
+}
+
+/* A tiny mark next to an account near (amber) or at (red) a plan limit. */
+.limit-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background-color: var(--amber);
+}
+
+.limit-dot[data-level='red'] {
+  background-color: var(--red);
+}
+
+/* Another model's window at its cap (Fable's week while the chat runs Opus): said, not alarmed. */
+.limit-dot[data-level='other'] {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.25px var(--text-3);
+}
+
+/* The side panel's Plan limits header: both buttons at the end. */
+.ul-rail-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+/* ───────────── glance (the switcher's popover, the side panel) ───────────── */
+
+/* Beside the switcher's menu it is that menu's second pane and keeps the menu's measures: its
+   content on the menu's inset (the pane's 4px and a row's 8px), its head a row of a menu row's
+   height with the mark on the rows' mark column and the name on the names', its last row a menu
+   row on the line of the menu's own last row. */
+.ul-glance {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 248px;
+  padding: 0 8px;
+}
+
+.ul-glance-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.ul-glance-mark {
+  flex-shrink: 0;
+}
+
+.ul-glance-name {
+  min-width: 0;
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.ul-glance-plan {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+/* Over the times to the resets: as wide as their column, flush right. */
+.ul-glance-col {
+  flex-shrink: 0;
+  width: 50px;
+  margin-left: auto;
+  font-size: var(--t-micro);
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.ul-glance-asof {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -4px;
+}
+
+.ul-glance .ulw-msg {
+  min-height: 24px;
+  padding-left: 0;
+  font-size: var(--t-ui);
+}
+
+/* The pane ends as a menu ends: the menu's hairline, then one row with a menu row's measures
+   (28px, the icon and the word on the rows' columns, the pane's radius less its 4px inset) and a
+   menu row's light: the next fill under the pointer, one more while held. Backed out of the
+   glance's padding to the pane's own 4px, where the menu's rows stand. */
+.ul-glance-foot {
+  margin: 0 -8px;
+}
+
+.ul-glance-foot::before {
+  content: '';
+  display: block;
+  height: 1px;
+  margin: 0 2px 4px;
+  background: var(--line);
+}
+
+.ul-glance-open {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 8px;
+  border-radius: var(--r-lg);
+  font-size: var(--t-ui);
+  text-align: left;
+  color: var(--text-2);
+  cursor: default;
+  transition: color 70ms linear;
+}
+
+/* A 15px icon centred on the 14px column of the marks, so the word stands on the names' column. */
+.ul-glance-open svg {
+  flex-shrink: 0;
+  margin: 0 -0.5px;
+  color: var(--text-3);
+  transition: color 70ms linear;
+}
+
+/* Lit in the frame the pointer reaches it, as a menu's row is. */
+.ul-glance-open:hover {
+  background-color: var(--hl);
+  color: var(--text);
+  transition-duration: 0s;
+}
+
+.ul-glance-open:hover svg {
+  color: var(--text);
+  transition-duration: 0s;
+}
+
+.ul-glance-open:active {
+  background-color: var(--fill-4);
+}
+
+.ul-glance-open:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+/* The side panel's Plan limits: the glance in a card, on the card's own padding. */
+.ul-rail {
+  padding: 14px;
+}
+
+.ul-rail .ul-glance {
+  gap: 12px;
+  min-width: 0;
+  padding: 0;
+}
+
+.ul-rail .ul-glance-head {
+  gap: 8px;
+  min-height: 20px;
+}
+
+/* ───────────── activity ───────────── */
+
+.ua-card {
+  padding: 16px 16px 14px;
+}
+
+.ua-figures {
+  display: flex;
+  align-items: flex-end;
+  gap: 32px;
+  min-width: 0;
+}
+
+.ua-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ua-figure-value {
+  white-space: nowrap;
+  font-size: var(--t-h2);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.ua-figure-aside {
+  margin-left: 10px;
+  white-space: nowrap;
+  font-size: var(--t-small);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
+  color: var(--text-3);
+}
+
+.ua-figure[data-quiet] .ua-figure-value {
+  color: var(--text-2);
+}
+
+.ua-figure-label {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.ua-grouping {
+  margin-left: auto;
+  align-self: flex-start;
+}
+
+.ua-scanning {
+  font-size: var(--t-small);
+}
+
+.ua-chart,
+.ua-tip {
+  --ua-tone-0: rgb(242 241 238 / 0.86);
+  --ua-tone-other: rgb(255 255 255 / 0.13);
+}
+
+.ua-chart {
+  margin-top: 20px;
+}
+
+.ua-plot {
+  position: relative;
+  border-radius: var(--r-sm);
+  outline: none;
+}
+
+.ua-plot:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 6px;
+}
+
+.ua-plot svg {
+  display: block;
+  overflow: visible;
+}
+
+.ua-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.ua-base {
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+
+.ua-axis {
+  fill: var(--text-4);
+  font-size: var(--t-micro);
+  font-family: var(--font-sans);
+}
+
+.ua-bar {
+  opacity: 0.5;
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.ua-bar[data-on] {
+  opacity: 1;
+}
+
+.ua-bar-empty {
+  fill: var(--fill-2);
+}
+
+.ua-dither-ground {
+  fill: rgb(242 241 238 / 0.1);
+}
+
+.ua-dither-dot {
+  fill: rgb(242 241 238 / 0.8);
+}
+
+.ua-xlabels {
+  position: relative;
+  height: 16px;
+  margin-top: 7px;
+}
+
+.ua-xlabel {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: var(--t-micro);
+  color: var(--text-4);
+  white-space: nowrap;
+  transition: color var(--d-1) var(--ease);
+}
+
+.ua-xlabel[data-on] {
+  color: var(--text-2);
+}
+
+.ua-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.ua-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 200px;
+}
+
+.ua-swatch {
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Hover / keyboard read-out above the plot, centred on the active bar (a portal: Activity.tsx). */
+.ua-tip-anchor {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.ua-tip {
+  z-index: var(--z-toast);
+  min-width: 176px;
+  max-width: 250px;
+  padding: 9px 12px 10px;
+  border-radius: var(--r-md);
+  pointer-events: none;
+  animation: fade-in var(--d-2) var(--ease-out);
+}
+
+.ua-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.ua-tip-today {
+  margin-left: auto;
+  color: var(--text-2);
+}
+
+.ua-tip-total {
+  margin-top: 3px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.ua-tip-unit {
+  font-size: var(--t-small);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
+  color: var(--text-3);
+}
+
+.ua-tip-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ua-tip-parts li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.ua-tip-parts li > .num {
+  margin-left: auto;
+  padding-left: 10px;
+  color: var(--text);
+}
+
+.ua-tip-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+  font-size: var(--t-micro);
+  color: var(--text-3);
+}
+
+/* Ranked lists. */
+.ua-lists {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.ua-list-title {
+  margin: 0 0 8px;
+  padding: 0 4px;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-3);
+}
+
+.ua-list-card {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+.ua-rank {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(64px, 26%) 56px 44px;
+  align-items: center;
+  gap: 14px;
+  min-height: 32px;
+  padding: 0 10px;
+  /* The card's corner less the 5px to its edge. */
+  border-radius: calc(var(--r-lg) - 5px);
+  text-align: left;
+}
+
+.ua-rank-label {
+  display: flex;
+  min-width: 0;
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.ua-rank-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ua-rank-mark {
+  flex: none;
+  color: var(--text-2);
+}
+
+.ua-rank-label .path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ua-rank-track {
+  height: 3px;
+  border-radius: 99px;
+  background-color: var(--fill-2);
+  overflow: hidden;
+}
+
+.ua-rank-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background-color: rgb(242 241 238 / 0.62);
+  transform-origin: left center;
+  transition: transform var(--d-4) var(--ease-out);
+}
+
+.ua-rank-value {
+  font-size: var(--t-ui);
+  color: var(--text-2);
+  text-align: right;
+}
+
+.ua-rank-share {
+  font-size: var(--t-small);
+  color: var(--text-3);
+  text-align: right;
+}
+
+/* The meter takes the ranks' column (same share of the card, same columns after it), so the meters
+   of the models, projects and sessions above one another start and end on one edge. */
+.ua-session {
+  grid-template-columns: 14px minmax(0, 1fr) minmax(64px, 26%) 56px 44px;
+  min-height: 44px;
+  width: 100%;
+}
+
+.ua-session.is-link {
+  cursor: pointer;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.ua-session.is-link:hover {
+  background-color: var(--fill-2);
+}
+
+.ua-session.is-link:active {
+  background-color: var(--fill-3);
+}
+
+.ua-session.is-link:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+.ua-session-mark {
+  color: var(--text-3);
+}
+
+.ua-session-text {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ua-session-path {
+  font-size: var(--t-small);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ua-more {
+  align-self: flex-start;
+  height: 28px;
+  margin: 2px 0 2px;
+  padding: 0 10px;
+  border-radius: calc(var(--r-lg) - 5px);
+  font-size: var(--t-small);
+  color: var(--text-3);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.ua-more:hover {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.ua-more:active {
+  background-color: var(--fill-3);
+  scale: var(--press);
+  transition-duration: var(--d-1), var(--d-1), 70ms;
+}
+
+.ua-more:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+.ul-empty {
+  margin: 0;
+  padding: 18px 16px;
+  font-size: var(--t-ui);
+  color: var(--text-3);
+  animation: var(--empty-in);
+}
+
+.ua-skel-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 120px;
+  margin-top: 22px;
+}
+
+.ua-skel-bars .skel {
+  flex: 1;
+}
+
+.ua-skel .ua-figure {
+  gap: 8px;
+}
+
+.ua-skel .skel {
+  display: block;
+}
+
+@container (max-width: 520px) {
+  .ua-figures {
+    flex-wrap: wrap;
+    gap: 18px 24px;
+  }
+  .ua-grouping {
+    margin-left: 0;
+    width: 100%;
+  }
+  .ua-rank {
+    grid-template-columns: minmax(0, 1fr) 56px 40px;
+  }
+  .ua-rank-track {
+    display: none;
+  }
+  .ua-session {
+    grid-template-columns: 14px minmax(0, 1fr) 56px 40px;
+  }
+}
+
+/* ── the overview: many accounts, one line each (Overview.tsx) ── */
+
+.ulo {
+  padding: 6px;
+  overflow: hidden;
+}
+
+.ulo-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 8px 10px;
+}
+
+.ulo-count {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.ulo-sort {
+  margin-left: auto;
+}
+
+.ulo-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ulo-row {
+  display: grid;
+  grid-template-columns: var(--ul-cols);
+  align-items: center;
+  column-gap: var(--ul-gap);
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  /* The card's corner less the 7px to its edge. */
+  border-radius: calc(var(--r-lg) - 7px);
+  text-align: left;
+  color: var(--text-2);
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.ulo-row:hover {
+  background-color: var(--fill-1);
+}
+
+/* An opened account: its row and its windows as one quiet block. */
+.ulo-item {
+  border-radius: calc(var(--r-lg) - 7px);
+  transition: background-color var(--d-2) var(--ease);
+}
+
+.ulo-item[data-open] {
+  background-color: var(--fill-1);
+}
+
+.ulo-item[data-open] > .ulo-row:hover {
+  background-color: transparent;
+}
+
+.ulo-row:focus-visible {
+  outline-offset: -1.5px;
+}
+
+.ulo-mark {
+  justify-self: center;
+}
+
+.ulo-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* A row with no short window leaves that column empty: the name runs into it, so a narrow dialog
+   does not cut "Claude Code" beside free room. The same beside a row's one word ("Reading"),
+   which then stands in the week's column alone. */
+.ulo-who:has(+ span:empty),
+.ulo-who:has(+ .ulo-none) {
+  grid-column: 2 / 4;
+}
+
+.ulo-who + span:empty {
+  display: none;
+}
+
+.ulo-who + .ulo-none {
+  grid-column: 4;
+}
+
+.ulo-name {
+  min-width: 0;
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.ulo-plan {
+  flex-shrink: 1;
+  min-width: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+/* The one account to reach for: a small ivory mark beside its name, nothing more. */
+.ulo-best {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background-color: var(--accent);
+}
+
+.ulo-cell {
+  display: grid;
+  grid-template-columns: var(--ul-cell-cols);
+  align-items: center;
+  column-gap: var(--ul-cell-gap);
+  min-width: 0;
+}
+
+.ulo-cell-tip {
+  display: grid;
+  min-width: 0;
+  outline: none;
+}
+
+.ulo-win {
+  font-size: var(--t-micro);
+  color: var(--text-3);
+  text-align: right;
+}
+
+.ulo-meter {
+  height: 3px;
+}
+
+.ulo-pct {
+  font-size: var(--t-small);
+  text-align: right;
+  color: var(--text-2);
+}
+
+/* The level is the meter's alone (as in a window's line). */
+
+.ulo-none {
+  grid-column: 3 / 5;
+  font-size: var(--t-small);
+  text-align: right;
+  color: var(--text-3);
+}
+
+.ulo-reset {
+  grid-column: 5;
+  font-size: var(--t-small);
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.ulo-caret {
+  color: var(--text-3);
+  opacity: 0;
+  transition:
+    opacity var(--d-1) var(--ease),
+    rotate var(--d-2) var(--ease-out);
+}
+
+.ulo-row:hover .ulo-caret,
+.ulo-row:focus-visible .ulo-caret,
+.ulo-item[data-open] .ulo-caret {
+  opacity: 1;
+}
+
+.ulo-item[data-open] .ulo-caret {
+  rotate: 180deg;
+}
+
+.ulo-item[data-state='cap'] .ulo-name,
+.ulo-item[data-state='off'] .ulo-name {
+  color: var(--text-2);
+}
+
+/* The group that is at or near a cap sits apart: a hairline and one quiet line of text. */
+.ulo-sep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 12px 10px 6px;
+  border-top: 1px solid var(--line);
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.ulo-detail {
+  overflow: hidden;
+}
+
+.ulo-cols {
+  display: grid;
+  grid-template-columns: var(--ul-cols);
+  column-gap: var(--ul-gap);
+  padding: 2px 10px 6px;
+  font-size: var(--t-micro);
+  color: var(--text-3);
+}
+
+.ulo-cols > :nth-child(1) {
+  grid-column: 5;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ── left across accounts, per agent, above the accounts and in their columns ── */
+
+.ult {
+  margin-bottom: 10px;
+  padding: 6px;
+}
+
+.ult-row {
+  display: grid;
+  grid-template-columns: var(--ul-cols);
+  align-items: center;
+  column-gap: var(--ul-gap);
+  height: 46px;
+  padding: 0 10px;
+}
+
+.ult-row + .ult-row {
+  border-top: 1px solid var(--line);
+}
+
+.ult-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ult-left {
+  align-self: flex-start;
+  max-width: 100%;
+  border-radius: 4px;
+  font-size: var(--t-small);
+  color: var(--text-2);
+  cursor: default;
+}
+
+.ult-figure {
+  color: var(--text);
+}
+
+.ult-left:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* Use credits at a limit: the switch, and one line on who decides (with the billing link). */
+.ul-credits {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ul-credits.acct-auto {
+  align-items: stretch;
+  gap: 4px;
+}
+
+.ul-credits-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.ul-credits-row .ul-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+}
+
+.ul-credits-note {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.ul-credits-note a {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: color var(--d-1) var(--ease);
+}
+
+.ul-credits-note a:hover,
+.ul-credits-note a:focus-visible {
+  color: var(--text);
+}
+
+/* Many accounts: one card, a switch per account in the overview's columns, one line on who decides. */
+.ul-credit-card {
+  margin-top: 10px;
+  padding: 6px 6px 12px;
+}
+
+.ul-credit-head {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 10px;
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.ul-credit-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.ul-credit-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--ul-gap, 12px);
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.ul-credit-row:hover {
+  background-color: var(--fill-1);
+}
+
+.ul-credit-card > .ul-credits-note {
+  margin-top: 6px;
+  padding: 0 10px;
+}
+
+/* Resets an account was granted, under the window they apply to; the confirmation replaces the line. */
+.ul-resets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: -8px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.ul-resets-count {
+  flex: 1;
+  min-width: 0;
+}
+
+.ul-resets-ask {
+  flex: 1 1 220px;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.ul-resets-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ul-resets-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+}
+
+.ul-resets[data-compact] {
+  margin-top: -6px;
+  font-size: var(--t-micro);
+}
+
+.ul-resets[data-compact] .ul-resets-ask {
+  flex-basis: 100%;
+}
+
+/* ── the table: every account by agent in one set of columns (LimitsTable.tsx) ── */
+
+.ulx {
+  --ulx-cell: clamp(64px, 13%, 104px);
+  --ulx-gap: 10px;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.ulx-row {
+  display: grid;
+  grid-template-columns: var(--ulx-cols);
+  align-items: center;
+  column-gap: var(--ulx-gap);
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  text-align: left;
+}
+
+.ulx-cols {
+  min-height: 24px;
+  font-size: var(--t-micro);
+  color: var(--text-3);
+}
+
+.ulx-col {
+  min-width: 0;
+}
+
+.ulx-col-end {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ulx-group + .ulx-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+/* An agent with several accounts heads its group: what is used across them, in the same columns. */
+.ulx-agent {
+  min-height: 36px;
+}
+
+.ulx-account {
+  grid-template-rows: 34px;
+  border-radius: calc(var(--r-lg) - 7px);
+  color: var(--text-2);
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.ulx-account:hover {
+  background-color: var(--fill-1);
+}
+
+.ulx-account:focus-visible {
+  outline-offset: -1.5px;
+}
+
+.ulx-item {
+  border-radius: calc(var(--r-lg) - 7px);
+  transition: background-color var(--d-2) var(--ease);
+}
+
+.ulx-item[data-open] {
+  background-color: var(--fill-1);
+}
+
+.ulx-item[data-open] > .ulx-account:hover {
+  background-color: transparent;
+}
+
+.ulx-mark {
+  justify-self: center;
+}
+
+.ulx-who {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ulx-name {
+  flex-shrink: 0;
+  max-width: 100%;
+  min-width: 0;
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.ulx-item[data-off] .ulx-name {
+  color: var(--text-2);
+}
+
+.ulx-plan,
+.ulx-age {
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  font-size: var(--t-small);
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.ulx-age {
+  flex-shrink: 0;
+}
+
+.ulx-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  align-items: center;
+  column-gap: 7px;
+  min-width: 0;
+}
+
+.ulx-meter {
+  height: 3px;
+}
+
+.ulx-pct {
+  font-size: var(--t-small);
+  text-align: right;
+  color: var(--text-2);
+}
+
+/* A window never read: a dash where its figure stands, never 0%. */
+.ulx-dash {
+  grid-column: 2;
+  font-size: var(--t-small);
+  text-align: right;
+  color: var(--text-4);
+}
+
+.ulx-word {
+  grid-column: span 2;
+  white-space: nowrap;
+  font-size: var(--t-small);
+  text-align: right;
+  color: var(--text-3);
+}
+
+.ulx-reset {
+  font-size: var(--t-small);
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.ulx-caret {
+  color: var(--text-3);
+  opacity: 0;
+  transition:
+    opacity var(--d-1) var(--ease),
+    rotate var(--d-2) var(--ease-out);
+}
+
+.ulx-account:hover .ulx-caret,
+.ulx-account:focus-visible .ulx-caret,
+.ulx-item[data-open] .ulx-caret {
+  opacity: 1;
+}
+
+.ulx-item[data-open] .ulx-caret {
+  rotate: 180deg;
+}
+
+/* A window on course to run out before its reset: one quiet line under the row's name. */
+.ulx-pace {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -6px 0 8px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.ulx-detail {
+  overflow: hidden;
+}
+
+/* What Sable does at a limit with the settings as they are: one line under the table. */
+.ulx-policy {
+  margin: 8px 10px 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+/* An agent head with nothing across its accounts lets its name run over the empty cells
+   (`data-bare`: no 5-hour figure beside the name, LimitsTable.tsx; no :has()). */
+.ulx-agent[data-bare] > .ulx-who {
+  grid-column: 2 / -3;
+}
+.ulx-agent[data-bare] > .ulx-who ~ span:empty {
+  display: none;
+}

@@ -1,0 +1,740 @@
+/* Markdown: reading type for assistant text. A calm column with an even rhythm: paragraphs a
+   breath apart, headings that open a section with room above and stay close to what they head,
+   quiet structure (dots, hairlines, wells) that never competes with the words. */
+
+.md {
+  --md-fg: color-mix(in oklab, var(--text) 86%, var(--text-2));
+  --md-gap: 0.86em;
+  /* Half a line: list dots and checks sit on the first line's middle. */
+  --md-half: 0.82em;
+  font-size: var(--t-body);
+  line-height: 1.64;
+  letter-spacing: -0.003em;
+  color: var(--md-fg);
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+:where(.md) :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre) {
+  margin: 0;
+}
+
+.md > * + * {
+  margin-top: var(--md-gap);
+}
+
+.md strong {
+  font-weight: var(--w-semi);
+  color: var(--text);
+}
+
+.md em {
+  font-style: italic;
+  font-variation-settings: 'wdth' 100;
+}
+
+.md del {
+  color: var(--text-3);
+  text-decoration-color: var(--text-4);
+}
+
+/* ── headings: one clear scale, tight, with the room above them ── */
+
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.28;
+  text-wrap: balance;
+}
+
+.md h1 {
+  font-size: 22px;
+  letter-spacing: -0.024em;
+}
+
+.md h2 {
+  font-size: 17.5px;
+  letter-spacing: -0.017em;
+}
+
+.md h3 {
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.md h4,
+.md h5,
+.md h6 {
+  font-size: var(--t-body);
+  letter-spacing: -0.004em;
+}
+
+/* h5 and h6 step back: a label over a short block, not a section. */
+.md h5,
+.md h6 {
+  color: var(--text-2);
+}
+
+.md > * + h1 {
+  margin-top: 1.9em;
+}
+
+.md > * + h2 {
+  margin-top: 1.85em;
+}
+
+.md > * + :is(h3, h4, h5, h6) {
+  margin-top: 1.45em;
+}
+
+/* An answer that opens with its title: the title is the answer's head, with a little more room under it. */
+.md > h1 + * {
+  margin-top: 0.7em;
+}
+
+.md > h2 + * {
+  margin-top: 0.55em;
+}
+
+.md > :is(h3, h4, h5, h6) + * {
+  margin-top: 0.42em;
+}
+
+/* ── inline ── */
+
+/* A chip that breaks across lines is cut at the break (slice), not closed on each line: the line
+   breaker does not reserve a cloned end padding, so a closed piece at a line's end reached past
+   the column's edge. */
+.md-code {
+  font-family: var(--font-mono);
+  font-size: 0.857em;
+  font-variant-ligatures: none;
+  padding: 0.12em 0.38em;
+  border-radius: var(--r-xs);
+  color: var(--text);
+  background-color: var(--fill-2);
+  overflow-wrap: anywhere;
+}
+
+.md :is(h1, h2, h3, h4) .md-code {
+  font-size: 0.84em;
+  font-weight: 450;
+}
+
+.md-link {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--text) 32%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  border-radius: 3px;
+  transition: text-decoration-color var(--d-1) var(--ease);
+}
+
+.md-link[href] {
+  cursor: pointer;
+}
+
+.md-link[href]:hover {
+  text-decoration-color: var(--text);
+}
+
+/* A linked code chip shows it with a firmer fill instead of an underline. */
+.md-link:has(> .md-code:only-child) {
+  text-decoration: none;
+}
+
+.md-link .md-code {
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.md-link[href]:hover .md-code {
+  background-color: var(--fill-4);
+}
+
+/* A file the answer names in prose (lib/file-links.tsx): a dotted underline. Click previews it,
+   Ctrl+click opens it. */
+a.md-file {
+  cursor: pointer;
+}
+
+a.md-link.md-file {
+  text-decoration-style: dotted;
+}
+
+a.md-file:focus-visible,
+.md-fileref:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* A file the answer names as code: a chip in the interface face (its kind, the folder dim, the
+   name regular) that opens on click like any file link. */
+.md-fileref {
+  padding: 0.14em 0.42em 0.14em 0.36em;
+  border-radius: var(--r-ctl-xs);
+  font-size: 0.93em;
+  font-weight: var(--w-medium);
+  color: var(--text);
+  text-decoration: none;
+  background-color: var(--fill-2);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.md-fileref:hover {
+  background-color: var(--fill-4);
+}
+
+.md-fileref-icon {
+  display: inline-block;
+  margin-right: 0.36em;
+  vertical-align: -0.1em;
+  color: var(--text-3);
+  transition: color var(--d-1) var(--ease);
+}
+
+.md-fileref:hover .md-fileref-icon {
+  color: var(--text-2);
+}
+
+.md-fileref-dir {
+  font-weight: var(--w-regular);
+  color: var(--text-3);
+}
+
+.md-img {
+  display: inline-block;
+  max-width: 100%;
+  /* Every picture in an answer at one calm size: never taller than this, its shape kept. */
+  max-height: var(--pic-max-h, 420px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--r-lg);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+  vertical-align: middle;
+}
+
+/* ── lists: a small dot on the first line's middle, numbers in quiet figures ── */
+
+.md ul,
+.md ol {
+  padding-left: 1.5em;
+}
+
+.md ul {
+  list-style: none;
+}
+
+.md ol {
+  list-style: decimal;
+}
+
+.md li {
+  position: relative;
+  padding-left: 0.15em;
+}
+
+.md ul > li::before {
+  content: '';
+  position: absolute;
+  left: -0.92em;
+  top: calc(var(--md-half) - 2.5px);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: var(--text-3);
+}
+
+/* One level in: a short dash. */
+.md li ul > li::before {
+  top: calc(var(--md-half) - 0.75px);
+  width: 6px;
+  height: 1.5px;
+  border-radius: 1px;
+}
+
+.md ol > li::marker {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--w-medium);
+  font-size: 0.93em;
+}
+
+.md li + li {
+  margin-top: 0.36em;
+}
+
+.md li > ul,
+.md li > ol {
+  margin-top: 0.36em;
+}
+
+/* A list right under the line that leads into it ("The flow:") reads as one thought. */
+.md > p + :is(ul, ol) {
+  margin-top: 0.55em;
+}
+
+.md [data-loose] > li + li {
+  margin-top: 0.7em;
+}
+
+.md li > p + p,
+.md li > p + ul,
+.md li > p + ol,
+.md li > * + .cb,
+.md li > .cb + * {
+  margin-top: 0.55em;
+}
+
+.md li > span + .cb {
+  display: block;
+}
+
+.md li > .cb {
+  margin-top: 0.55em;
+  margin-bottom: 0.2em;
+}
+
+.md .md-task {
+  display: flex;
+  gap: 0.6em;
+  margin-left: -1.5em;
+  padding-left: 0;
+}
+
+.md .md-task::before {
+  display: none;
+}
+
+.md-check {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin-top: calc(var(--md-half) - 7.5px);
+  border: 1px solid var(--line-3);
+  border-radius: 4px;
+  background-color: transparent;
+  color: var(--text-inverse);
+}
+
+.md-task[data-checked] .md-check {
+  border-color: transparent;
+  background-color: var(--text);
+}
+
+.md-task-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.md-task[data-checked] .md-task-body {
+  color: var(--text-2);
+}
+
+/* ── blocks ── */
+
+.md blockquote {
+  padding: 1px 0 1px 15px;
+  color: var(--text-2);
+  box-shadow: inset 2px 0 0 var(--line-3);
+}
+
+.md blockquote > * + * {
+  margin-top: 0.6em;
+}
+
+.md blockquote strong {
+  color: var(--text);
+}
+
+/* GitHub's alerts (> [!NOTE]): a quiet card, the kind named in its head. No colour. */
+.md-callout {
+  padding: 11px 15px 12px;
+  border-radius: var(--r-lg);
+  background-color: var(--fill-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.md-callout-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+  font-size: var(--t-ui);
+  font-weight: var(--w-semi);
+  color: var(--text);
+}
+
+.md-callout-head svg {
+  color: var(--text-2);
+}
+
+.md-callout > * + * {
+  margin-top: 0.6em;
+}
+
+.md-callout > .md-callout-head + * {
+  margin-top: 0;
+}
+
+.md > .md-callout {
+  margin-top: 1.05em;
+}
+
+.md > .md-callout + * {
+  margin-top: 1.05em;
+}
+
+.md hr {
+  height: 1px;
+  border: 0;
+  margin: 1.6em 0;
+  background: var(--line-2);
+}
+
+/* The same space above the rule as below it, whatever stands before it: the spacing rules of a
+   code block or a callout (`.md > .cb + *`) would otherwise set its top. */
+.md > hr:not(:first-child) {
+  margin-top: 1.6em;
+}
+
+.md > hr + * {
+  margin-top: 0;
+}
+
+.md > .cb {
+  margin-top: 1em;
+}
+
+.md > .cb + * {
+  margin-top: 1em;
+}
+
+.md-raw {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  color: var(--text-2);
+  white-space: pre-wrap;
+}
+
+/* Tables scroll sideways inside a soft well instead of squeezing the column. A long one also
+   scrolls down inside the well, under a header that stays. */
+.md-tablewrap {
+  position: relative;
+  min-width: 0;
+  timeline-scope: --md-table-x;
+}
+
+/* A table wider than the column fades at its right edge until it is scrolled to the end, so the
+   cut reads as "more this way". Driven by the table's own scroll (no listener): a table that fits
+   has no scroll timeline, and the fade stays at its resting opacity of 0. */
+.md-table.hscroll {
+  scroll-timeline: --md-table-x inline;
+}
+
+.md-tablewrap::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 48px;
+  border-radius: 0 var(--r-lg) var(--r-lg) 0;
+  background: linear-gradient(to right, rgb(9 9 11 / 0), rgb(9 9 11 / 0.92));
+  pointer-events: none;
+  opacity: 0;
+  animation: md-table-edge linear both;
+  animation-timeline: --md-table-x;
+}
+
+@keyframes md-table-edge {
+  0%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.md-table {
+  border-radius: var(--r-lg);
+  background-color: rgb(0 0 0 / 0.2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.md-table[data-tall] {
+  max-height: 480px;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+}
+
+.md-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  /* Opaque: rows pass beneath it. The well's tone over the sheet. */
+  background-color: #0b0b0d;
+}
+
+.md-table .num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Copy as Markdown or CSV: on hover, straddling the top hairline like a widget's bar. */
+.md-table-copy {
+  position: absolute;
+  top: -12px;
+  right: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 8px;
+  border-radius: 99px;
+  border: 1px solid var(--line-2);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+  background: var(--grain) 0 0 / var(--grain-size), var(--glass-strong);
+  box-shadow: var(--shadow-pop);
+  opacity: 0;
+  transform: translateY(2px);
+  pointer-events: none;
+  transition:
+    opacity var(--d-2) var(--ease),
+    transform var(--d-2) var(--ease-out),
+    color var(--d-1) var(--ease);
+}
+
+.md-tablewrap:hover > .md-table-copy,
+.md-tablewrap:focus-within > .md-table-copy,
+.md-table-copy[data-state='open'],
+.md-table-copy[data-copied] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.md-table-copy:hover,
+.md-table-copy[data-state='open'] {
+  color: var(--text);
+}
+
+.md-table-copy[data-copied] {
+  color: var(--green);
+}
+
+.md > .md-tablewrap {
+  margin-top: 1.05em;
+}
+
+.md > .md-tablewrap + * {
+  margin-top: 1.05em;
+}
+
+/* A heading after a block opens its section with the same room as after a paragraph (the blocks'
+   own gap below would pull it up against the table or the code before it). */
+.md > :is(.md-tablewrap, .cb, .md-callout, .gw, .mm) + h1 {
+  margin-top: 1.9em;
+}
+
+.md > :is(.md-tablewrap, .cb, .md-callout, .gw, .mm) + h2 {
+  margin-top: 1.85em;
+}
+
+.md > :is(.md-tablewrap, .cb, .md-callout, .gw, .mm) + :is(h3, h4, h5, h6) {
+  margin-top: 1.45em;
+}
+
+/* A block right under its heading (a table, code, a note) stays with it, as a paragraph does. */
+.md > :is(h1, h2) + :is(.md-tablewrap, .cb, .md-callout) {
+  margin-top: 0.75em;
+}
+
+.md > :is(h3, h4, h5, h6) + :is(.md-tablewrap, .cb, .md-callout) {
+  margin-top: 0.6em;
+}
+
+/* Widgets and diagrams in an answer get room for their bar above. */
+.md > .gw,
+.md > .mm {
+  margin-top: 1.25em;
+}
+
+.md > .gw + *,
+.md > .mm + * {
+  margin-top: 1.1em;
+}
+
+.md-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-ui);
+  line-height: 1.5;
+}
+
+.md-table th,
+.md-table td {
+  padding: 9px 16px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-table :is(th, td):first-child {
+  padding-left: 16px;
+}
+
+.md-table th {
+  padding-top: 10px;
+  padding-bottom: 9px;
+  font-weight: var(--w-medium);
+  color: var(--text-3);
+  font-size: var(--t-small);
+  white-space: nowrap;
+  box-shadow: inset 0 -1px 0 var(--line-2);
+}
+
+.md-table td {
+  border-top: 1px solid var(--line);
+  min-width: 72px;
+  max-width: 34em;
+}
+
+.md-table td.num {
+  min-width: 0;
+}
+
+/* A column of prose: wide enough to read in two or three lines, then the table scrolls sideways. */
+.md-table th.wide {
+  min-width: 16em;
+}
+
+.md-table tbody tr {
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.md-table tbody tr:hover {
+  background-color: rgb(255 255 255 / 0.018);
+}
+
+.md-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.md-table .md-code {
+  overflow-wrap: normal;
+}
+
+.md-table th:empty {
+  padding: 0;
+  border: 0;
+}
+
+/* ── streaming ── */
+
+/* The write head: zero width, so a line never wraps for it. The newest words resolve out of the
+   ground in dither: a short feather of the app's ordered dither in the stage colour lies over
+   them (a little over half at the head, thinning to nothing three words back) and moves on with the head, so text arrives
+   through the same material as everything else, with one element per answer rather than an
+   animation per word. The head itself is one lit cell. It is still: it enters once with the first
+   words, rests (dims, and the feather lifts) when the stream pauses, and leaves when it ends.
+   Opacity and transform only, nothing reflows. */
+.md-caret {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 1em;
+  vertical-align: baseline;
+}
+
+.md-caret::before {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: -0.3em;
+  width: 48px;
+  height: 1.6em;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'48'%20height%3D'8'%20shape-rendering%3D'crispEdges'%3E%3Cpath%20fill%3D'%230c0c0e'%20d%3D'M0%200h2v2h-2zM4%200h2v2h-2zM4%204h2v2h-2zM8%200h2v2h-2zM12%200h2v2h-2zM12%204h2v2h-2zM16%200h2v2h-2zM20%200h2v2h-2zM18%202h2v2h-2zM16%204h2v2h-2zM20%204h2v2h-2zM22%206h2v2h-2zM24%200h2v2h-2zM28%200h2v2h-2zM26%202h2v2h-2zM24%204h2v2h-2zM28%204h2v2h-2zM30%206h2v2h-2zM32%200h2v2h-2zM34%200h2v2h-2zM36%200h2v2h-2zM34%202h2v2h-2zM38%202h2v2h-2zM32%204h2v2h-2zM36%204h2v2h-2zM38%204h2v2h-2zM34%206h2v2h-2zM38%206h2v2h-2zM40%200h2v2h-2zM42%200h2v2h-2zM44%200h2v2h-2zM42%202h2v2h-2zM46%202h2v2h-2zM40%204h2v2h-2zM44%204h2v2h-2zM46%204h2v2h-2zM42%206h2v2h-2zM46%206h2v2h-2z'%2F%3E%3C%2Fsvg%3E");
+  background-size: 48px 8px;
+  image-rendering: pixelated;
+  pointer-events: none;
+  transition: opacity 260ms var(--ease);
+}
+
+.md-caret::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  bottom: 0.24em;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--text);
+  opacity: 0.9;
+  transition:
+    opacity 240ms var(--ease),
+    transform 240ms var(--ease-out);
+}
+
+/* The first words of an answer: the cell drops in. */
+.md[data-head] > :first-child .md-caret::after {
+  animation: md-head-in 260ms var(--ease-out) backwards;
+}
+
+@keyframes md-head-in {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+/* A pause (a tool is running, the model is thinking): the head rests. No blink. */
+.md[data-head='rest'] .md-caret::before {
+  opacity: 0;
+}
+
+.md[data-head='rest'] .md-caret::after {
+  opacity: 0.38;
+  transform: scale(0.84);
+}
+
+.md[data-head='out'] .md-caret::before,
+.md[data-head='out'] .md-caret::after {
+  opacity: 0;
+}
+
+.md[data-head='out'] .md-caret::after {
+  transform: translateX(7px) scale(0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-caret::before {
+    display: none;
+  }
+
+  .md[data-head] > :first-child .md-caret::after {
+    animation: none;
+  }
+}
+
+/* A long text's pieces (Markdown.tsx, md-pieces.ts): each a box of its own that skips layout and
+   paint while out of view, standing in for its estimated height until it has been laid out once.
+   It is an `.md` itself, so the block rules hold inside it; between two pieces, the paragraph gap. */
+.md-piece {
+  content-visibility: auto;
+}

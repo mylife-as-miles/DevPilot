@@ -1,0 +1,346 @@
+/*
+ * Sable design tokens.
+ *
+ * Direction: ink and light. The interface is monochrome: ink surfaces, ivory text. Colour lives
+ * only in the backdrop and in a few tiny marks that mean something (amber = waiting on you,
+ * red = error, green/red numbers in diffs). In-flow surfaces are flat; depth comes from layering
+ * (each layer one small step lighter) and from light that reacts: hairlines that are almost
+ * invisible at rest brighten near the pointer ([data-spot], ui/spot.ts). What floats (the
+ * composer, menus, popovers, dialogs, toasts) is glass: a frosted ink fill, one even hairline rim
+ * all the way round, a layered shadow, a faint static grain. Controls are flat: a fill step and an
+ * even hairline, never a bevel. Small accents use a monochrome dither. Never gaudy: no gloss, no
+ * glint, no colour.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* ── ink: canvas & surfaces, one small step per layer ──
+     The window's body (--shell: the sidebar and the frame between the sheets) is one clear step
+     above the sheets (--sheet: the stage and the side panel), which are wells of the deepest ink in
+     it, where the field's light lives. Panels are the steps above a sheet; what floats is glass. */
+  --bg: #070708;
+  --sheet: #0c0c0e;
+  --shell: #141417;
+  --panel: #121214;
+  --panel-2: #18181b;
+  --panel-3: #1f1f23;
+  --panel-4: #27272c;
+
+  /* Fills for hover / selected, laid over any surface. */
+  --fill-1: rgb(255 255 255 / 0.035);
+  --fill-2: rgb(255 255 255 / 0.06);
+  --fill-3: rgb(255 255 255 / 0.09);
+  --fill-4: rgb(255 255 255 / 0.125);
+  /* The highlighted row in a menu or list: one step lighter, never darker. */
+  --hl: var(--fill-2);
+  /* Deprecated alias (was a darker "pressed" fill); use --hl. */
+  --recess: var(--hl);
+
+  /* Hairlines: almost invisible at rest. --line separates, --line-2 outlines a control or a floating layer. */
+  --line: rgb(255 255 255 / 0.06);
+  --line-2: rgb(255 255 255 / 0.09);
+  --line-3: rgb(255 255 255 / 0.15);
+  /* The reactive hairline under the pointer (see [data-spot] in ui.css). */
+  --spot: rgb(255 255 255 / 0.3);
+  --spot-r: 140px;
+
+  /* ── text ── */
+  --text: #f2f1ee;
+  --text-2: #aeada9;
+  --text-3: #7a7975;
+  --text-4: #54534f;
+  /* The dimmest words on the window's body (the sidebar's times and counts): a hair up, so they
+     read there as --text-4 does on a sheet. */
+  --text-4-shell: #5a5955;
+  --text-inverse: #0a0a0b;
+
+  /* ── colour: the backdrop and meaningful marks only ──
+     Amber = waiting on you, red = error, green/red = diff numbers. The other hues belong to the
+     backdrop (art/) and the agent marks; never use them on chrome. */
+  --ember: oklch(0.76 0.165 48);
+  --amber: oklch(0.84 0.135 82);
+  --rose: oklch(0.74 0.16 8);
+  --red: oklch(0.71 0.175 24);
+  --violet: oklch(0.74 0.14 300);
+  --iris: oklch(0.73 0.135 274);
+  --blue: oklch(0.77 0.115 245);
+  --mint: oklch(0.84 0.13 160);
+  --green: oklch(0.8 0.15 150);
+
+  --ember-dim: oklch(0.76 0.165 48 / 0.14);
+  --amber-dim: oklch(0.84 0.135 82 / 0.12);
+  --red-dim: oklch(0.71 0.175 24 / 0.13);
+  --violet-dim: oklch(0.74 0.14 300 / 0.14);
+  --iris-dim: oklch(0.73 0.135 274 / 0.15);
+  --blue-dim: oklch(0.77 0.115 245 / 0.14);
+  --green-dim: oklch(0.8 0.15 150 / 0.13);
+
+  --add: var(--green);
+  --add-bg: oklch(0.8 0.15 150 / 0.1);
+  --add-bg-strong: oklch(0.8 0.15 150 / 0.2);
+  --del: var(--red);
+  --del-bg: oklch(0.71 0.175 24 / 0.1);
+  --del-bg-strong: oklch(0.71 0.175 24 / 0.2);
+
+  /* Accent is neutral: the interface never takes the agent's colour (its mark keeps its own). */
+  --accent: var(--text);
+  --accent-dim: var(--fill-2);
+
+  /* Focus: neutral ivory at reduced strength. */
+  --focus: rgb(242 241 238 / 0.5);
+  --focus-field: rgb(242 241 238 / 0.28);
+
+  /* ── type ── */
+  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+
+  --t-micro: 11.5px;
+  --t-small: 12px;
+  --t-ui: 13px;
+  --t-body: 14px;
+  --t-lead: 15.5px;
+  --t-h3: 19px;
+  --t-h2: 24px;
+  --t-h1: 32px;
+  --t-display: 42px;
+
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-semi: 580;
+  --w-bold: 660;
+
+  /* ── shape: one family of corners ──
+     A thing has the radius of its kind. What nests in a rounded surface within 8px of its edge
+     takes that surface's radius less its distance to the edge, written as a calc on the holder's
+     token (never under 4px); nothing in flow is rounder than what holds it.
+     5 marks in a line of text (inline code, a key, a badge) · 8 controls, fields and list rows
+     (26px and 22px controls: --r-ctl-sm, --r-ctl-xs below) · 10 wells set into a card or a panel
+     · 12 cards in flow, and the rows of a floating pane · 14 the sheets (stage, side panel) and
+     cards that hold a well · 16 glass that floats (menus, popovers, the palette, dialogs; rows
+     12 at 4px) · 20 the composer's pane and its key, the triage deck's cards. */
+  --r-xs: 5px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-xl: 14px;
+  --r-float: 16px;
+  --r-2xl: 18px;
+  --r-pane: 20px;
+  --r-pill: 999px;
+
+  /* ── depth: in-flow surfaces cast nothing; floating layers cast one soft shadow ──
+     Floating layers use --shadow-glass (below). --shadow-pop is for what is lifted in flow (a row in
+     the hand) and the small hover bars inside scrolling content, which never wear the rim. */
+  --shadow-pop: 0 12px 32px -12px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(0 0 0 / 0.35);
+  --shadow-composer: 0 18px 44px -18px rgb(0 0 0 / 0.75);
+
+  /* Floating layers: frosted ink and a faint static grain (their rim and depth: "glass" below). */
+  --glass: rgb(20 20 23 / 0.88);
+  --glass-strong: rgb(22 22 25 / 0.95);
+  /* Glass without its blur (shed under load) must hide what is behind it completely. */
+  --glass-solid: rgb(22 22 25);
+  --glass-menu: rgb(23 23 27 / 0.78);
+  /* A plain inset hairline for a floating layer that is not glass (a drag label, a row in the hand). */
+  --glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.075);
+  --blur: blur(22px) saturate(150%);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.08 0 0 0 -0.035'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain-size: 160px 160px;
+
+  /* ── glass: what floats (see "material: glass" in ui.css) ──
+     The composer, menus, popovers, dialogs and toasts. Calm, even, precise: a frosted fill, one
+     1px rim that reads the same on all four sides and round every corner, and depth from the
+     shadow alone. No glint, no bright corner, no sheen under the top edge. All static paint;
+     nothing here animates. Monochrome: the only colour is what shows through from the field. */
+  /* The rim's fill: one even hairline, one tone all the way round. (It was a breath lighter at the
+     top; measured at 1.25 that read as a top edge 10 to 15% brighter than the bottom.) */
+  --rim-light: rgb(255 255 255 / 0.094);
+  /* The composer's rim, the same strength all the way round at any display scale. A ring 1 CSS px
+     wide is 1.25 device px at 125%: Chromium snaps its straight edges to one whole, crisp device
+     pixel, while round its corners the same ring is anti-aliased and its light falls across two
+     pixels, often half and half where the curve runs nearly level, so no pixel there is as bright
+     as the edge's and the corners read thinner. Two device pixels always hold one whole pixel at
+     any angle and any offset. So where one CSS px is less than two device px the ring is two
+     device px wide (--rim-w) and its fill is thinned by the same factor (--rim-k, 1px over the
+     width): it holds the light of a 1px hairline, evenly. Below 2 device px only; at 2x and above
+     1px is already two. That includes 100%, the commonest scale: the composer's ring is a path,
+     anti-aliased where the pane stands, and the pane seldom stands on whole pixels (an odd stage
+     width puts it half a pixel off), so a ring of one device pixel fell across two at half
+     strength on some edges and stood crisp on the others (measured: an edge at 62% of the mean
+     beside one at 119%). (Settings' interface size zooms the root: there the ring is a little
+     wider than two device px, which keeps it even.) */
+  --rim-w: 1px;
+  --rim-k: 1;
+  --rim-hair: rgb(255 255 255 / calc(0.094 * var(--rim-k)));
+  /* The pane's thickness: a faint glow just inside the rim, the same all the way round. */
+  --rim-inner: inset 0 0 12px 0 rgb(255 255 255 / 0.02);
+  /* The composer's pane over the field: one even frosted fill, thin enough for the field's colour. */
+  --glass-pane: rgb(15 15 18 / 0.6);
+  /* What focus lays under the composer's content: a little more ink, so the words sit calmer.
+     Never lighter. */
+  --glass-pane-lift: rgb(9 9 11 / 0.14);
+  /* The pane without its blur (shed under load): the tone --glass-pane has over the bare stage
+     (--sheet), opaque. Never the lighter --glass-solid: the bar must not turn pale under load. */
+  --glass-pane-solid: rgb(14 14 16);
+  --blur-pane: blur(22px) saturate(150%);
+  /* Depth: a dark contact line that sharpens the rim evenly, a tight near shadow, a wide soft one. */
+  --shadow-glass: 0 0 0 1px rgb(0 0 0 / 0.42), 0 2px 5px -1px rgb(0 0 0 / 0.38), 0 14px 34px -12px rgb(0 0 0 / 0.72), 0 34px 70px -34px rgb(0 0 0 / 0.6);
+  /* What focus adds under the composer (its own layer, faded in; never an animated shadow). */
+  --shadow-glass-lift: 0 22px 48px -16px rgb(0 0 0 / 0.78), 0 44px 90px -40px rgb(0 0 0 / 0.6);
+  /* The composer's own depth. It lies on the field, so it casts far less than a menu does: the
+     contact line, a short near shadow and one soft shadow that stays under the pane, so the
+     field keeps its colour round the bar. Focus adds nothing outside the pane (the composer does
+     not use --shadow-glass-lift). The layers one by one, for the cove's corner (composer.css). */
+  --pane-contact: 0 0 0 1px rgb(0 0 0 / 0.42);
+  --pane-near: 0 1px 3px -1px rgb(0 0 0 / 0.3);
+  --pane-far: 0 9px 20px -14px rgb(0 0 0 / 0.46);
+  --shadow-pane: var(--pane-contact), var(--pane-near), var(--pane-far);
+  /* The reactive hairline on glass: the same rim, a little brighter near the pointer and fading
+     out wide, so it never reads as a second line. */
+  --spot-glass: rgb(255 255 255 / 0.12);
+  --spot-glass-r: 240px;
+  /* A tooltip is too small and too frequent for a rim layer: the same even hairline, contact line
+     and a short drop in one box-shadow. */
+  --shadow-tip: inset 0 0 0 1px rgb(255 255 255 / 0.075), 0 0 0 1px rgb(0 0 0 / 0.42), 0 5px 14px -5px rgb(0 0 0 / 0.7);
+
+  /* ── controls with a fill of their own: flat and precise (see "material: flat controls" in ui.css) ──
+     The toolbar's disc and mode chip, a segmented control's pill, a selected row's pill. A fill
+     step and one even hairline; held, open or on is the next fill step and the small give in
+     scale, and the hairline steps up with it. No top light, no inner shade, no contact shadow. */
+  --press-up: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  --press-down: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  /* A track a part travels in (a switch, a segmented control): a darker fill with the same hairline. */
+  --press-well: inset 0 0 0 1px rgb(255 255 255 / 0.05);
+  /* The ivory key (send, stop, the compare handle): a flat ivory face and a short soft drop that
+     sets it on the glass. Held, the drop shortens with the give in scale. */
+  --key-up: 0 1px 2px 0 rgb(0 0 0 / 0.36), 0 4px 10px -4px rgb(0 0 0 / 0.5);
+  --key-down: 0 1px 1px 0 rgb(0 0 0 / 0.4);
+  /* A small ivory part that slides (a switch's thumb, the slider's thumb): a short drop, nothing else. */
+  --thumb-up: 0 1px 2px 0 rgb(0 0 0 / 0.35);
+
+  /* ── dither: the house texture for small accents (white pixels; set strength with opacity) ──
+     --dither-fade runs dense to empty, left to right (24 x 4 cells); -50 and -25 are flat tones.
+     Draw cells 2px wide: background-size var(--dither-fade-size) and image-rendering: pixelated. */
+  --dither-fade: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='4' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM10 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM16 0h1v1h-1zM18 0h1v1h-1zM20 0h1v1h-1zM0 1h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM7 1h1v1h-1zM9 1h1v1h-1zM11 1h1v1h-1zM13 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM10 2h1v1h-1zM12 2h1v1h-1zM14 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM5 3h1v1h-1zM7 3h1v1h-1zM9 3h1v1h-1zM11 3h1v1h-1zM15 3h1v1h-1z'/%3E%3C/svg%3E");
+  --dither-50: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h1v1h-1zM2 0h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM1 3h1v1h-1zM3 3h1v1h-1z'/%3E%3C/svg%3E");
+  --dither-25: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h1v1h-1zM2 0h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1z'/%3E%3C/svg%3E");
+  /* A short dense-to-empty edge in 1px cells (8 x 4), for the leading edge of meters. */
+  --dither-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='4' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM4 0h1v1h-1zM6 0h1v1h-1zM0 1h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM5 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM1 3h1v1h-1zM3 3h1v1h-1z'/%3E%3C/svg%3E");
+  --dither-fade-size: 48px 8px;
+  --dither-tone-size: 8px 8px;
+
+  /* ── motion: feedback within a frame, short transitions on opacity/transform/background only ── */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.5, 0, 0.9, 0.4);
+  --spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 18.4%, 1.077 20.4%, 1.121 22.8%, 1.149 25.7%, 1.159 29.6%, 1.14 34.9%, 1.079 43%, 1.04 48.3%, 1.016 53.4%, 0.999 61.6%, 0.995 71.2%, 1);
+  --d-1: 90ms;
+  --d-2: 120ms;
+  --d-3: 200ms;
+  --d-4: 340ms;
+
+  /* ── layout ── */
+  --sidebar-w: 268px;
+  --rail-w: 396px;
+  --gap: 8px;
+  --column: 760px;
+  --topbar-h: 44px;
+  /* Viewport units that stay true under Interface size (the root is zoomed, which scales vh/vw too). */
+  --vh: calc(1vh / var(--ui-zoom, 1));
+  --vw: calc(1vw / var(--ui-zoom, 1));
+
+  --z-pop: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+}
+
+/* Modes and kinds are told apart by icon and label, not hue. Only danger keeps its red. */
+[data-tone='ask'],
+[data-tone='edit'],
+[data-tone='plan'],
+[data-tone='auto'] {
+  --tone: var(--text-2);
+  --tone-dim: var(--fill-2);
+}
+[data-tone='danger'] {
+  --tone: var(--red);
+  --tone-dim: var(--red-dim);
+}
+
+/* The rim's width in whole device pixels (two) at the display scales Windows offers below 200%, 100% included. */
+@media (max-resolution: 1.04dppx) {
+  :root {
+    --rim-w: 2px;
+    --rim-k: 0.5;
+  }
+}
+@media (min-resolution: 1.05dppx) and (max-resolution: 1.15dppx) {
+  :root {
+    --rim-w: 1.8182px;
+    --rim-k: 0.55;
+  }
+}
+@media (min-resolution: 1.2dppx) and (max-resolution: 1.3dppx) {
+  :root {
+    --rim-w: 1.6px;
+    --rim-k: 0.625;
+  }
+}
+@media (min-resolution: 1.45dppx) and (max-resolution: 1.55dppx) {
+  :root {
+    --rim-w: 1.3333px;
+    --rim-k: 0.75;
+  }
+}
+@media (min-resolution: 1.7dppx) and (max-resolution: 1.8dppx) {
+  :root {
+    --rim-w: 1.1429px;
+    --rim-k: 0.875;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --d-1: 1ms;
+    --d-2: 1ms;
+    --d-3: 1ms;
+    --d-4: 1ms;
+  }
+}
+
+/* ── controls: one family (ui.css) ──
+   Every control steps through the same tones: rest, hover one fill step lighter, press one more,
+   and "on" (selected, open) at the press tone. A surface that is itself lit (a hovered row, a
+   card) shifts the scale up one step by redefining --ctl-hover / --ctl-press for what sits on it. */
+:root {
+  --ctl-h: 30px;
+  --ctl-h-sm: 26px;
+  --ctl-h-xs: 22px;
+  /* Radii by height, concentric with the 8px of a 30px control. */
+  --r-ctl: var(--r-sm);
+  --r-ctl-sm: 7px;
+  --r-ctl-xs: 6px;
+
+  --ctl-hover: var(--fill-2);
+  --ctl-press: var(--fill-3);
+  /* Press: a small give inside one frame; small square controls give a little more. */
+  --press: 0.97;
+  --press-icon: 0.94;
+  --ctl-disabled: 0.4;
+
+  /* Fields: a darker well. */
+  --well: rgb(0 0 0 / 0.22);
+  --well-strong: rgb(0 0 0 / 0.3);
+
+  /* Danger words (a red that reads as text on ink) and the faint red under a hovered danger control. */
+  --red-text: oklch(0.8 0.13 24);
+
+  /* Keyboard focus: the ring itself, and where it sits. Rows that fill their container draw it inside. */
+  --focus-w: 1.5px;
+  --focus-offset: 2px;
+  --focus-inset: -1.5px;
+
+  /* Scrollbars: thin, one quiet thumb tone everywhere (base.css .scroll uses the same value). */
+  --scrollbar: rgb(255 255 255 / 0.16);
+  --scrollbar-hover: rgb(255 255 255 / 0.3);
+}

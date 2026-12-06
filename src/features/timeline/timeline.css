@@ -1,0 +1,3007 @@
+/*
+ * The conversation timeline.
+ *
+ * Each item is a full-width row whose side padding centres the reading column. Rows
+ * carry their own vertical rhythm as padding (not margins), so `content-visibility`
+ * can skip settled rows without clipping their shadows.
+ */
+
+.tl {
+  --tl-foot: 30px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  /* The conversation ends a little above the composer's lower edge: what scrolls behind the
+     composer is hidden by it, never seen again in the strip under it. (The dock pads by 18px.) */
+  margin-bottom: var(--tl-foot);
+}
+
+.tl-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+  /* A scroll moves one composited layer: a long transcript is not re-layerized on every frame. */
+  will-change: scroll-position;
+  /* What scrolls under the dock ends where the dock's contents begin (--dock-cut, measured by the
+     dock from the stage's bottom edge, SessionView.tsx `dockTop`): no word stands behind the pane,
+     its strips or a prompt card, where the glass showed it half through; the pane is glass over
+     the field alone. A plain rectangle on the scroller's own clip: the layout and the follower are
+     untouched. */
+  clip-path: inset(0 0 max(0px, calc(var(--dock-cut, 0px) - var(--tl-foot))) 0);
+}
+
+/* Content dissolves under the top bar instead of being cut by it: an overlay in the stage colour (no mask on the scroller). */
+.tl::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 34px;
+  background: linear-gradient(to bottom, var(--sheet), transparent);
+  pointer-events: none;
+}
+
+/* The first message from home: the conversation fades in over the home screen while its field is
+   still leaving, and this fade would draw a dark band across the field under the top bar. It
+   waits until the home view has gone (by then it lies on its own colour: nothing to see). Home
+   marks the stage body while it stands there (Home.tsx): no :has() on the stage. */
+.stage-body[data-home] .tl::before {
+  opacity: 0;
+}
+
+.tl-scroll:focus-visible {
+  outline: none;
+}
+
+/* The bar ends where the dock begins (its tray and strips included): it ran on down beside the
+   tray and the composer, a thumb drawn over what floats there. The scroller itself still reaches
+   behind the dock (what scrolls passes behind the pane's upper part). */
+.tl-scroll::-webkit-scrollbar-track {
+  margin-bottom: max(0px, calc(var(--dock-h, 150px) - var(--tl-foot)));
+}
+
+.tl-content {
+  --gutter: max(24px, calc((100% - var(--column)) / 2));
+  container: tl / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 30px 0 calc(var(--dock-h, 150px) - 4px);
+}
+
+.tl-content[data-empty] {
+  justify-content: center;
+  align-items: center;
+}
+
+/* The spacers for turns not built yet (TurnView `TurnList`): should the reader get there first, the
+   conversation's quiet skeleton, one view of it held at the top of the view while the spacer
+   passes (sticky), never an empty band. Off screen the spacer skips its contents' rendering, so
+   the skeleton's sweep costs nothing there. Its measures are the veil's waiting lines (app.css
+   `.stage-wait`), on the column's text edge. */
+.tl-older,
+.tl-gap {
+  flex-shrink: 0;
+  content-visibility: auto;
+}
+
+.tl-skel {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  height: min(100%, 1600px);
+  padding: 30px var(--gutter) 0;
+  overflow: hidden;
+}
+
+.tl-skel-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  flex-shrink: 0;
+}
+
+.tl-skel-card {
+  align-self: flex-end;
+  width: 46%;
+  height: 40px;
+  border-radius: var(--r-xl);
+}
+
+.tl-skel-card[data-short] {
+  width: 28%;
+}
+
+.tl-skel-text {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.tl-skel-text > .skel {
+  height: 9px;
+}
+
+/* A conversation not in the window yet (Timeline.tsx `Reading`): the veil's waiting state in flow,
+   at the column's top where `.stage-wait` stands (the content's own 30px above it). Opacity only. */
+.tl-wait {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding: 0 var(--gutter);
+}
+
+.tl-empty {
+  color: var(--text-3);
+  font-size: var(--t-ui);
+  /* Late on purpose: a session started from home has its first message on the way, and this
+     sentence must not flash before it lands. */
+  animation: fade-in var(--d-4) var(--ease) 900ms backwards;
+}
+
+/* A widget that arrives whole opens from nothing to its height. An answer that follows it within a
+   moment waits out of the flow until the widget has drawn, then fades in once it has opened, at its
+   final place: nothing slides down under the reader. Fresh items only (history never hides). The
+   widget marks its item while it waits (WidgetFrame.tsx `data-gw-wait`, in place of a :has()). */
+.tl-item[data-k='widget'][data-fresh][data-gw-wait] + :is(.tl-item[data-t='text'], .fold-text) {
+  display: none;
+}
+
+.tl-item[data-k='widget'][data-fresh] + .tl-item[data-t='text'][data-fresh],
+.tl-item[data-k='widget'][data-fresh] + .fold-text > .collapse-inner > .tl-item[data-t='text'][data-fresh] {
+  animation: fade-in var(--d-2) var(--ease) var(--d-3) backwards;
+}
+
+/* ───────────── rows & rhythm ───────────── */
+
+/* A row brought into view from elsewhere (sable:reveal-item) glows once, then settles. */
+[data-item-id][data-reveal] > * {
+  border-radius: var(--r-md);
+  animation: tl-reveal 1.6s var(--ease-out);
+}
+
+@keyframes tl-reveal {
+  0%,
+  35% {
+    background-color: var(--fill-3);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-item-id][data-reveal] > * {
+    animation-duration: 1.2s;
+  }
+}
+
+.tl-item {
+  padding: 1px var(--gutter);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 34px;
+}
+
+/* A widget's bar straddles its top hairline, above the row: paint containment would cut it in half. */
+.tl-item[data-k='widget'] {
+  content-visibility: visible;
+}
+
+.tl-item[data-t='user'] {
+  padding-top: 26px;
+  padding-bottom: 14px;
+  contain-intrinsic-size: auto 96px;
+}
+
+.tl-item[data-t='text'] {
+  position: relative;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  contain-intrinsic-size: auto 140px;
+}
+
+.tl-item[data-t='text'] + .tl-item[data-t='text'] {
+  padding-top: 4px;
+}
+
+/* A group of tool rows gets air where it meets prose. */
+.tl-item[data-t='text'] + .tl-item[data-t='tool'],
+.tl-item[data-t='text'] + .tl-item[data-t='thinking'] {
+  padding-top: 4px;
+}
+
+.tl-item[data-k='edit'],
+.tl-item[data-k='write'] {
+  contain-intrinsic-size: auto 240px;
+}
+
+.tl-item[data-k='agent'],
+.tl-item[data-k='plan'] {
+  padding-top: 5px;
+  padding-bottom: 5px;
+  contain-intrinsic-size: auto 64px;
+}
+
+.tl-item[data-t='notice'] {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  contain-intrinsic-size: auto 44px;
+}
+
+
+/* Something that just happened rises in. History never does. */
+.tl-item[data-fresh] > *,
+.tl-sub[data-fresh] > * {
+  animation: rise-in var(--d-3) var(--ease-out) backwards;
+}
+
+.tl-item[data-fresh][data-t='user'] > * {
+  animation: user-in var(--d-4) var(--ease-out) backwards;
+}
+
+@keyframes user-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+
+/* It flew in from the composer as its bubble (composer/flight.ts): the flight is its entrance. */
+.tl-item .user[data-flight] {
+  animation: none !important;
+}
+
+/* ───────────── a one-line row (tools, thinking, groups) ───────────── */
+
+/* A step is one small line: a plain icon, the verb, its target, and the result at the right edge.
+   Finished steps sit one tone back; the running one carries the light. */
+.row-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% + 12px);
+  min-height: 25px;
+  margin: 0 -6px;
+  padding: 2px 8px 2px 6px;
+  border-radius: var(--r-ctl-sm);
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--text-2);
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.row-btn:not([data-static]):hover {
+  background-color: var(--fill-1);
+}
+
+.row-btn:not([data-static]):active {
+  background-color: var(--fill-2);
+}
+
+.row-btn:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--r-ctl-sm);
+}
+
+.row-slot {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.row-caret {
+  flex-shrink: 0;
+  color: var(--text-4);
+  transition:
+    transform 120ms var(--ease-out),
+    color 90ms var(--ease),
+    opacity 90ms var(--ease);
+}
+
+.row-btn:hover .row-caret,
+button:hover > .row-caret {
+  color: var(--text-2);
+}
+
+[aria-expanded='true'] > .row-caret {
+  transform: rotate(90deg);
+}
+
+/* A step's caret is detail on demand: it shows on hover, focus, or while open. */
+.row-btn > .row-caret {
+  opacity: 0;
+}
+
+/* In the conversation a row's figures (a result, a time) end on the reading column's right edge,
+   in one column whether the row opens or not; the caret follows the words, as on the work line. */
+.tl .row-btn {
+  padding-right: 6px;
+}
+
+.tl .row-btn > .tool-meta {
+  order: 1;
+}
+
+/* In the conversation a line that opens draws no pill, at rest, under the pointer or open: its
+   words and icon step up a tone and the caret shows (below); held, it gives a little. A filled
+   bar around "Thought" or a step read as a button in the middle of the text. */
+.tl .row-btn:not([data-static]):is(:hover, :active) {
+  background-color: transparent;
+}
+
+.tl .row-btn:not([data-static]) {
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.tl .row-btn:not([data-static]):active {
+  opacity: 0.7;
+}
+
+.row-btn:hover > .row-caret,
+.row-btn:focus-visible > .row-caret,
+.row-btn[aria-expanded='true'] > .row-caret {
+  opacity: 1;
+}
+
+/* ───────────── tools ───────────── */
+
+/* A plain monochrome icon in a fixed slot: no tile, no hue. It lifts a little on hover. */
+.tool-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition:
+    color 90ms var(--ease),
+    transform 120ms var(--ease-out);
+}
+
+.row-btn:not([data-static]):hover .tool-icon {
+  color: var(--text-2);
+  transform: translateY(-1px);
+}
+
+.tool-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--w-regular);
+  color: var(--text-2);
+  transition: color var(--d-2) var(--ease);
+}
+
+/* The verb keeps its words; the target and the phrase after it give way first. */
+.tool-title:has(+ .tool-target, + .tool-sub) {
+  flex-shrink: 0;
+  max-width: 55%;
+}
+
+.row-btn:not([data-static]):hover .tool-title:not(.shimmer) {
+  color: var(--text);
+}
+
+/* The file a step works on: folder dim, name in the row's tone, never mono. */
+.tool-target {
+  flex: 0 1 auto;
+  color: var(--text-2);
+}
+
+.tool-target .path-dir {
+  color: var(--text-3);
+}
+
+.tool-sub {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.tool-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding-left: 8px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* The two marks: amber waits on you (or was your no), red went wrong. Nothing else is coloured. */
+.tool-await {
+  color: var(--amber);
+}
+
+.tool-fail {
+  color: var(--red);
+}
+
+.t-add {
+  color: var(--add);
+}
+
+.t-del {
+  color: var(--del);
+}
+
+.tool[data-status='error'] .tool-icon {
+  color: var(--red);
+}
+
+.tool[data-status='denied'] .tool-icon,
+.tool[data-status='cancelled'] .tool-icon,
+.agent[data-status='denied'] > .agent-head .tool-icon,
+.agent[data-status='cancelled'] > .agent-head .tool-icon {
+  color: var(--text-4);
+}
+
+.tool[data-status='denied'] :is(.tool-title, .tool-target),
+.tool[data-status='cancelled'] :is(.tool-title, .tool-target) {
+  color: var(--text-3);
+}
+
+/* One light at a time: the live line over the trail carries the shimmer. The step running under it,
+   a group still reading, a sub-agent's or a workflow agent's latest action are simply lit, so the
+   trail holds still and a step that finishes only steps its tone back (no sweep restarting per
+   step, no label blinking through transparent as the sweep comes off). */
+.story .shimmer,
+.agent-under .shimmer {
+  color: var(--text);
+}
+
+.story .shim,
+.agent-under .shim {
+  display: none;
+}
+
+.agent-under .agent-now .shimmer,
+.agent-under .wf-agent-now.shimmer {
+  color: var(--text-2);
+}
+
+/* A group of looks takes over from its first row in place: no entrance of its own. */
+.tl-sub[data-k='run'][data-fresh] > .tool-row {
+  animation: none;
+}
+
+/* The running step: its icon steps up while the title carries the shimmer. */
+.tool:is([data-status='running'], [data-status='pending']) .tool-icon,
+.agent:is([data-status='running'], [data-status='pending']) > .agent-head .tool-icon {
+  color: var(--text);
+}
+
+/* A command that started a dev server: its address and "Open" over the row's end (the result steps
+   aside), only while the row is hovered or holds focus. Opaque, so the command under it never shows. */
+.tool[data-server] {
+  position: relative;
+}
+
+.dev-chip.tool-server {
+  position: absolute;
+  top: 1.5px;
+  right: 0;
+  max-width: calc(100% - 120px);
+  background-color: var(--panel-2);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--d-1) var(--ease),
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.dev-chip.tool-server:hover {
+  background-color: var(--panel-3);
+}
+
+.dev-chip.tool-server:active {
+  background-color: var(--panel-4);
+}
+
+.tool[data-server]:is(:hover, :focus-within) > .tool-server {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tool[data-server] > .tool-row .tool-meta {
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.tool[data-server]:is(:hover, :focus-within) > .tool-row .tool-meta {
+  opacity: 0;
+}
+
+.tool-exit {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  color: var(--red);
+}
+
+.tool-details {
+  /* Aligned with the title, past the icon. 1px of room for the wells' rings. */
+  padding: 3px 1px 8px 24px;
+  --code-size: 11.5px;
+  --code-lh: 17px;
+}
+
+.tool-error {
+  margin: 0 0 4px 24px;
+  padding: 1px 0 1px 10px;
+  border-left: 1px solid color-mix(in oklab, var(--red) 45%, transparent);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: color-mix(in oklab, var(--red) 40%, var(--text-2));
+}
+
+.tool-details .tool-error {
+  margin: 8px 0 0;
+}
+
+/* Rows folded into a "Read 6 files" line hang off a guide line when opened. */
+.run-rows {
+  margin: 1px 0 4px 7px;
+  padding-left: 9px;
+  border-left: 1px solid var(--line-2);
+}
+
+/* A running command's last lines: a fixed three-line window, older lines fading at the top. */
+.peek {
+  position: relative;
+  height: 52px;
+  margin: 1px 0 4px 24px;
+  padding: 0 0 0 10px;
+  border-left: 1px solid var(--line-2);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+
+.peek::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 26px;
+  background: linear-gradient(to bottom, var(--sheet), transparent);
+  pointer-events: none;
+}
+
+.peek pre {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--text-3);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── terminal ── */
+
+.term {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background-color: var(--well-strong);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--code-size, 12px);
+  line-height: 18px;
+  font-variant-ligatures: none;
+}
+
+.term-cmd {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 6px 8px 13px;
+}
+
+.term-ps {
+  color: var(--text-3);
+  user-select: none;
+}
+
+.term-line {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.term-side {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.term-copy {
+  /* 7px in from the well's edge. */
+  border-radius: calc(var(--r-lg) - 7px);
+  opacity: 0;
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.term:hover .term-copy,
+.term-copy:focus-visible,
+.term-copy[data-copied] {
+  opacity: 1;
+}
+
+.term-note {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.vscroll {
+  overflow: auto;
+}
+
+/* column-reverse: the scroller rests at its end and stays there as output grows. */
+.term-out {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: 300px;
+  padding: 9px 13px 11px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+}
+
+.term-flow {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.term-out pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.term-err {
+  color: color-mix(in oklab, var(--red) 52%, var(--text-2));
+}
+
+.term-out pre + .term-err {
+  margin-top: 4px;
+}
+
+.term-empty,
+.term-clip {
+  font-family: var(--font-sans);
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.term-empty {
+  padding: 8px 13px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.term-clip {
+  margin-bottom: 6px;
+}
+
+.a-bold {
+  font-weight: 700;
+  color: var(--text);
+}
+.a-dim {
+  color: var(--text-3);
+}
+.a-italic {
+  font-style: italic;
+}
+.a-gray {
+  color: var(--text-3);
+}
+.a-white {
+  color: var(--text);
+}
+.a-red {
+  color: color-mix(in oklab, var(--red) 80%, var(--text));
+}
+.a-green {
+  color: color-mix(in oklab, var(--green) 78%, var(--text));
+}
+.a-yellow {
+  color: color-mix(in oklab, var(--amber) 78%, var(--text));
+}
+.a-blue {
+  color: color-mix(in oklab, var(--blue) 80%, var(--text));
+}
+.a-magenta {
+  color: color-mix(in oklab, var(--violet) 80%, var(--text));
+}
+.a-cyan {
+  color: color-mix(in oklab, var(--mint) 70%, var(--text));
+}
+
+/* ── edit in progress ── */
+
+.writing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background-color: rgb(0 0 0 / 0.24);
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.writing svg {
+  flex-shrink: 0;
+}
+
+.writing-path {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.writing-state {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* ── detail pieces ── */
+
+.detail-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.detail-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 20px;
+}
+
+.detail-field {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--t-small);
+  line-height: 1.5;
+}
+
+.detail-label {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.detail-value {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.detail-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.detail-quiet {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.detail-prose .md {
+  --md-fg: var(--text-2);
+  font-size: var(--t-ui);
+  line-height: 1.58;
+}
+
+.detail-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.files ul {
+  display: grid;
+}
+
+.files li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.files li svg {
+  color: var(--text-4);
+  flex-shrink: 0;
+}
+
+.files-dir {
+  color: var(--text-3);
+}
+
+.link-btn {
+  margin-top: 4px;
+  padding: 2px 0;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+  border-radius: 4px;
+  transition: color var(--d-1) var(--ease);
+}
+
+.link-btn:hover {
+  color: var(--text);
+}
+
+.links {
+  display: grid;
+  gap: 1px;
+}
+
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-ui);
+  color: var(--text-2);
+  transition:
+    background var(--d-1) var(--ease),
+    color var(--d-1) var(--ease);
+}
+
+.link-row > svg:first-child {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.link-row:hover {
+  background: var(--fill-1);
+  color: var(--text);
+}
+
+.link-host {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.link-out {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.link-row:hover .link-out,
+.link-row:focus-visible .link-out {
+  opacity: 1;
+}
+
+.link-solo .link-title {
+  font-size: 12.5px;
+}
+
+.todos {
+  display: grid;
+  gap: 1px;
+}
+
+.todos li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 3px 0;
+  font-size: var(--t-ui);
+  line-height: 20px;
+  color: var(--text-2);
+}
+
+.todo-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 20px;
+  flex-shrink: 0;
+  color: var(--text-4);
+}
+
+.todos li[data-status='completed'] .todo-mark {
+  color: var(--text-3);
+}
+
+.todos li[data-status='completed'] .todo-text {
+  color: var(--text-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-4);
+}
+
+.todos li[data-status='in_progress'] .todo-text {
+  color: var(--text);
+}
+
+.qa {
+  display: grid;
+  gap: 10px;
+}
+
+.qa-q {
+  font-size: var(--t-ui);
+  color: var(--text-2);
+}
+
+.qa-a {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.qa-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl-sm);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text);
+  background-color: var(--fill-2);
+}
+
+.qa-chip svg {
+  color: var(--text-2);
+}
+
+/* ───────────── thinking ───────────── */
+
+/* One line like any step; the thought opens under it on a hairline. */
+.think-body {
+  margin: 2px 0 8px 7px;
+  padding: 1px 0 1px 16px;
+  border-left: 1px solid var(--line-2);
+}
+
+.think-body .md {
+  --md-fg: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.think-body .md strong {
+  color: var(--text-2);
+}
+
+.think-body .md-code {
+  color: var(--text-2);
+  background: var(--fill-1);
+}
+
+/* ───────────── user message ───────────── */
+
+/* The person's words sit on the right in a well: a field one step darker than the stage with one
+   even hairline all the way round, the way every field in the app is a darker well. No grey
+   pane, no glow, no shadow: nothing is lifted, so a long conversation stays calm and the words
+   carry it. The field's light passes through it a little dimmed. The words are set like the
+   answer's (markdown.css `.md`). Time and actions appear above its right end on hover. Its
+   numbers are shared with the bubble that flies here from the composer (user-card.ts; the fill
+   and the hairline also live in composer.css `.send-surface` and signal-shape.ts `INK`: change
+   them together, tests/composer-bar.test.ts compares the three). */
+.user {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* A steered message the agent has just taken moves to where it was taken (the bridge takes its
+   row out and puts it back, user-card.ts): the same message moving, never a second arrival, so
+   the row's entrance does not play again. User.tsx glides its card from where it stood. */
+.tl-item .user[data-moved] {
+  animation: none !important;
+}
+
+.user-card {
+  position: relative;
+  isolation: isolate;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 80%;
+  padding: 10px 16px;
+  font-size: var(--t-body);
+  line-height: 1.62;
+  letter-spacing: -0.003em;
+  color: var(--text);
+  transition: opacity var(--d-3) var(--ease);
+}
+
+/* The card's surface on its own layer, so it can form around the words as they leave the
+   composer (flight.ts fades it in on the flying copy) without the text itself flickering. */
+.user-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 18px 18px 6px 18px;
+  background-color: rgb(0 0 0 / 0.34);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.075);
+  pointer-events: none;
+}
+
+.user-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A message on its way (StandIn.tsx): the card itself, in its place at the end, before the bridge
+   has added its row. Nothing to act on yet. A late row has no sign on the card: the live line under
+   it says the agent is starting (no loader on the message). */
+.tl-item[data-standin] .user-actions {
+  display: none;
+}
+
+/* A long message (user-card.ts) stops at its tenth whole line, which ends in an ellipsis: no
+   fade, nothing laid over the words. */
+.user-text[data-clipped] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 10;
+  line-clamp: 10;
+  overflow: hidden;
+}
+
+/* A quiet link under the words, on their left edge (its padding hangs into the card's). */
+.user-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  margin: 4px 0 -2px -7px;
+  padding: 0 7px;
+  border-radius: var(--r-ctl-xs);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease);
+}
+
+.user-more svg {
+  color: var(--text-3);
+  transition: color var(--d-1) var(--ease);
+}
+
+.user-more:hover {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.user-more:hover svg {
+  color: var(--text);
+}
+
+.user-more:active {
+  background-color: var(--fill-3);
+}
+
+.user-more:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+.user[data-queued] .user-card {
+  opacity: 0.6;
+}
+
+/* "Steered" / "Queued": a quiet word on the first line of the message, no chip. */
+.user-mark {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  margin-bottom: 3px;
+  font-size: 11.5px;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.user-mark svg {
+  color: var(--text-4);
+}
+
+/* A message steered into a running turn waits at the turn's end in its waiting tone, the card alone
+   (no mark beside it, no wire: the live line stands above it, never below, so a wire had nothing
+   to reach). It stands one item's gap under what the turn shows last, not a new message's. */
+.tg > .tl-item[data-t='user']:has(> .user[data-steered][data-queued]) {
+  padding-top: 8px;
+  padding-bottom: 6px;
+}
+
+/* Under the waiting card, on its right edge, one quiet line in the waiting tone (User.tsx
+   `SteerWait`, steer-wait.ts `steeredLine`): "Steered · after Run the build". Nothing to press, no
+   clock: the message goes into the running turn by itself. The row with the line is exactly as tall
+   as the row the card has once the agent took it (8 above, 4 and the line's 22, 6 under: a
+   message's 26 and 14), so when the line goes with the take nothing above or below the row moves
+   and the card alone glides to its place (user-card.ts `takenInPlace`). */
+.user[data-steered][data-queued] {
+  flex-wrap: wrap;
+}
+
+.steer-wait {
+  display: flex;
+  flex: 0 0 100%;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  height: 22px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 22px;
+  letter-spacing: 0;
+  color: var(--text-3);
+}
+
+.steer-wait-text {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* The word stays whole; what it goes in after is cut at its end. */
+.steer-wait-word,
+.steer-wait-dot {
+  flex-shrink: 0;
+}
+
+.steer-wait-label {
+  min-width: 0;
+}
+
+.user-actions {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-bottom: 0;
+  opacity: 0;
+  transition: opacity 90ms var(--ease);
+}
+
+/* Appears in the frame the pointer arrives; leaves with a short fade. */
+.tl-item:hover .user-actions,
+.user:focus-within .user-actions,
+.user[data-open] .user-actions {
+  opacity: 1;
+  transition: none;
+}
+
+.user-stamp {
+  padding: 0 7px 0 4px;
+}
+
+/* Attachments stand on the words' left edge, as far in from the card's edges as the words are from its side. */
+.user-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.user-images:last-child {
+  margin-bottom: 6px;
+}
+
+.user-thumb {
+  display: block;
+  width: 104px;
+  height: 78px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background-color: var(--well-strong);
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.user-thumb:hover {
+  opacity: 0.88;
+}
+
+.user-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.user-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 6px;
+}
+
+.user-files:first-child {
+  margin-top: 6px;
+}
+
+.user-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  max-width: 240px;
+  padding: 0 9px 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl-sm);
+  font-size: var(--t-small);
+  color: var(--text-2);
+  background-color: var(--well);
+}
+
+.user-file svg {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.user-file-size {
+  color: var(--text-3);
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+.rewind-title {
+  font-size: var(--t-ui);
+  font-weight: var(--w-semi);
+}
+
+.rewind-desc {
+  margin-top: 4px;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.rewind-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 9px 10px 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background-color: var(--well);
+}
+
+.rewind-opt-name {
+  display: block;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+}
+
+.rewind-opt-hint {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.rewind-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+/* ───────────── sub-agent ───────────── */
+
+/* One line: the kind of agent and its task. Under it, on a hairline, its latest steps while it
+   works and one settled line when it is done; opened, the task it was given, every step, its report. */
+.agent-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 -6px;
+}
+
+.agent-head > .row-btn {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.agent-type {
+  flex-shrink: 0;
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.agent-dot {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.agent-row .agent-dot {
+  margin: 0 -3px;
+}
+
+.agent-task {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-2);
+  transition: color var(--d-2) var(--ease);
+}
+
+/* With no kind to lead the line, the task is its name. */
+.tool-icon + .agent-task {
+  color: var(--text);
+}
+
+.agent-row:hover .agent-task {
+  color: var(--text);
+}
+
+.agent .tool-icon .provider-mark {
+  color: var(--text-2);
+}
+
+/* The hairline drops from the middle of the icon; what hangs on it starts where the line's words start. */
+.agent-under {
+  margin-left: 7px;
+  padding-left: 16px;
+  border-left: 1px solid var(--line-2);
+}
+
+.agent-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* "Send report again" on the line of a handed-over task whose report's delivery is unknown: a bare
+   chip of the line's height in the line's size, a step up in tone (it is the one thing to do here). */
+.agent-again {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 22px;
+  margin: 0 -3px;
+  padding: 0 6px;
+  border-radius: var(--r-ctl-xs);
+  font-size: 12px;
+  color: var(--text-2);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.agent-again:hover {
+  color: var(--text);
+  background-color: var(--fill-1);
+}
+
+.agent-again:active {
+  background-color: var(--fill-2);
+  scale: var(--press);
+  transition-duration: var(--d-1), var(--d-1), 70ms;
+}
+
+.agent-again:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+/* On its way to the bridge: the chip keeps its place and takes no second press. */
+.agent-again[aria-disabled='true'] {
+  color: var(--text-4);
+  background-color: transparent;
+  scale: none;
+  cursor: default;
+}
+
+.agent-error {
+  margin: 2px 0 6px;
+}
+
+.agent-trail {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 2px;
+}
+
+/* The conversation's step rows, a size down; the newest one is the one being read. */
+.agent-trail .row-btn {
+  min-height: 22px;
+  padding-block: 1px;
+  font-size: 12px;
+}
+
+/* The icons start exactly where the line's words do, as the plain lines beside them. */
+.agent-trail .tool-icon {
+  width: 13px;
+  justify-items: start;
+}
+
+.agent-trail .tool-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.agent-trail .agent-step:not(:last-child) :is(.tool-title, .tool-target) {
+  color: var(--text-3);
+}
+
+/* The window the latest steps move through (Agent.tsx, useTicker): rows slide up inside it and the
+   newest comes in from under its lower edge. Clipped vertically only, so hover fills keep their overhang. */
+.agent-rows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow-x: visible;
+  overflow-y: clip;
+}
+
+.agent-step {
+  animation: fade-in var(--d-3) var(--ease) backwards;
+}
+
+.agent-more,
+.agent-now {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.agent-more {
+  color: var(--text-4);
+}
+
+.agent-now {
+  animation: fade-in var(--d-3) var(--ease) backwards;
+}
+
+/* ── turn check ("Check with Codex") ──
+   Under the turn it checks, after its foot: the checker's mark and what it does, its latest steps
+   while it works (with a stop), then its findings in view and one hand-over to the chat's own agent. */
+.tg > .tl-item:has(> .agent.check) {
+  padding-top: 2px;
+  padding-bottom: 12px;
+}
+
+.check-stop {
+  flex-shrink: 0;
+  margin-right: -8px;
+  color: var(--text-3);
+}
+
+.check-stop:is(:hover, :focus-visible) {
+  color: var(--text);
+}
+
+.agent-line.check-why {
+  display: block;
+  line-height: 22px;
+}
+
+.check-findings {
+  padding: 2px 0 4px;
+}
+
+.check-findings .md {
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.check-findings .md > :is(ul, ol):first-child {
+  margin-top: 0;
+}
+
+.check-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Under a sub-agent the plan stopped: the chat itself can go on (only said when true). */
+.agent-goes-on {
+  padding: 0 0 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+
+/* ── workflows ──
+   One block per Workflow call: the phases as a segmented bar (done full, the running one filled by
+   its agents done of started, the rest empty), where it stands in figures, the agents working now;
+   opened, every phase with its agents. Monochrome; only a failed agent's mark is red. */
+
+.wf-live {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 0 4px;
+}
+
+.wf-bar {
+  display: flex;
+  gap: 3px;
+  height: 3px;
+}
+
+.wf-seg {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 99px;
+  background-color: var(--fill-3);
+}
+
+.wf-seg-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background-color: var(--text-3);
+  transition: transform var(--d-4) var(--ease-out);
+}
+
+.wf-seg[data-state='done'] > .wf-seg-fill {
+  background-color: var(--text-2);
+}
+
+.wf-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  height: 20px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.wf-phase-name,
+.wf-count {
+  color: var(--text-3);
+}
+
+.wf-count {
+  flex-shrink: 0;
+}
+
+.wf-wait {
+  font-size: 12px;
+  color: var(--amber);
+}
+
+.wf-now,
+.wf-phase-agents {
+  display: flex;
+  flex-direction: column;
+}
+
+.wf-agent {
+  display: grid;
+  grid-template-columns: 14px minmax(0, max-content) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  height: 22px;
+  font-size: 12px;
+  color: var(--text-2);
+  animation: rise-in var(--d-3) var(--ease-out) backwards;
+}
+
+.wf-agent-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+
+.wf-agent[data-state='error'] .wf-agent-mark {
+  color: var(--red);
+}
+
+.wf-queued {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px var(--text-4);
+}
+
+.wf-label {
+  max-width: 180px;
+  color: var(--text);
+}
+
+.wf-label-dim {
+  color: var(--text-3);
+}
+
+.wf-agent[data-state='done'] .wf-label,
+.wf-agent[data-state='queued'] .wf-label {
+  color: var(--text-2);
+}
+
+.wf-agent-now {
+  min-width: 0;
+  color: var(--text-3);
+}
+
+.wf-agent-meta {
+  display: flex;
+  gap: 8px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.wf-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0 8px;
+}
+
+.wf-phase-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  font-size: 12px;
+}
+
+.wf-phase-index {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: var(--w-medium, 500);
+  color: var(--text-3);
+  box-shadow: inset 0 0 0 1px var(--line-3, var(--line-2));
+}
+
+.wf-phase[data-state='done'] .wf-phase-index {
+  color: var(--bg);
+  background-color: var(--text-3);
+  box-shadow: none;
+}
+
+.wf-phase[data-state='now'] .wf-phase-index {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text-2);
+}
+
+.wf-phase-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-weight: var(--w-medium, 500);
+}
+
+.wf-phase[data-state='next'] .wf-phase-title {
+  color: var(--text-3);
+}
+
+.wf-phase-meta {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-agent {
+    animation: none;
+  }
+  .wf-seg-fill {
+    transition: none;
+  }
+}
+
+/* Several sub-agents started together sit as one group, a little apart from the steps around them. */
+.tl-sub[data-k='agent'] {
+  padding: 2px 0;
+}
+
+.tl-sub:not([data-k='agent']) + .tl-sub[data-k='agent'] {
+  padding-top: 4px;
+}
+
+.tl-sub[data-k='agent']:has(+ .tl-sub:not([data-k='agent'])) {
+  padding-bottom: 4px;
+}
+
+.agent-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+.agent-body {
+  padding: 2px 0 8px;
+}
+
+/* The task it was given: a few lines, the whole of it on a click. */
+.agent-prompt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  width: 100%;
+  margin: 2px 0 8px;
+  text-align: left;
+  font-size: var(--t-small);
+  line-height: 1.55;
+  color: var(--text-3);
+  border-radius: var(--r-ctl-sm);
+  transition: color var(--d-1) var(--ease);
+}
+
+.agent-prompt:hover {
+  color: var(--text-2);
+}
+
+.agent-prompt[aria-expanded='true'] {
+  display: block;
+  white-space: pre-wrap;
+}
+
+.agent-thread {
+  display: flex;
+  flex-direction: column;
+}
+
+.tl-sub {
+  padding: 0;
+}
+
+/* A block of rows in a long list (items.tsx). An earlier, full block off screen skips layout and
+   paint; it reaches past the column by the rows' own overhang so hover fills are never clipped. */
+.tl-block[data-sealed] {
+  margin-inline: -10px;
+  padding-inline: 10px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px;
+}
+
+.tl-sub[data-t='text'] {
+  padding: 6px 0;
+}
+
+.tl-sub .md {
+  --md-fg: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.agent-report {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.agent-report .md {
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+/* ───────────── plan card ───────────── */
+
+.plan {
+  position: relative;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background-color: var(--panel);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.plan-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 13px 10px 14px;
+  text-align: left;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.plan-head:hover {
+  background-color: var(--fill-1);
+}
+
+.plan-head:focus-visible {
+  outline-offset: -3px;
+}
+
+.plan-title {
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.plan-body {
+  padding: 4px 18px 16px 18px;
+}
+
+.plan-body .md {
+  font-size: 14.5px;
+}
+
+/* ───────────── notices ───────────── */
+
+.notice-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.notice-rule {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--line-2));
+}
+
+.notice-rule:last-child {
+  background: linear-gradient(to left, transparent, var(--line-2));
+}
+
+.notice-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.notice-label svg {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.notice-detail {
+  max-width: 520px;
+  margin: 5px auto 0;
+  text-align: center;
+  font-size: var(--t-micro);
+  line-height: 1.5;
+  color: var(--text-3);
+  white-space: pre-wrap;
+  text-wrap: balance;
+}
+
+/* A notice that stands in the conversation as a card (Notice.tsx; Turn.tsx writes the same card
+   for a turn that ended with an error, hence the class's first name). One hairline, as wide as its
+   words, and a small mark that says its level and is its only colour: it informs (a quiet mark, no
+   fill, the words one tone back), warns (the amber mark) or reports a failure (the red mark, one
+   fill step, the words a weight up). */
+.notice-error {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 9px 14px 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background-color: var(--fill-1);
+}
+
+.notice-error:is([data-level='info'], [data-level='warn']) {
+  background-color: transparent;
+}
+
+/* On the first line's middle (a 20 px line, a 16 px mark). */
+.notice-error > svg {
+  margin-top: 2px;
+  color: var(--red);
+}
+
+.notice-error[data-level='warn'] > svg {
+  color: var(--amber);
+}
+
+.notice-error[data-level='info'] > svg {
+  color: var(--text-3);
+}
+
+.notice-error-body {
+  min-width: 0;
+}
+
+/* The first sentence, and at its end the caret that opens the rest of a long notice. */
+.notice-error-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.notice-error-text {
+  min-width: 0;
+  font-size: var(--t-ui);
+  line-height: 20px;
+  font-weight: var(--w-medium);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.notice-error[data-level='warn'] .notice-error-text {
+  font-weight: var(--w-regular);
+}
+
+.notice-error[data-level='info'] .notice-error-text {
+  font-weight: var(--w-regular);
+  color: var(--text-2);
+}
+
+/* How often the same notice came in a row: a figure after its words. */
+.notice-count {
+  font-weight: var(--w-regular);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* 22 px on a 20 px line: it keeps the line's height. */
+.notice-more {
+  flex-shrink: 0;
+  margin: -1px -7px -1px 0;
+}
+
+/* The rest of a long notice, under its first sentence and never wider than it: the card keeps its
+   width when it opens (no width of its own goes into the card's). */
+.notice-error-rest {
+  width: 0;
+  min-width: 100%;
+  padding-top: 2px;
+  font-size: var(--t-ui);
+  line-height: 20px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* An address in a notice (notice-read.ts): its host and page, underlined as a link in an answer is. */
+.notice-link {
+  /* Laid out by itself: a direction override in the words before it cannot reorder the host it shows. */
+  unicode-bidi: isolate;
+  border-radius: 3px;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--text) 32%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition:
+    color var(--d-1) var(--ease),
+    text-decoration-color var(--d-1) var(--ease);
+}
+
+.notice-link:hover {
+  text-decoration-color: var(--text);
+}
+
+/* In a divider's quiet line it stays one tone above the words, no more. */
+:is(.notice-label, .notice-detail) .notice-link {
+  color: var(--text-2);
+  text-decoration-color: color-mix(in oklab, var(--text-2) 40%, transparent);
+}
+
+:is(.notice-label, .notice-detail) .notice-link:hover {
+  color: var(--text);
+  text-decoration-color: var(--text);
+}
+
+/* The same notice right after itself shows once, with its count (Notice.tsx): the rows of the
+   others hold nothing and take no room. */
+:is(.tl-item, .tl-sub)[data-t='notice']:empty {
+  display: none;
+}
+
+.notice-error-detail {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* An API failure read for the person (error-detail.ts): the service's words in the interface's own
+   type, the status after them; the raw line is the element's title. */
+.notice-error-detail[data-read] {
+  font-family: var(--font-sans);
+  font-size: var(--t-small);
+  line-height: 1.5;
+}
+
+.notice-error-status {
+  margin-left: 8px;
+  color: var(--text-3);
+}
+
+/* Inside a turn's trail a notice is one more quiet line, not a divider. */
+.story .notice-line {
+  gap: 8px;
+  min-height: 25px;
+}
+
+.story .notice-rule {
+  display: none;
+}
+
+.story .notice-label {
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.story .notice-label svg {
+  width: 16px;
+  color: var(--text-3);
+}
+
+.story .notice-detail {
+  margin: 0 0 4px 24px;
+  text-align: left;
+  max-width: none;
+}
+
+/* ───────────── a turn: message, work, answer ───────────── */
+
+/* The size the browser remembers for a turn it skips (below). Set while the turn runs too: its real
+   size is on record the moment it ends. Without it the turn stood at 360px for the first layout
+   after its end, the scroller cut the reader's place back by the difference, and a reader who had
+   scrolled up in a tall turn was thrown down the page. */
+.tg {
+  display: flex;
+  flex-direction: column;
+  contain-intrinsic-size: auto 360px;
+}
+
+/* A settled turn skips style, layout and paint as a whole while it is out of view: one boundary per
+   turn instead of one per row, so the browser's visibility check, run every frame of a scroll or a
+   stream, has a few dozen boxes to place in a long conversation rather than hundreds. The running
+   turn draws in full. */
+.tg:not([data-state='running']) {
+  content-visibility: auto;
+}
+
+.tg > .tl-item,
+.seg-work > .tl-item,
+.tl-fold > .collapse-inner > .tl-item {
+  content-visibility: visible;
+}
+
+/* ── checkpoints ──
+   A turn reads as checkpoints (TurnView): a run of work behind one line ("Worked 45s · 5 steps")
+   and the note that closed it; the live line stands under the newest. Every piece that folds (a
+   run's line with its steps, a note) sits in a wrapper of its own (`.tl-fold`, a Collapse): when
+   the turn ends they all close at once and one line is left, with what never folds after it. */
+
+/* The gather at a turn's end: many pieces close as one, over a longer way than a single fold, so
+   it starts softly and lands softly. Opened by the reader they come at a fold's usual pace. */
+.tl-fold {
+  transition-duration: 300ms, 190ms;
+  transition-timing-function: cubic-bezier(0.3, 0, 0.15, 1), cubic-bezier(0.3, 0, 0.7, 1);
+}
+
+.tl-fold[data-open] {
+  transition-duration: 220ms, 110ms;
+  transition-timing-function: var(--ease-out), var(--ease);
+}
+
+/* Reduced motion: nothing travels. The pieces are gone at once and the line fades in (TurnView). */
+@media (prefers-reduced-motion: reduce) {
+  .tl-fold,
+  .tl-fold[data-open] {
+    transition-duration: 1ms, 1ms;
+  }
+}
+
+/* A piece that is folding away never holds the reader's place: the scroller keeps the first thing
+   in view that stays (the answer, the turn's line) where it is, and what stood above slides down
+   into the room the fold leaves. A reader scrolled up in a turn as it ends keeps the answer in place. */
+.tl-fold:not([data-open]) {
+  overflow-anchor: none;
+}
+
+/* A note keeps the answer's place, so a text that turns out the answer never moves. It reads at
+   full strength like the answer: the owner reads every word the agent writes; only its thinking
+   sits back. A checkpoint's two lines stand close; the next checkpoint starts after a breath. */
+.tl-item[data-answer],
+.tl-item[data-mid] {
+  padding-top: 6px;
+}
+
+.fold-run + .fold-text > .collapse-inner > .tl-item[data-t='text'] {
+  padding-top: 2px;
+}
+
+/* Two things said with no work between them (the reply to a steered message and the answer, a
+   note right after a reply): each is a statement of its own, further apart than two paragraphs of one. */
+.fold-text + .fold-text > .collapse-inner > .tl-item[data-t='text'] {
+  padding-top: 12px;
+}
+
+.fold-text + .tl-item[data-t='tool'] {
+  padding-top: 4px;
+}
+
+/* A nod after the answer ("Committed.", "Done.", TurnView `tail`): the agent's last words, under
+   what the person waits for, as a quiet last line close to it. */
+.fold-text.fold-tail > .collapse-inner > .tl-item[data-t='text'] {
+  padding-top: 2px;
+}
+
+.fold-text.fold-tail .md {
+  --md-fg: var(--text-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* The work of a turn, opened: its checkpoints stand one level in from the line that holds them
+   (and from the answer after them), each with its own line and note. */
+.tl-content {
+  --nest: 22px;
+}
+
+.tl-fold.nest .tl-item,
+.tl-fold.nest .story,
+.tl-steps.nest .story {
+  padding-left: calc(var(--gutter) + var(--nest));
+}
+
+.tl-fold.nest .tl-steps[data-settled] > .collapse-inner > .story::before,
+.tl-steps.nest[data-settled] > .collapse-inner > .story::before {
+  left: calc(var(--gutter) + var(--nest) - 15px);
+}
+
+/* Opened, the turn reads by rank: the answer in full ink on the column's edge, the notes along the
+   way one level in and a step back (`--text-2`), their steps quieter still. The reply to a steered
+   message keeps the answer's ink on the notes' inset: it answers the person. While the turn runs,
+   a note is the newest thing said and stands in full ink (it is not nested then). */
+.fold-text.nest > .collapse-inner > .tl-item[data-mid] .md {
+  --md-fg: var(--text-2);
+}
+
+/* What is bright in an answer (inline code, strong words) steps back with the note. */
+.fold-text.nest > .collapse-inner > .tl-item[data-mid] .md :is(.md-code, strong) {
+  color: var(--text-2);
+}
+
+/* The answer after the opened checkpoints: a little more air, so the last word reads as the last word.
+   The air comes and goes with the opening, on the fold's own clock (`.tl-fold` above): it follows the
+   turn's open state (TurnView `data-open`), never which pieces stand before the answer. Those are in
+   the page, closed, from the click that opens and until the close has ended, so the air stepped 12 px
+   in one frame at the start of every opening and at the end of every closing. */
+.tg .tl-item[data-answer] {
+  transition: padding-top 300ms cubic-bezier(0.3, 0, 0.15, 1);
+}
+
+.tg[data-open] .tl-item[data-answer] {
+  transition: padding-top 220ms var(--ease-out);
+}
+
+.tg[data-open] > .tl-fold.nest + .fold-text:not(.nest) > .collapse-inner > .tl-item[data-answer] {
+  padding-top: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tg .tl-item[data-answer],
+  .tg[data-open] .tl-item[data-answer] {
+    transition: none;
+  }
+}
+
+/* A run's line and its opened steps: the box the live line sticks inside. */
+.seg-work {
+  display: flex;
+  flex-direction: column;
+}
+
+.tl-work {
+  position: relative;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  contain-intrinsic-size: auto 30px;
+}
+
+/* The live line stays in view while what the agent says grows past the top of the window: no
+   skipping, and nothing clips it. While it is stuck an ink band behind it hides what passes
+   beneath and a short fade under it eases what passes below. In its place it draws no band: one
+   would cut a dark bar out of the field behind (the home field while a first message lands, the
+   session's light near the dock). */
+.tl-work[data-live] {
+  content-visibility: visible;
+  container-type: scroll-state;
+  position: sticky;
+  top: 30px;
+  z-index: 1;
+}
+
+/* The live line of the running turn is the conversation's last line, and the turn's footer (`.turn`:
+   4 + 26 + 8) takes its place when it ends: the same height (2 + 28 + 8), so the answer above does
+   not move when the one goes and the other comes. Shorter, the conversation's end rose 6px in the
+   frame the turn ended. */
+.tg[data-state='running'] .seg-work > .tl-work[data-live]:last-child {
+  padding-bottom: 8px;
+}
+
+.work-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.work-fade {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 22px;
+  background: linear-gradient(to bottom, var(--sheet) 30%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--d-2) var(--ease);
+}
+
+/* Stuck, the line is the top edge of the conversation: nothing shows above it (rows passing
+   there read as overlap), and what passes under it fades out below. */
+.work-band {
+  position: absolute;
+  inset: auto 0 100%;
+  height: 34px;
+  background-color: var(--sheet);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@container scroll-state(stuck: top) {
+  .work-fade,
+  .work-band {
+    opacity: 1;
+  }
+  .tl-work[data-live] > .work-head {
+    background-color: var(--sheet);
+    box-shadow: 0 -14px 0 var(--sheet);
+  }
+}
+
+/* Held at the top by a transform while the conversation glides down under it (a card left the
+   dock, Timeline.tsx): the same ground as when the layout holds it there. */
+.tl-work[data-live][data-held] > .work-head {
+  background-color: var(--sheet);
+  box-shadow: 0 -14px 0 var(--sheet);
+}
+
+.tl-work[data-live][data-held] .work-band {
+  opacity: 1;
+}
+
+/* One quiet line: "Worked 4m 12s · 23 steps". */
+.work-line {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 26px;
+  margin-left: -8px;
+  padding: 0 9px 0 8px;
+  border-radius: var(--r-ctl-sm);
+  font-size: 12.5px;
+  color: var(--text-3);
+  transition:
+    opacity var(--d-1) var(--ease),
+    color var(--d-1) var(--ease);
+}
+
+.work-line:not([data-static]):hover,
+.tl-work[data-open] .work-line {
+  color: var(--text-2);
+}
+
+/* No pill under the pointer or when open: the words step up a tone, the caret with them. */
+.work-line:not([data-static]):active {
+  opacity: 0.7;
+}
+
+.work-line:focus-visible {
+  outline-offset: -2px;
+}
+
+.work-label {
+  min-width: 0;
+}
+
+/* The line's own size and line box: only the tone differs (a smaller size sat 0.5 to 1 px lower). */
+.work-time {
+  flex-shrink: 0;
+  color: var(--text-4);
+}
+
+.work-time::before {
+  content: '·';
+  margin-right: 8px;
+  color: var(--text-4);
+}
+
+/* The live line speaks in the running step's voice: brighter than the settled summary. */
+.work-live {
+  color: var(--text-2);
+  transition:
+    opacity 160ms var(--ease),
+    color var(--d-1) var(--ease);
+}
+
+/* The agent is writing a note or the answer: the words are the signal, and the line under them
+   steps back at once (it is gone before the first words take its place) and returns when they end. */
+.work-head[data-quiet] > .work-live {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
+
+.work-live .work-time {
+  color: var(--text-3);
+}
+
+/* A command past its own time limit: the one word that asks the reader to look (and stop it). */
+.work-live .work-stall {
+  color: var(--amber);
+}
+
+.work-ind {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.work-wait-icon {
+  color: var(--amber);
+}
+
+.work-waiting {
+  color: var(--amber);
+}
+
+/* A new title crosses in place (TurnView `useCross`): it is the line's own word at once, coming in
+   while a copy of the old one goes out over it. The copy lies where the old title stood (its place
+   and width are written with the change) and takes no room in the line. */
+.work-live-title {
+  flex: 0 1 auto;
+}
+
+.work-title-old {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+/* What the turn changed: a second, quiet control on the summary line that opens Changes. It stands
+   at the line's far end, its figures on the column's edge over the steps' own (an edit's +30 -1),
+   so the changes of a long conversation read down one column. */
+.work-changes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin-left: auto;
+  margin-right: -6px;
+  padding: 0 6px 0 8px;
+  border-radius: var(--r-ctl-sm);
+  font-size: 12.5px;
+  color: var(--text-3);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease);
+}
+
+.work-changes > svg {
+  color: var(--text-4);
+  transition: color 90ms var(--ease);
+}
+
+.work-changes:hover {
+  color: var(--text-2);
+}
+
+.work-changes:hover > svg {
+  color: var(--text-2);
+}
+
+.work-changes:active {
+  opacity: 0.7;
+}
+
+.work-changes:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ── the steps: folded behind the work line, opened all at once, each run in its place ── */
+
+.tl-steps {
+  transition-duration: 200ms, 90ms;
+}
+
+.story {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 2px var(--gutter) 8px;
+}
+
+/* An opened run: a hairline in the margin runs beside it, so where the steps end and the words
+   begin is plain. Drawn once the fold has opened (it clips while it moves). */
+.tl-steps[data-settled] > .collapse-inner > .story::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--gutter) - 15px);
+  top: 6px;
+  bottom: 12px;
+  width: 1px;
+  background-color: var(--line-2);
+  pointer-events: none;
+  animation: fade-in var(--d-2) var(--ease) both;
+}
+
+.story > .tl-block:first-child {
+  margin-top: 1px;
+}
+
+/* ── the end of a segment: the live line hands over to its summary, at once ──
+   The summary is on screen from the frame the checkpoint closes and only settles into its tone: no
+   delay, no travel, never from nothing. It used to wait 60 ms at opacity 0 and rise 4 px; in that
+   frame the new note and the next live line's words also started at 0, so the end of the running
+   turn went blank for a frame at every checkpoint (packaged films, scratch/day7/design4-flash). */
+.work-head[data-landed] > * {
+  animation: land-in 200ms var(--ease-out) backwards;
+}
+
+@keyframes land-in {
+  from {
+    opacity: 0.5;
+  }
+}
+
+/* ── time on hover ── */
+
+/* Out in the right margin, level with the first line; it appears in the frame the pointer arrives. */
+.stamp {
+  position: absolute;
+  top: 11px;
+  left: calc(100% - var(--gutter) + 16px);
+  display: flex;
+  flex-direction: column;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--text-3);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms var(--ease);
+}
+
+.stamp-day {
+  color: var(--text-4);
+}
+
+.tl-item:hover > .stamp,
+.tl-item:focus-within > .stamp {
+  opacity: 1;
+  transition: none;
+}
+
+/* Beside the message, among its actions. */
+.user-stamp,
+.user-stamp.stamp {
+  position: static;
+  flex-direction: row;
+  gap: 5px;
+  opacity: 1;
+  transition: none;
+}
+
+/* The time a turn ended, among its facts under the answer: only where the margin has no room. */
+.turn-when {
+  display: none;
+}
+
+.turn-when > .stamp-day {
+  margin-right: 5px;
+  color: inherit;
+}
+
+/* After the tokens and the cost: the same quiet dot as between them. */
+.turn-when[data-after] {
+  margin-left: -3px;
+}
+
+.turn-when[data-after]::before {
+  content: '·';
+  margin-right: 3px;
+}
+
+/* A narrow conversation (the side panel open) has no margin to spare, and a time laid over the end
+   of a line hides words: the texts carry none, and the turn's foot gives the time with its facts. */
+@container tl (max-width: 880px) {
+  .tl-item > .stamp:not(.user-stamp) {
+    display: none;
+  }
+
+  .turn-when {
+    display: inline;
+  }
+}
+
+/* ── under the answer ── */
+
+.turn {
+  padding-top: 4px;
+  padding-bottom: 8px;
+  contain-intrinsic-size: auto 34px;
+}
+
+.turn-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.turn-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+/* Monochrome: amber is kept for what waits on the person, and an interrupted turn waits on nothing. */
+.turn-note > svg {
+  color: var(--text-4);
+}
+
+/* A cut turn whose process left words: the line opens to them, as a work line opens to its steps. */
+.early-toggle {
+  border-radius: var(--r-xs);
+  transition: color var(--d-1) var(--ease);
+}
+
+.early-toggle:hover {
+  color: var(--text-2);
+}
+
+.early-toggle:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.early-words {
+  margin: 2px 0 6px 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.turn-hover {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 90ms var(--ease);
+}
+
+.tg:hover .turn-hover,
+.turn-hover:focus-within,
+.turn-line[data-bare] > .turn-hover {
+  opacity: 1;
+  transition: none;
+}
+
+/* The newest turn keeps its facts in view: the end of the conversation closes with a quiet line,
+   and earlier turns show theirs on hover. (`last-of-type`: the working line after it is no turn.) */
+.tl-content > .tg:last-of-type .turn-hover {
+  opacity: 1;
+}
+
+.turn-meta {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+/* Copy and Fork lead the row under every answer, always there in the row's one quiet tone (a row
+   that came only on hover held its height empty under every earlier answer: a hole, then icons).
+   The first glyph stands on the column's edge as the answer's words do. */
+.turn-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -7px;
+}
+
+/* After a chip or a note the glyphs keep the row's one rhythm. */
+.turn-line > * + .turn-acts {
+  margin-left: -6px;
+}
+
+.turn-copy,
+.turn-fork {
+  --ib: 26px;
+  border-radius: var(--r-ctl-sm);
+  color: var(--text-3);
+}
+
+.turn-acts :is(.turn-copy, .turn-fork):is(:hover, :focus-visible) {
+  color: var(--text);
+}
+
+/* A chip after the glyphs: the space from the fork glyph to the chip's icon is the space between two glyphs. */
+.turn-acts ~ .preview-btn {
+  margin-left: -6px;
+}
+
+/* "Check with Codex": a chip with its word (a mark alone was a guess), the other agent's mark in
+   the row's tone (a control carries no colour). On the newest turn it is there; under an earlier
+   answer it comes with the pointer, as the figures do, so a long conversation is not lined with it. */
+.turn-check {
+  opacity: 0;
+  transition:
+    opacity 90ms var(--ease),
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.tg:hover .turn-check,
+.turn-check:focus-visible,
+.tl-content > .tg:last-of-type .turn-check {
+  opacity: 1;
+}
+
+.turn-check .provider-mark {
+  color: var(--text-3);
+  transition: color 90ms var(--ease);
+}
+
+.turn-check:is(:hover, :focus-visible) .provider-mark {
+  color: var(--text);
+  animation: icon-nudge var(--ai-d1) var(--ai-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-check .provider-mark {
+    animation: none;
+  }
+}
+
+.turn[data-state='failed'] .notice-error {
+  margin-bottom: 10px;
+}
+
+/* Preview, Before / after and Check with: bare chips of the row's own height and size, in the
+   row's tone like the copy and fork glyphs beside them: no fill and no edge at rest, the hover fill
+   and the words a step up under the pointer. The page's address names Preview; one page also says
+   "Preview" ahead of it. The first chip of the row hangs its padding into the margin, so its icon
+   stands on the column's edge as the answer's words do. */
+.preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+  height: 26px;
+  padding: 0 8px 0 7px;
+  border: 0;
+  border-radius: var(--r-ctl-sm);
+  font-size: 12.5px;
+  font-weight: var(--w-regular);
+  color: var(--text-3);
+  background-color: transparent;
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.turn-line > .preview-btn:first-child {
+  margin-left: -7px;
+}
+
+.preview-btn:hover {
+  color: var(--text);
+  background-color: var(--fill-1);
+}
+
+.preview-btn:active {
+  background-color: var(--fill-2);
+  scale: var(--press);
+  transition-duration: var(--d-1), var(--d-1), 70ms;
+}
+
+.preview-btn:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+.preview-icon {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: color 90ms var(--ease);
+}
+
+.preview-btn:hover .preview-icon {
+  color: var(--text);
+}
+
+.preview-name {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.preview-name.truncate {
+  flex-shrink: 1;
+}
+
+/* The address in the chip's own tone: Preview and its page are one name, not a label and a dimmer value. */
+.preview-host {
+  min-width: 0;
+}
+
+/* ───────────── the working line (before a turn has a message to hang from) ───────────── */
+
+/* The conversation's last line reads as the live line it follows: its tiles on the column's edge
+   where the live line's and "Worked" stand (a 22 px slot put them 4 px in, at 14 px against 12),
+   the same size and gaps, one row's gap under what stands last. */
+.tail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin-top: 4px;
+  padding: 0 var(--gutter);
+  flex-shrink: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+/* Work that begins while the person watches (Tail marks it `data-enter`): a short rise, the working
+   mark building tile by tile in its diagonal order, then the label. Laid out with the chat it simply
+   stands, from the first frame. */
+.tail[data-enter] {
+  animation: rise-in 300ms var(--ease-out) 120ms backwards;
+}
+
+.tail[data-enter] .tiles-active i {
+  animation:
+    tile-wave 1.5s var(--ease) infinite,
+    tile-build 260ms var(--ease-out) backwards;
+  animation-delay: calc(var(--d) * 105ms), calc(var(--d) * 42ms + 140ms);
+}
+
+.tail[data-enter] .tail-label {
+  animation: fade-in 220ms var(--ease) 260ms backwards;
+}
+
+/* The chat's own turn is over; sub-agents still work in the background. A quiet button to the Agents tab. */
+.tail-bg {
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: var(--text-2);
+  cursor: default;
+  transition: color 100ms var(--ease);
+}
+
+.tail-bg:hover {
+  color: var(--text);
+}
+
+/* The shared focus ring (base.css), drawn inside the row: it spans the column and has no edge of its own. */
+.tail-bg:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--r-sm);
+}
+
+/* A turn just sent (TurnView marks it fresh): its live line arrives under the message at once, the
+   moment the turn begins (a first send at rest must show that the agent started): a short rise, the
+   tiles build in their diagonal order, then the words 120 ms in. Only while live: the summary line that replaces it has
+   its own landing. */
+.tl-work[data-enter][data-live] > .work-head {
+  animation: rise-in 220ms var(--ease-out) backwards;
+}
+
+.tl-work[data-enter][data-live] > .work-head .tiles-active i {
+  animation:
+    tile-wave 1.5s var(--ease) infinite,
+    tile-build 260ms var(--ease-out) backwards;
+  animation-delay: calc(var(--d) * 105ms), calc(var(--d) * 42ms + 40ms);
+}
+
+/* The figures come with the words: a line that arrives already counting (the segment a steer opens
+   has its time and steps at once) never shows them beside an empty title. */
+.tl-work[data-enter][data-live] > .work-head :is(.work-label, .work-time) {
+  animation: fade-in 180ms var(--ease) 120ms backwards;
+}
+
+/* The live line of a later checkpoint (TurnView marks it `data-next`): it starts under the note
+   that closed the one before, with no travel. At the end of the conversation it stands where the
+   line before it stood (the view keeps the end), so the working tiles stay on and only the words
+   fade in, as a new title does: the whole line fading in from nothing blinked the indicator out
+   at every checkpoint. The words start a third in (`next-in`), never from nothing: the line had
+   words a frame before, and the note above arrives from nothing in the same frame. */
+.tl-work[data-next][data-live] > .work-head :is(.work-label, .work-time) {
+  animation: next-in 160ms var(--ease) backwards;
+}
+
+@keyframes next-in {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@keyframes tile-build {
+  from {
+    scale: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tail[data-enter] {
+    animation: fade-in var(--d-3) var(--ease);
+  }
+  .tail[data-enter] .tail-label,
+  .tl-work[data-next][data-live] > .work-head :is(.work-label, .work-time),
+  .tl-work[data-enter][data-live] > .work-head :is(.work-label, .work-time) {
+    animation: none;
+  }
+  .tl-work[data-enter][data-live] > .work-head {
+    animation: fade-in var(--d-3) var(--ease);
+  }
+}
+
+.tail[data-quiet] {
+  opacity: 0;
+}
+
+.tail-label {
+  min-width: 0;
+}
+
+.tail-time {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.tail-esc {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.tail-wait-icon {
+  color: var(--amber);
+}
+
+.tail-wait {
+  color: var(--amber);
+}
+
+/* ───────────── jump to latest ───────────── */
+
+.tl-jump {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--dock-h, 150px) - 18px);
+  translate: -50% 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px 0 10px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+  /* Frosted glass (.glass in ui.css: fill, blur, the even rim, depth), as the composer
+     under it; it floats over the conversation and never scrolls with it. */
+  transition: color var(--d-1) var(--ease);
+}
+
+.tl-jump:hover {
+  color: var(--text);
+}
+
+.tl-jump:focus-visible {
+  border-radius: var(--r-pill);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tl-item[data-fresh] > *,
+  .agent-step,
+  .agent-now,
+  .tl-sub[data-fresh] > * {
+    animation: none;
+  }
+}
+
+/* A lead-in among the opened steps ("Let me run the tests."): the agent's note on the step after
+   it, in the steps' own size and one tone back, so the run reads as steps with their reasons. */
+/* Words between the steps of an opened run stand on the steps' text edge, after the icon column
+   (`.tool-icon` 16 and the row's gap 8): inside the rail there is one edge for everything read,
+   the icons hang before it. They stood on the icons' edge, 24 px before the titles beside them. */
+.story .tl-sub[data-t='text'] {
+  padding: 4px 0 3px calc(16px + 8px);
+}
+
+.story .tl-sub[data-t='text'] .md {
+  --md-fg: var(--text-3);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.story .tl-sub[data-t='text'] .md :is(strong, .md-code, .md-link) {
+  color: var(--text-3);
+}

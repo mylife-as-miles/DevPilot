@@ -1,0 +1,128 @@
+/* The strips that belong to the composer (the task strip, until green, spare, the review bar:
+   prompts/TaskStrip.tsx, UntilStrip.tsx, SpareStrip.tsx, review/ReviewBar.tsx), and with them the
+   queue tray (composer.css `.cq`): one stack on the pane's top edge, the task strip farthest. Each is as wide as the pane, has the pane's corners and its
+   hairline, and is tucked 20px behind what comes after it (the next strip, or the pane), so a
+   strip rises out from behind the edge below it. Nothing of the stack reaches the cove. */
+
+.us-slot {
+  position: relative;
+  width: 100%;
+  margin-bottom: -20px;
+  transform-origin: 50% 100%;
+}
+
+.us {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 58px;
+  padding: 0 7px 20px 14px;
+  border-radius: 20px 20px 0 0;
+  background-color: var(--panel);
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+/* The stack's hairline: the pane's rim (its lower part lies behind the next layer). */
+.us::before,
+.ts::before,
+.cq::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px 1px 0;
+  border-radius: inherit;
+  background: var(--rim-light);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+.us-mark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.us-ring {
+  overflow: visible;
+}
+
+/* Every arc is ivory; its state is how much of it shows. */
+.us-ring :is(path, circle) {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  opacity: 0.13;
+  transition: opacity var(--d-4) var(--ease-out);
+}
+
+.us-ring [data-s='failed'] {
+  opacity: 0.36;
+}
+
+.us-ring [data-s='now'] {
+  opacity: 0.72;
+}
+
+.us-ring [data-s='pass'] {
+  opacity: 1;
+}
+
+.us-label {
+  flex: 1;
+  min-width: 0;
+  animation: us-swap var(--d-3) var(--ease-out);
+}
+
+/* The command reads as a label in the interface face, one step brighter than the words around it. */
+.us-cmd {
+  color: var(--text);
+}
+
+.us-end {
+  color: var(--text-2);
+}
+
+.us[data-green] .us-end {
+  color: var(--text);
+}
+
+.us-meta {
+  flex-shrink: 0;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.us-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.us-actions .btn-sm {
+  --h: 28px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .us-ring :is(path, circle) {
+    transition: none;
+  }
+}
+
+@keyframes us-swap {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}

@@ -1,0 +1,160 @@
+/* The footer: one quiet row of two controls of one height and shape, the account (it opens every
+   account with its limits) and Settings, the way the top's row pairs New session with its tools.
+   Nothing in it wraps: the name gives way first, the limit's figure and Settings keep their size. */
+
+.side-foot {
+  flex-shrink: 0;
+  padding: 4px 6px 6px;
+  container: side-foot / inline-size;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--ctl-h);
+}
+
+.account .icon-btn {
+  --ib: var(--ctl-h);
+  border-radius: var(--r-sm);
+}
+
+/* No agent signed in: the same row, saying what to do. */
+.connect {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--ctl-h);
+  padding: 0 8px 0 4px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.connect:hover {
+  background-color: var(--fill-2);
+}
+
+.connect:active {
+  background-color: var(--fill-3);
+}
+
+.connect:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+.connect-marks {
+  display: grid;
+  gap: 2px;
+  width: 16px;
+  flex-shrink: 0;
+  justify-items: center;
+}
+
+.connect-title {
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.connect-arrow {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition:
+    transform var(--d-2) var(--ease-out),
+    color var(--d-1) var(--ease);
+}
+
+.connect:hover .connect-arrow {
+  transform: translateX(2px);
+  color: var(--text);
+}
+
+/* A downloaded update: a quiet row above the account; the click restarts into it. */
+.update-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: var(--ctl-h);
+  margin-bottom: 2px;
+  padding: 0 8px 0 4px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  text-align: left;
+  background-color: var(--fill-1);
+  animation: update-in var(--d-3) var(--ease-out) both;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+button.update-row:hover {
+  background-color: var(--fill-2);
+}
+
+button.update-row:active {
+  background-color: var(--fill-3);
+  scale: 0.99;
+}
+
+button.update-row:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+button.update-row[data-state='open'] {
+  background-color: var(--fill-2);
+}
+
+.update-icon {
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+.update-row[data-pending] .update-label {
+  color: var(--text-2);
+  font-weight: var(--w-regular);
+}
+
+.update-ver {
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-weight: var(--w-regular);
+}
+
+/* The waiting row opens its menu: what it waits for, the restart now, the way back. */
+.update-caret {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+/* As wide as its row, so both stand on the sidebar's inset; a narrow sidebar's menu keeps room for a name and its word. */
+.update-menu {
+  width: max(var(--radix-dropdown-menu-trigger-width), 232px);
+}
+
+/* A narrow sidebar keeps the label whole: the version gives way (Settings › About has it). */
+@container side-foot (max-width: 214px) {
+  .update-ver {
+    display: none;
+  }
+}
+
+@keyframes update-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-row {
+    animation: none;
+  }
+}

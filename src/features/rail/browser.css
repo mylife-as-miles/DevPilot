@@ -1,0 +1,1288 @@
+/* The panel's Browser tab. */
+
+.bw {
+  position: relative;
+}
+
+/* ── pages ──
+   The session's pages live in the address row: a small framed count (from two pages on) that opens
+   the list. A row in it: the page's icon, its title, a check on the one in front, and a close mark
+   that takes the check's place while the row is lit. */
+
+.bw-pages-count {
+  display: grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  border: 1.25px solid currentColor;
+  border-radius: var(--r-xs);
+  font-size: var(--t-micro);
+  font-weight: var(--w-medium);
+  line-height: 1;
+}
+
+.bw-pages[data-state='open'] {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.bw-tab-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.bw-page {
+  padding-right: 4px;
+}
+
+.bw-page[data-active] {
+  color: var(--text);
+}
+
+.bw-page-check {
+  margin-right: 2px;
+}
+
+.bw-page-close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-left: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-ctl-xs);
+  background: none;
+  color: var(--text-3);
+  opacity: 0;
+  transition:
+    opacity var(--d-1) var(--ease),
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-1) var(--ease);
+}
+
+/* Lit: the close mark shows (and the check steps aside for it). */
+.bw-page:is(:hover, [data-highlighted]) .bw-page-close {
+  opacity: 1;
+}
+
+.bw-page:is(:hover, [data-highlighted]) .bw-page-check {
+  display: none;
+}
+
+.bw-page-close:hover {
+  background-color: var(--fill-3);
+  color: var(--text);
+}
+
+.bw-page-close:active {
+  scale: 0.9;
+}
+
+/* At rest the mark takes no room: the row ends on its check (or its title). */
+.bw-page:not(:hover, [data-highlighted]) .bw-page-close {
+  width: 0;
+  margin-left: 0;
+  overflow: hidden;
+}
+
+/* ── toolbar ── */
+
+/* One 40 px row like every pane's bar: three history controls, the address, the menu. The hairline
+   under it separates the app's ink from the page; the progress line runs on top of that hairline. */
+.bw-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-shrink: 0;
+  height: var(--rail-bar-h);
+  /* Back's glyph on the pane's 16 px text edge (its 26 px button holds a 14 px glyph). */
+  padding: 0 7px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bw-bar .icon-btn {
+  --ib: var(--ctl-h-sm);
+  border-radius: var(--r-ctl-sm);
+}
+
+/* Reload turns into stop while a page loads: the two icons trade places with a short turn and fade. */
+.bw-reload {
+  display: grid;
+}
+
+.bw-reload > svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--d-2) var(--ease),
+    transform var(--d-2) var(--ease-out);
+}
+
+.bw-reload-b {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.6);
+}
+
+.bw-reload[data-loading] .bw-reload-a {
+  opacity: 0;
+  transform: rotate(90deg) scale(0.6);
+}
+
+.bw-reload[data-loading] .bw-reload-b {
+  opacity: 1;
+  transform: none;
+}
+
+/* ── progress ── */
+
+.bw-load {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  z-index: 1;
+  height: 1.5px;
+  pointer-events: none;
+  background-color: var(--text);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+}
+
+.bw-load[data-state='reset'] {
+  transition: none;
+  transform: scaleX(0);
+  opacity: 0.7;
+}
+
+/* Each stage eases towards its mark and creeps; a stage that arrives early jumps ahead from where the line is. */
+.bw-load[data-state='on'] {
+  opacity: 0.7;
+  transition:
+    transform 4s cubic-bezier(0.08, 0.7, 0.2, 1),
+    opacity var(--d-1) var(--ease);
+}
+
+.bw-load[data-state='on'][data-phase='1'] {
+  transform: scaleX(0.38);
+}
+
+.bw-load[data-state='on'][data-phase='2'] {
+  transform: scaleX(0.72);
+}
+
+.bw-load[data-state='on'][data-phase='3'] {
+  transform: scaleX(0.9);
+  transition-duration: 2.4s, var(--d-1);
+}
+
+.bw-load[data-state='done'] {
+  transform: scaleX(1);
+  opacity: 0;
+  transition:
+    transform var(--d-3) var(--ease-out),
+    opacity var(--d-4) var(--ease) var(--d-3);
+}
+
+/* ── address field ── */
+
+/* A darker well like every field; the hairline brightens on hover and turns soft ivory on focus. */
+.bw-addr {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  margin: 0 3px 0 5px;
+  padding: 0 3px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background-color: var(--well);
+  cursor: text;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.bw-addr:hover {
+  border-color: var(--line-2);
+}
+
+.bw-addr[data-focused] {
+  border-color: var(--focus-field);
+  background-color: var(--well-strong);
+}
+
+.bw-addr-lead {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+}
+
+.bw-site-icon {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.bw-favicon {
+  flex-shrink: 0;
+  border-radius: 3px;
+  object-fit: contain;
+}
+
+.bw-addr input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.bw-addr input:focus {
+  outline: none;
+}
+
+.bw-addr[data-focused] input {
+  margin-right: 5px;
+}
+
+.bw-addr input::placeholder {
+  color: var(--text-4);
+}
+
+.bw-addr input::selection {
+  background-color: rgb(242 241 238 / 0.2);
+}
+
+/* The address at rest sits over the empty input, exactly where typed text starts. */
+.bw-addr-view {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 30px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: var(--t-ui);
+}
+
+.bw-addr[data-zoomed] .bw-addr-view {
+  right: 48px;
+}
+
+/* The host stays whole as long as it can; the path gives way first. */
+.bw-addr-host {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.bw-addr-path,
+.bw-addr-title {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+}
+
+.bw-addr-title {
+  padding-left: 8px;
+}
+
+/* The agent reading, capturing or opening the page: one quiet word at the end of the field, for that moment. */
+.bw-addr[data-agent] .bw-addr-view {
+  right: 78px;
+}
+
+.bw-addr[data-zoomed][data-agent] .bw-addr-view {
+  right: 118px;
+}
+
+/* The host stays readable for that moment: the title steps aside. */
+.bw-addr[data-agent] .bw-addr-title {
+  display: none;
+}
+
+/* In a narrow panel the word leaves no room for both: the path steps aside too, and the host stays
+   whole (it was cut inside its port, "127.0.0.1:58…", with a stump of the path after it). */
+.bw-addr {
+  container-type: inline-size;
+}
+
+@container (max-width: 330px) {
+  .bw-addr[data-agent] .bw-addr-path {
+    display: none;
+  }
+}
+
+.bw-agent {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 4px;
+  font-size: var(--t-small, 12px);
+  color: var(--text-2);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: bw-agent-in var(--d-2) var(--ease-out);
+}
+
+@keyframes bw-agent-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-agent {
+    animation: none;
+  }
+}
+
+/* A page that is not at 100 %: its zoom as a quiet figure at the end of the field; a click resets it. */
+.bw-zoom {
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-ctl-xs);
+  font-size: var(--t-micro);
+  color: var(--text-2);
+  background-color: var(--fill-2);
+  transition:
+    background-color var(--d-1) var(--ease),
+    color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.bw-zoom:hover {
+  background-color: var(--fill-3);
+  color: var(--text);
+}
+
+.bw-zoom:active {
+  background-color: var(--fill-4);
+  scale: var(--press);
+  transition-duration: var(--d-1), var(--d-1), 70ms;
+}
+
+.bw-zoom:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 0;
+}
+
+/* ── find in page ── */
+
+.bw-find {
+  flex-shrink: 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+
+.bw-find-row {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 40px;
+  padding: 0 7px 0 12px;
+}
+
+.bw-find-row .icon-btn {
+  --ib: var(--ctl-h-sm);
+  border-radius: var(--r-ctl-sm);
+}
+
+.bw-find-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin-right: 5px;
+  padding: 0 9px 0 8px;
+  border: 1px solid var(--focus-field);
+  border-radius: var(--r-sm);
+  background-color: var(--well-strong);
+  color: var(--text-3);
+  cursor: text;
+}
+
+.bw-find-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.bw-find-field input:focus-visible {
+  outline: none;
+}
+
+.bw-find-field input::placeholder {
+  color: var(--text-4);
+}
+
+.bw-find-count {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+/* ── note for embedded public sites (web build) ── */
+
+.bw-note {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+  padding: 9px 10px 9px 14px;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-2);
+  background-color: var(--fill-1);
+  border-bottom: 1px solid var(--line);
+  animation: bw-rise var(--d-3) var(--ease-out);
+}
+
+.bw-note > svg {
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+.bw-note-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── the page ── */
+
+.bw-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The page ends in the panel's bottom corners: cut to the panel's inner curve there, or its square
+   corners (a white page's most of all) paint over the panel's hairline. Not with the log drawer under it. */
+.bw-view:last-child {
+  border-radius: 0 0 calc(var(--r-xl) - 1px) calc(var(--r-xl) - 1px);
+}
+
+.bw-host,
+.bw-webview,
+.bw-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.bw-webview {
+  display: flex;
+  background: #fff;
+}
+
+/* Pages of the other tabs stay loaded but are not painted (the shell also mutes and slows them). */
+.bw-webview[data-hidden],
+.bw-frame[data-hidden] {
+  visibility: hidden;
+}
+
+/* ── device sizes ── */
+
+/* The page at a fixed width, centred on the ground and scaled down to fit; a strip above says the size. */
+.bw-view[data-device] {
+  background-color: var(--bg);
+}
+
+.bw-view[data-device] .bw-host {
+  inset: auto;
+  left: 50%;
+  transform-origin: top center;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  outline: 1px solid var(--line-2);
+}
+
+.bw-view[data-device='tablet'] .bw-host,
+.bw-view[data-device='laptop'] .bw-host {
+  animation: bw-stage-tablet var(--d-4) var(--ease-out);
+}
+
+.bw-view[data-device='phone'] .bw-host {
+  animation: bw-stage-phone var(--d-4) var(--ease-out);
+}
+
+@keyframes bw-stage-tablet {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@keyframes bw-stage-phone {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+.bw-device {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 40px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.bw-device > svg {
+  color: var(--text-3);
+}
+
+.bw-device-name {
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+}
+
+.bw-device .bw-device-close {
+  position: absolute;
+  right: 7px;
+  top: 5px;
+  --ib: var(--ctl-h-sm);
+  border-radius: var(--r-ctl-sm);
+}
+
+/* A page without its own background paints on white, as in any browser; fade in once loaded. */
+.bw-frame {
+  color-scheme: normal;
+  background: #fff;
+  opacity: 0;
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.bw-frame[data-loaded] {
+  opacity: 1;
+}
+
+/* Frames swallow pointer events: keep the panel's resize drag smooth. */
+:root[data-rail-resizing] .bw-view {
+  pointer-events: none;
+}
+
+/* ── states in place of the page: failed load, crashed page ── */
+
+.bw-state {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 28px 12%;
+  text-align: center;
+  background-color: var(--sheet);
+  text-wrap: balance;
+  animation: bw-rise var(--d-3) var(--ease-out);
+}
+
+.bw-state-title {
+  max-width: 300px;
+  font-size: var(--t-body);
+  font-weight: var(--w-medium);
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.bw-state-detail {
+  margin-top: 4px;
+  max-width: 300px;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.bw-state-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+/* ── start view ── */
+
+.bw-start {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-color: var(--sheet);
+  overflow-y: auto;
+  padding: 12px 8px 24px;
+}
+
+/* The start view's empty sentence sits where every other pane's does. */
+.bw-start > .rail-empty:only-child {
+  margin: -12px -8px 0;
+}
+
+.bw-sec {
+  animation: bw-rise var(--d-3) var(--ease-out);
+}
+
+/* The folder's last dev server: one quiet line above the lists, what printed it dim at its end. */
+.bw-last {
+  animation: bw-rise var(--d-3) var(--ease-out);
+}
+
+.bw-last + .bw-sec {
+  margin-top: 14px;
+}
+
+.bw-last-from {
+  max-width: 55%;
+}
+
+.bw-last-from + .bw-row-go {
+  margin-left: 0;
+}
+
+.bw-sec + .bw-sec {
+  margin-top: 18px;
+}
+
+.bw-start .bw-h {
+  margin: 0 8px 4px;
+}
+
+.bw-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Rows like the panel's lists: one line, the page's icon, its name, its host dim. */
+.bw-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: var(--rail-row-h);
+  padding: 0 10px 0 8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  font-size: var(--t-ui);
+  color: var(--text);
+  white-space: nowrap;
+  transition:
+    background-color var(--d-1) var(--ease),
+    scale var(--d-spring-soft) var(--spring-soft);
+}
+
+.bw-row:hover {
+  background-color: var(--fill-2);
+}
+
+.bw-row:active {
+  background-color: var(--fill-3);
+  scale: 0.99;
+  transition-duration: var(--d-1), 70ms;
+}
+
+.bw-row:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-inset);
+}
+
+.bw-row-lead {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+}
+
+.bw-row-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bw-row-sub {
+  flex: 0 100 auto;
+  min-width: 0;
+  margin-left: auto;
+  padding-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+/* A local page's path reads on from its host. */
+.bw-row-path {
+  margin-left: -10px;
+  padding-left: 0;
+  font-size: var(--t-ui);
+}
+
+.bw-row-go {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--text-3);
+  opacity: 0;
+  transform: translateX(-3px);
+  transition:
+    opacity var(--d-1) var(--ease),
+    transform var(--d-2) var(--ease-out);
+}
+
+.bw-row:hover .bw-row-go,
+.bw-row:focus-visible .bw-row-go {
+  opacity: 1;
+  transform: none;
+}
+
+.bw-list .rail-row-acts {
+  top: 1px;
+  right: 4px;
+}
+
+@keyframes bw-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-load[data-state='on'] {
+    transition: opacity var(--d-1) var(--ease);
+  }
+
+  .bw-reload > svg {
+    transition: opacity var(--d-1) var(--ease);
+  }
+}
+
+/* ── tools for the person: pick an element, a part of the page, the console ── */
+
+/* The console switch carries a count only while the page has errors. */
+.bw-log-toggle {
+  position: relative;
+}
+
+.bw-log-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: var(--r-ctl-sm);
+  background-color: var(--red);
+  color: var(--bg);
+  font-size: 9.5px;
+  font-weight: var(--w-3, 580);
+  line-height: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Drag a rectangle over the page: the page dims a step, the rectangle shows it as it is. */
+.bw-region {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  cursor: crosshair;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  animation: bw-region-in var(--d-2) var(--ease-out);
+}
+
+.bw-region::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: rgb(0 0 0 / 0.28);
+  pointer-events: none;
+}
+
+.bw-region:has(.bw-region-box)::after {
+  display: none;
+}
+
+.bw-region-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1px solid var(--text);
+  border-radius: 2px;
+  /* One static shadow dims everything around the rectangle. */
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.42);
+  pointer-events: none;
+}
+
+.bw-region-size,
+.bw-region-hint {
+  position: absolute;
+  padding: 4px 7px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background-color: var(--panel-2);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.bw-region-size {
+  right: 6px;
+  bottom: 6px;
+}
+
+.bw-region-hint {
+  z-index: 1;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+@keyframes bw-region-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The console: a quiet drawer under the page. */
+.bw-log {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  background-color: var(--sheet);
+}
+
+.bw-log-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 7px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bw-log-bar .icon-btn {
+  --ib: var(--ctl-h-sm);
+  border-radius: var(--r-ctl-sm);
+}
+
+.bw-log-title {
+  font-size: var(--t-small, 12px);
+  font-weight: var(--w-2, 500);
+  color: var(--text);
+}
+
+.bw-log-sum {
+  flex: 1;
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  font-size: var(--t-small, 12px);
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bw-log-send {
+  flex-shrink: 0;
+  margin-right: 3px;
+}
+
+.bw-log-list {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 0 6px;
+  overflow-y: auto;
+}
+
+.bw-log-empty,
+.bw-log-more {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: var(--t-small, 12px);
+  color: var(--text-3);
+}
+
+.bw-log-row {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-height: 24px;
+  padding: 3px 34px 3px 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  transition: background-color 90ms var(--ease);
+}
+
+.bw-log-row:hover,
+.bw-log-row:focus-within {
+  background-color: var(--fill-1);
+}
+
+.bw-log-row[data-level='error'] {
+  color: var(--text);
+}
+
+.bw-log-row[data-level='debug'] {
+  color: var(--text-3);
+}
+
+.bw-log-mark {
+  display: inline-flex;
+  align-self: flex-start;
+  flex-shrink: 0;
+  width: 13px;
+  height: 17px;
+  align-items: center;
+  color: var(--text-3);
+}
+
+.bw-log-row[data-level='error'] .bw-log-mark {
+  color: var(--red);
+}
+
+.bw-log-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.bw-log-src {
+  flex-shrink: 0;
+  max-width: 38%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bw-log-row .bw-log-act {
+  --ib: 22px;
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  opacity: 0;
+  transition: opacity 90ms var(--ease);
+}
+
+.bw-log-row:hover .bw-log-act,
+.bw-log-row:focus-within .bw-log-act {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-region {
+    animation: none;
+  }
+}
+
+/* ── the agent on the page: its line, its pointer, the sign-in card ──
+   All drawn by the tab over the page, never inside it. The pointer is one layer that moves by
+   transform only (agent-pointer.ts holds every number of its motion); nothing paints at rest. */
+
+/* The line lies over the toolbar, exactly its box, and takes no room of its own: as a row under the
+   toolbar it pushed the page down by its height the moment the agent began and back when the turn
+   ended, and the page was laid out again at another height both times. Nothing of the page is covered
+   and the page does not move; what the toolbar said stays said (the host, the step's word). Opaque:
+   the toolbar must not show through. The load line keeps running along its lower edge. */
+.bw-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--rail-bar-h);
+  padding: 0 6px 0 16px;
+  font-size: var(--t-small);
+  color: var(--text-2);
+  background-color: var(--sheet);
+  border-bottom: 1px solid var(--line);
+  /* There in one frame, and gone in one: a fade laid its words over the toolbar's for a frame or two. */
+}
+
+.bw-line .bw-agent {
+  margin-left: 0;
+  animation: none;
+}
+
+.bw-bar > .bw-load {
+  z-index: 3;
+}
+
+.bw-line-mark,
+.bw-line-icon {
+  flex-shrink: 0;
+}
+
+.bw-line-icon {
+  color: var(--text-2);
+}
+
+.bw-line-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.bw-line .btn {
+  flex-shrink: 0;
+}
+
+.bw-pointer-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bw-pointer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.bw-pointer[data-on] {
+  display: block;
+}
+
+/* The point of the arrow is the pointer's origin. */
+.bw-pointer-mark {
+  position: absolute;
+  left: -1.5px;
+  top: -1.5px;
+  overflow: visible;
+  transform-origin: 1.5px 1.5px;
+}
+
+.bw-pointer-face {
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.bw-pointer-drop {
+  fill: var(--bg);
+  opacity: 0.4;
+}
+
+.bw-pointer-ring {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid var(--text);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.bw-signin-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 28px 12px 12px;
+  overflow: auto;
+}
+
+.bw-signin {
+  width: min(340px, 100%);
+  padding: 18px;
+  border-radius: var(--r-xl);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: bw-signin-in var(--d-3) var(--ease-out);
+}
+
+@keyframes bw-signin-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+.bw-signin-origin {
+  margin: 0;
+  font-size: var(--t-h3);
+  font-weight: var(--w-semi);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.bw-signin-scheme {
+  color: var(--text-3);
+  font-weight: var(--w-medium);
+}
+
+.bw-signin-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bw-signin-fields .field {
+  width: 100%;
+}
+
+.bw-signin-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bw-signin-pick {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-ui);
+  color: var(--text-2);
+  text-align: left;
+  transition: background-color var(--d-1) var(--ease-out), color var(--d-1) var(--ease-out);
+}
+
+.bw-signin-pick:hover {
+  background-color: var(--fill-1);
+  color: var(--text);
+}
+
+.bw-signin-pick[data-on] {
+  background-color: var(--fill-2);
+  color: var(--text);
+}
+
+.bw-signin-pick:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.bw-signin-pick > .truncate {
+  flex: 1;
+  min-width: 0;
+}
+
+.bw-signin-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bw-signin-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-small);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.bw-signin-once {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-signin,
+  .bw-line {
+    animation: none;
+  }
+}
+
+/* What the person reads before saving a sign-in (BrowserAgentUi.tsx SIGN_IN_RISK). */
+.bw-signin-risk {
+  margin: -4px 0 0;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+/* The page's address and where its form sends, under the origin (BrowserAgentUi.tsx). */
+.bw-signin-where {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: -8px 0 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}

@@ -1,0 +1,1467 @@
+/* ── settings ── */
+/* every screen over home has one bar: back, the title on the chat bar's baseline (and its line under it,
+   where there is one), the bar's ink always there; no large title in the page */
+.sub-head-title {
+  flex: 1;
+  min-width: 0;
+  padding-left: 2px;
+  font-size: var(--t-body);
+  font-weight: var(--w-strong);
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-scroll {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  padding: calc(var(--sat) + var(--bar-h) + var(--s-2)) var(--s-4) calc(var(--sab) + 36px);
+}
+
+/* the paired computer: a window onto its field */
+.computer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 176px;
+  padding: 18px 20px 20px;
+  border-radius: var(--r-pane);
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--ink-1);
+  box-shadow: var(--edge-2), var(--lift-2);
+}
+
+.computer-field {
+  z-index: -2;
+}
+
+.computer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(100deg, rgb(10 10 12 / 0.9) 0%, rgb(10 10 12 / 0.55) 55%, rgb(10 10 12 / 0) 100%);
+  pointer-events: none;
+}
+
+.computer-top {
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.computer-glyph {
+  display: grid;
+  place-items: center;
+  color: var(--text);
+}
+
+.computer-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: rgb(8 8 10 / 0.72);
+  box-shadow: var(--edge);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.conn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.computer[data-state='open'] .conn-dot {
+  background: var(--text);
+}
+
+.computer[data-state='offline'] .conn-dot,
+.computer[data-state='denied'] .conn-dot {
+  background: var(--amber);
+}
+
+.computer-name {
+  font-size: var(--t-title);
+  font-weight: var(--w-display);
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* the line under the name: how it is reached, or what to do when it is not (crossfades in place) */
+.computer-line {
+  position: relative;
+  height: 32px;
+  margin-top: 4px;
+}
+
+.computer-line-in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.computer-addr {
+  min-width: 0;
+  font-size: var(--t-small);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.computer-via {
+  color: var(--text-3);
+}
+
+.computer-act {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: rgb(242 241 238 / 0.94);
+  color: var(--ink);
+  font-size: var(--t-small);
+  font-weight: var(--w-strong);
+  transition: transform 100ms, background-color 100ms;
+}
+
+.computer-act:active {
+  transform: scale(0.96);
+  background: #dddcd8;
+}
+
+.computer[data-state='denied'] .conn-dot {
+  background: var(--red);
+}
+
+.set-title {
+  margin: 28px 10px 9px;
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-3);
+}
+
+.group-card {
+  position: relative;
+  border-radius: var(--r-xl);
+  background: var(--card);
+  box-shadow: var(--edge), var(--lift);
+  overflow: hidden;
+}
+
+.set-danger {
+  margin-top: 30px;
+}
+
+/* an older pairing: one row under the computer to make it secure */
+.set-secure {
+  margin-top: 12px;
+}
+
+.set-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 58px;
+  padding: 0 18px;
+  text-align: left;
+  color: var(--text-2);
+  transition: background-color 100ms;
+}
+
+button.set-row:active {
+  background: var(--fill-2);
+}
+
+.set-row + .set-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 51px;
+  right: 18px;
+  height: 1px;
+  background: var(--line);
+}
+
+.set-row > svg {
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.set-row > .set-logo {
+  margin: 0 1px;
+}
+
+.set-label {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-body);
+  color: var(--text);
+}
+
+.set-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.set-row > .set-chev {
+  margin-right: -4px;
+  color: var(--text-4);
+}
+
+.set-skel {
+  width: 38px;
+  height: 10px;
+}
+
+/* ── archived chats ── */
+.arch {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--r-lg);
+  background: rgb(255 255 255 / 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+
+.arch-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 64px;
+  padding: 0 10px 0 18px;
+  overflow: hidden;
+}
+
+.arch-row + .arch-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 47px;
+  right: 0;
+  height: 1px;
+  background: var(--line);
+}
+
+.arch-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.arch-title {
+  font-size: var(--t-body);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arch-dir {
+  font-size: var(--t-caption);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arch-go {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: var(--fill-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--t-small);
+  font-weight: var(--w-strong);
+  color: var(--text);
+  transition: background-color 100ms, transform 100ms, opacity 120ms;
+}
+
+.arch-go:active {
+  background: var(--fill-4);
+  transform: scale(0.96);
+}
+
+.arch-go:disabled {
+  opacity: 0.4;
+}
+
+.switch-row {
+  cursor: pointer;
+}
+
+/* tactile, as the desktop's: the track a shallow well, the thumb standing a hair above it (a lit top
+   lip, a short drop); on, the track turns ivory and the thumb is ink */
+.switch {
+  position: relative;
+  width: 50px;
+  height: 30px;
+  border-radius: var(--r-pill);
+  background: var(--fill-4);
+  box-shadow: var(--press-well);
+  flex-shrink: 0;
+  transition: background-color 180ms var(--ease-out);
+}
+
+.switch i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #d6d5d1;
+  box-shadow: var(--thumb-up);
+  transition: transform 300ms var(--ease-spring), background-color 180ms;
+}
+
+.switch[data-on] {
+  background: var(--text);
+  box-shadow: none;
+}
+
+.switch[data-on] i {
+  transform: translateX(20px);
+  background: var(--ink-2);
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.35);
+}
+
+/* held: the thumb gives a little, toward where it will go */
+.switch-row:active .switch i {
+  scale: 1.12 1;
+}
+
+/* ── pairing ── */
+.pair {
+  inset: 0 var(--sar) 0 var(--sal);
+  padding: calc(var(--sat) + 24px) 22px calc(var(--sab) + 22px);
+}
+
+.pair > .field {
+  opacity: 0.95;
+}
+
+.pair-veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 64% at 50% 34%, rgb(7 7 8 / 0.94) 32%, rgb(7 7 8 / 0) 76%);
+  pointer-events: none;
+}
+
+.pair-main {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 14px;
+  padding-bottom: 48px;
+}
+
+.pair-mark {
+  color: var(--text);
+  margin-bottom: 10px;
+}
+
+.pair-mark rect {
+  animation: cell-in 80ms steps(1, end) both;
+  animation-delay: calc(120ms + var(--d) * 22ms);
+}
+
+/* while the desktop is reached or asked, the mark glints cell by cell (the working loop) */
+.pair-mark[data-busy] rect {
+  animation: glint 1.6s steps(1, end) infinite;
+  animation-delay: calc(var(--d) * 100ms);
+}
+
+.pair-title {
+  font-size: var(--t-display);
+  font-weight: var(--w-display);
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+/* where pairing stands: one block that keeps its height in every state, crossfading in place */
+.pair-status {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  height: 84px;
+  margin-top: 2px;
+}
+
+.pair-status-in {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.pair-line {
+  font-size: var(--t-body);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.pair-strong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: var(--text);
+  font-weight: var(--w-medium);
+}
+
+.pair-sub {
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.pair-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-2);
+  flex-shrink: 0;
+}
+
+.pair-status[data-tone='waiting'] .pair-dot {
+  background: var(--amber);
+}
+
+.pair-status[data-tone='error'] .pair-dot {
+  background: var(--red);
+}
+
+.pair-where {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.pair-where-dir {
+  color: var(--text-3);
+}
+
+.pair-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: var(--r-pill);
+  /* a small tactile key on the field: raised a hair, set in when pressed */
+  background: rgb(30 30 34 / 0.86);
+  box-shadow: var(--press-up);
+  font-size: var(--t-small);
+  font-weight: var(--w-strong);
+  color: var(--text);
+  transition: transform 100ms, background-color 100ms;
+}
+
+.pair-retry:active {
+  transform: scale(0.96);
+  background: rgb(38 38 42 / 0.92);
+  box-shadow: var(--press-down);
+}
+
+.pair-actions {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+  /* the two keys' height, kept while they give way to Cancel: the mark does not jump */
+  min-height: 122px;
+  translate: 0 calc(-1 * var(--kb));
+  transition: translate var(--kb-ms) var(--ease-ime);
+}
+
+.pair-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* the second way in: a pane of glass like the prompt bar (frosted, the rim a shadow), quiet beside the ivory key */
+.pair-alt {
+  position: relative;
+  isolation: isolate;
+  background: rgb(22 22 25 / 0.72);
+  -webkit-backdrop-filter: var(--blur-pane);
+  backdrop-filter: var(--blur-pane);
+  box-shadow: var(--rim-ring), var(--rim-inner), 0 0 0 1px rgb(0 0 0 / 0.42), 0 2px 5px -1px rgb(0 0 0 / 0.38);
+}
+
+.pair-alt:active {
+  background: rgb(34 34 38 / 0.8);
+}
+
+.pair-cancel {
+  color: var(--text-2);
+}
+
+/* pairing again from an older pairing: leaving keeps that one */
+.pair-later {
+  align-self: center;
+  min-height: 40px;
+  padding: 0 16px;
+  /* over the brightest part of the field: full ivory, still only words */
+  color: var(--text);
+}
+
+/* holds the place of the first key while Cancel stands where the second was: nothing moves */
+.pair-spacer {
+  height: 56px;
+}
+
+/* the link field opens above the keys without moving anything (it rides up with the keyboard with them) */
+.pair-paste {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  overflow: hidden;
+  padding: 2px 0 10px;
+}
+
+.pair-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 7px 0 18px;
+  border-radius: var(--r-lg);
+  background: rgb(10 10 12 / 0.86);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--text-3);
+}
+
+.pair-field:focus-within {
+  box-shadow: inset 0 0 0 1px rgb(242 241 238 / 0.3);
+}
+
+.pair-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: var(--t-body);
+}
+
+.pair-input::placeholder {
+  color: var(--text-4);
+}
+
+.pair-go {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  /* the ivory key, as the prompt bar's send (base.css --key-*) */
+  background-color: var(--text);
+  background-image: var(--key-face);
+  box-shadow: var(--key-up);
+  color: var(--ink);
+  flex-shrink: 0;
+  transition: scale 120ms var(--ease-out), opacity 120ms, background-color 120ms;
+}
+
+.pair-go:active {
+  background-color: #e6e4df;
+  background-image: var(--key-face-down);
+  box-shadow: var(--key-down);
+  scale: 0.94;
+  transition-duration: 70ms, 120ms, 120ms;
+}
+
+.pair-go:disabled {
+  background-color: var(--fill-3);
+  background-image: none;
+  box-shadow: var(--press-up);
+  color: var(--text-4);
+  scale: 1;
+}
+
+/* ── scanner: the picture dims around a clear window ── */
+.scanner {
+  position: fixed;
+  inset: 0 var(--sar) 0 var(--sal);
+  z-index: 100;
+  background: #000;
+  display: grid;
+  place-items: center;
+}
+
+.scanner-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 300ms var(--ease-out);
+}
+
+.scanner[data-live] .scanner-video {
+  opacity: 1;
+}
+
+.scanner-frame {
+  position: relative;
+  width: min(68vw, 270px);
+  aspect-ratio: 1;
+  margin-top: -6vh;
+  border-radius: 28px;
+  /* the dimmed picture around the window */
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.55);
+}
+
+.scanner-frame i {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border: 3px solid var(--text);
+}
+
+.scanner-frame i:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 28px;
+}
+
+.scanner-frame i:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-left: 0;
+  border-bottom: 0;
+  border-top-right-radius: 28px;
+}
+
+.scanner-frame i:nth-child(3) {
+  bottom: 0;
+  left: 0;
+  border-right: 0;
+  border-top: 0;
+  border-bottom-left-radius: 28px;
+}
+
+.scanner-frame i:nth-child(4) {
+  bottom: 0;
+  right: 0;
+  border-left: 0;
+  border-top: 0;
+  border-bottom-right-radius: 28px;
+}
+
+.scanner-foot {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: calc(var(--sab) + 22px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.scanner-hint {
+  max-width: 280px;
+  text-align: center;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text);
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.6);
+}
+
+/* a pane of glass over the picture, as the pairing screen's second key (the rim is a shadow, base.css) */
+.scanner-paste {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  background: rgb(22 22 25 / 0.72);
+  -webkit-backdrop-filter: var(--blur-pane);
+  backdrop-filter: var(--blur-pane);
+  box-shadow: var(--rim-ring), var(--rim-inner), 0 0 0 1px rgb(0 0 0 / 0.42), 0 2px 5px -1px rgb(0 0 0 / 0.38);
+}
+
+/* no camera: one calm card */
+.scanner-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 40px);
+  max-width: 360px;
+  padding: 26px 18px 14px;
+  border-radius: 28px;
+  /* liquid glass, opaque (the rim is a shadow, base.css) */
+  isolation: isolate;
+  background: var(--sheet-ink);
+  box-shadow: var(--rim-ring), var(--rim-inner), var(--shadow-glass);
+}
+
+.scanner-card-glyph {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-md);
+  background: var(--fill-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-2);
+}
+
+.scanner-card-title {
+  margin: 4px 0 12px;
+  font-size: var(--t-lead);
+  font-weight: var(--w-strong);
+  letter-spacing: -0.01em;
+}
+
+.scanner-close {
+  position: absolute;
+  top: calc(var(--sat) + 12px);
+  right: 16px;
+  color: var(--text);
+  background: rgb(0 0 0 / 0.45);
+}
+
+/* ── limits (2.18): the desktop's usage language, one gutter, no cards inside the page ──
+   Per agent a quiet heading; per account its name (the check: where new chats start) and each window
+   as an exact row: name and "62% used" on one line, one thin meter that fills as it is used (an ivory
+   fill whose head breaks into dither; amber near the cap, red at it), a hairline tick where an even pace
+   would stand, then when it resets and where the pace leads. Words keep their ink at every level. */
+.lm-scroll {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  -webkit-overflow-scrolling: touch;
+  /* the top's room is the pull body's own (home.css .pull-body) */
+  padding-bottom: calc(var(--sab) + 40px);
+}
+
+.lm-body {
+  padding: 0 var(--gutter);
+}
+
+.lm-away {
+  margin: var(--s-2) 0 0;
+  color: var(--text-3);
+  font-size: var(--t-small);
+  line-height: 1.5;
+}
+
+.lm-agent + .lm-agent {
+  margin-top: var(--s-4);
+}
+
+/* 2.22: the agent is the section's head (its mark, its name, how many of its accounts have room, the
+   desktop overview's words); its accounts are the rows under it, in the order to use them */
+.lm-agent-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--t-body);
+  font-weight: var(--w-strong);
+}
+
+.lm-agent-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lm-agent-room {
+  flex-shrink: 0;
+  color: var(--text-3);
+  font-size: var(--t-small);
+  font-weight: 400;
+}
+
+/* an account signed out: one quiet row, no meters */
+.lm-out {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 52px;
+  padding: var(--s-4) 0;
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+.lm-out .lm-acct-name {
+  flex: 1;
+  color: var(--text-2);
+}
+
+.lm-out-word {
+  flex-shrink: 0;
+  color: var(--text-3);
+  font-size: var(--t-small);
+}
+
+.lm-acct {
+  padding: var(--s-1) 0 var(--s-6);
+}
+
+/* accounts of one agent part by a hairline, the page's own */
+.lm-acct + .lm-acct {
+  padding-top: var(--s-5);
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+.lm-acct-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 28px;
+  margin-bottom: var(--s-3);
+}
+
+.lm-acct-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-body);
+  font-weight: var(--w-medium);
+}
+
+.lm-acct-plan {
+  flex-shrink: 0;
+  color: var(--text-3);
+  font-size: var(--t-small);
+}
+
+.lm-acct-aside {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  color: var(--text-3);
+  font-size: var(--t-caption);
+  white-space: nowrap;
+}
+
+/* read again (a pull, the screen opening on old limits): one quiet word where "As of" stands, the meters keep what they had */
+.lm-acct-aside[data-busy] {
+  color: var(--text-2);
+}
+
+.lm-in-use {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  color: var(--text);
+}
+
+.lm-none {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--t-small);
+}
+
+.lm-empty,
+.lim-empty {
+  margin: 40px var(--gutter) 0;
+  color: var(--text-3);
+  font-size: var(--t-small);
+  line-height: 1.5;
+  animation: lm-empty-in 260ms var(--ease-out) 150ms backwards;
+}
+
+@keyframes lm-empty-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.lm-win {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lm-win + .lm-win {
+  margin-top: var(--s-5);
+}
+
+.lm-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lm-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: var(--t-small);
+}
+
+.lm-used {
+  flex-shrink: 0;
+  color: var(--text);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+}
+
+.lm-of {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.lm-credits {
+  margin-top: var(--s-5);
+}
+
+/* the meter: a 4 px track, an ivory fill that slides in (transform only) with a dithered head */
+.lm-meter {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background-color: rgb(255 255 255 / 0.07);
+  overflow: hidden;
+}
+
+.lm-fill {
+  --meter: rgb(242 241 238 / 0.82);
+  position: absolute;
+  inset: 0;
+  padding-right: 8px;
+  border-radius: inherit;
+  background: var(--meter) content-box;
+  transform: translateX(calc((var(--p, 0) - 1) * 100%));
+  animation: lm-fill-in 700ms var(--ease-out) backwards;
+  animation-delay: calc(var(--d, 0ms) + 120ms);
+  transition: transform 600ms var(--ease-out);
+}
+
+.lm-fill::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  background-color: var(--meter);
+  -webkit-mask: var(--checker) 0 0 / 4px 4px;
+  mask: var(--checker) 0 0 / 4px 4px;
+}
+
+@keyframes lm-fill-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+.lm-meter[data-level] .lm-fill {
+  padding-right: 0;
+}
+
+.lm-meter[data-level] .lm-fill::after {
+  display: none;
+}
+
+.lm-meter[data-level='amber'] .lm-fill {
+  --meter: var(--amber);
+}
+
+.lm-meter[data-level='red'] .lm-fill {
+  --meter: var(--red);
+}
+
+/* where an even pace would stand now: a hairline across the track */
+.lm-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: rgb(255 255 255 / 0.34);
+}
+
+.lm-note {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-3);
+  font-size: var(--t-caption);
+}
+
+.lm-pace {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.lm-pace[data-warn] {
+  color: var(--text-2);
+}
+
+.lm-pace-mark {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--r-pill);
+  background-color: var(--amber);
+}
+
+.lm-skel .skel {
+  height: 11px;
+}
+
+.lm-skel .lm-meter {
+  background-color: var(--fill-1);
+}
+
+/* ── accounts (2.21): every agent's accounts, where new chats start, the chats on each ──
+   The limits screen's page (one gutter, a quiet heading per agent, a hairline between accounts): per
+   account its name and plan, the check where new chats start (a radio of its own, 48 px to the
+   finger), the meter of the window it is nearest its limit in, and its chats as plain rows with Move. */
+.now .now-scroll {
+  padding-top: calc(var(--sat) + var(--bar-h));
+}
+
+.ac-acct {
+  padding: var(--s-2) 0 var(--s-5);
+}
+
+.ac-acct + .ac-acct {
+  padding-top: var(--s-4);
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+.ac-acct[data-out] .ac-name {
+  color: var(--text-3);
+}
+
+.ac-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.ac-names {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ac-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-lead);
+  font-weight: var(--w-strong);
+  letter-spacing: -0.012em;
+}
+
+.ac-plan {
+  flex-shrink: 0;
+  color: var(--text-3);
+  font-size: var(--t-small);
+}
+
+/* where new chats start: a round mark at the row's end (the check on the one), its word beside it */
+.ac-start {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  margin-right: -10px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  color: var(--text-3);
+  font-size: var(--t-small);
+  transition: background-color 100ms;
+}
+
+.ac-start:active {
+  background-color: var(--fill-2);
+}
+
+.ac-start[data-on] {
+  color: var(--text-2);
+}
+
+.ac-dot {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--line-3);
+  color: var(--ink);
+  transition: background-color 160ms var(--ease-out);
+}
+
+.ac-start[data-on] .ac-dot {
+  background: var(--text);
+  box-shadow: none;
+}
+
+.ac-use {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: var(--s-1);
+}
+
+.ac-chats {
+  display: flex;
+  flex-direction: column;
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-chat {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+}
+
+.ac-chat + .ac-chat {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+.ac-chat-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  text-align: left;
+  font-size: var(--t-body);
+  color: var(--text);
+  transition: opacity 100ms;
+}
+
+.ac-chat-open:active {
+  opacity: 0.6;
+}
+
+.ac-chat-mark {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  flex-shrink: 0;
+}
+
+.ac-chat-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-4);
+}
+
+.ac-chat-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Move: a bare chip (no edge until held), the row's quiet word at its end */
+.ac-move {
+  flex-shrink: 0;
+  height: 40px;
+  margin-right: -12px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+  transition: background-color 100ms, scale 120ms var(--ease-out);
+}
+
+.ac-move:active {
+  background-color: var(--fill-2);
+  box-shadow: var(--press-down);
+  color: var(--text);
+  scale: 0.96;
+}
+
+.ac-more-row {
+  display: flex;
+}
+
+.ac-more {
+  height: 44px;
+  padding: 0 0 0 26px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  transition: color 100ms;
+}
+
+.ac-more:active {
+  color: var(--text);
+}
+
+.ac-pick-use {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.ac-pick-use[data-level='amber'] {
+  color: var(--amber);
+}
+
+.ac-pick-use[data-level='red'] {
+  color: var(--red);
+}
+
+.ac-pick[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+/* ── now (2.21): everything at work across chats, a card each ── */
+.now-scroll {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: calc(var(--sab) + 32px);
+}
+
+.now-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: var(--s-2) 0 0;
+  padding: 0 12px;
+  list-style: none;
+}
+
+.now-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-xl);
+  background: var(--card-solid, rgb(19 19 22));
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.now-card[data-waiting] {
+  box-shadow: inset 0 0 0 1px rgb(224 168 56 / 0.28);
+}
+
+.now-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 16px 18px 16px;
+  text-align: left;
+  border-radius: inherit;
+  transition: background-color 100ms;
+}
+
+.now-open:active {
+  background-color: var(--fill-1, rgb(255 255 255 / 0.03));
+}
+
+.now-head,
+.now-line {
+  width: 100%;
+}
+
+.now-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.now-head .pmark {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.now-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-body);
+  font-weight: var(--w-strong);
+  color: var(--text);
+}
+
+.now-time {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.now-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: var(--t-small);
+  color: var(--text);
+}
+
+.now-card[data-waiting] .now-line {
+  color: var(--amber);
+}
+
+.now-mark {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  flex-shrink: 0;
+}
+
+.now-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-steps {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.now-steps::before {
+  content: '·';
+  margin-right: 10px;
+  color: var(--text-4);
+}
+
+/* the step it is on, as the live line names it */
+.now-last {
+  padding-left: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.now-cps {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 6px;
+  padding-left: 24px;
+}
+
+.now-cps i {
+  width: 12px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: var(--text-3);
+}
+
+.now-cps .cp-open {
+  background-color: var(--text);
+  -webkit-mask: var(--checker) 0 0 / 4px 4px;
+  mask: var(--checker) 0 0 / 4px 4px;
+  transition: width 240ms var(--ease-out);
+}
+
+/* Stop: a quiet key at the card's top right corner; a first tap asks ("Stop now"), the second stops */
+.now-stop {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 12px;
+  border-radius: var(--r-pill);
+  background-color: var(--fill-2);
+  box-shadow: var(--press-up);
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text);
+  transition: background-color 100ms, scale 120ms var(--ease-out);
+}
+
+.now-stop .stop-square.sm {
+  background: var(--text);
+}
+
+.now-stop[data-ask] {
+  background-color: var(--text);
+  color: var(--ink);
+}
+
+.now-stop[data-ask] .stop-square.sm {
+  background: var(--ink);
+}
+
+.now-stop:active {
+  scale: 0.96;
+}
+
+.now-key .tiles {
+  --s: 17px;
+}

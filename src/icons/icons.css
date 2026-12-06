@@ -1,0 +1,42 @@
+/* An icon that identifies a thing: plain, monochrome, centred in its box. No tile, no tint. */
+.glyph {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+/* ── icons answer the control they sit in ──
+   Icons with a drawn version move their parts (animated/animated.css). Every other icon gets one
+   quiet answer per hover or focus, on its own box: it is drawn back a little, takes a small step in
+   its direction (up, unless it points somewhere) and springs home. `animated/play.ts` marks the
+   icon (`data-ai`), so the step is never cut off when the pointer leaves; it uses the individual
+   `translate`, so rules that set `transform` on an icon still hold. Nothing turns, nothing grows,
+   nothing loops. The step is in percent of the icon (`--nx`, `--ny`), so it is the same at any size. */
+svg[data-icon]:not([data-anim], [data-icon^='wc-']):is([data-ai], [data-ai-play] *) {
+  --ai-h: ai-nudge var(--ai-d1) var(--ai-out);
+
+  /* direction */
+  &:is([data-icon='to-bottom'], [data-icon='arrow-line-down']) { --ny: 9; }
+  &:is([data-icon='at'], [data-icon='plug'], [data-icon='palette'], [data-icon='rocket']) { --nx: 6; --ny: -6; }
+  &:is([data-icon='pause'], [data-icon='mic']) { --ny: -6; }
+}
+
+@keyframes ai-nudge {
+  0% { animation-timing-function: var(--ai-out); }
+  14% { translate: calc(var(--nx, 0) * -0.3%) calc(var(--ny, -7) * -0.3%); }
+  44% { translate: calc(var(--nx, 0) * 1%) calc(var(--ny, -7) * 1%); animation-timing-function: var(--ai-spring-2); }
+  100% { translate: 0 0; }
+}
+
+/* The step by its old name and in its old shape, for marks outside the icon set that still ask for it by name. */
+@keyframes icon-nudge {
+  45% { translate: var(--nx, 0) var(--ny, -1px); }
+  78% { translate: calc(var(--nx, 0) * -0.2) calc(var(--ny, -1px) * -0.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  svg[data-icon] {
+    animation: none !important;
+  }
+}

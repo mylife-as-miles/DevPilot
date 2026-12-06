@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "devpilot",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev"],
+      "port": 5173
+    },
+    {
+      "name": "devpilot-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/dev-test.mjs"],
+      "port": 5173
+    }
+  ]
+}
