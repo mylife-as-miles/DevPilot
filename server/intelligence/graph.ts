@@ -1,7 +1,9 @@
 import type { Connection, ParamValue } from '@relate/relate';
 import type { CodeFileFacts, CodeFileView, CodeIndexDraft, CodeIndexSummary, CodeSymbolMatch } from '../../shared/codebase';
+import type { CodeSemanticRequest, CodeSemanticResult } from '../../shared/code-intelligence';
 import type { MemoryDetail, MemoryEvidence, MemoryInput, MemoryMatch, ProjectMemory } from '../../shared/intelligence';
 import { CodeGraph } from './code-graph';
+import { SemanticGraph } from './code-semantic-graph';
 import { digest, visibleText, type ProjectScope } from './scope';
 import { RELATE_VERSION, SCHEMA } from './schema';
 
@@ -54,13 +56,14 @@ export type GraphRequest =
   | { type: 'code.status' }
   | { type: 'code.symbols'; query: string; limit: number }
   | { type: 'code.file'; path: string }
-  | { type: 'code.clear' };
+  | { type: 'code.clear' }
+  | CodeSemanticRequest;
 
 export type SavedMemory = { id: string; disposition: 'created' | 'merged' | 'superseded' };
 export type GraphStats = { total: number; providers: string[]; version: string; schema: number };
 export type ClearEpoch = { clearEpoch: number };
 export type GraphResult = SavedMemory | GraphStats | ClearEpoch | MemoryMatch[] | MemoryDetail |
-  CodeFileFacts[] | CodeIndexSummary | CodeSymbolMatch[] | CodeFileView | null;
+  CodeFileFacts[] | CodeIndexSummary | CodeSymbolMatch[] | CodeFileView | CodeSemanticResult;
 
 type Params = Record<string, ParamValue>;
 const SCOPE = `(m.scope = 'project' OR (m.scope = 'branch' AND m.branchKey = $branchKey)
@@ -133,6 +136,16 @@ export class ProjectGraph {
       case 'code.symbols': return this.code().symbols(request.query, request.limit);
       case 'code.file': return this.code().file(request.path, SCOPE);
       case 'code.clear': return this.atomic(() => this.code().clear());
+      case 'code.stage': {
+        const semantic = new SemanticGraph(this.db, this.scope, SCOPE);
+        // Maintenance remains committed if the next build cannot be opened.
+        await this.atomic(() => semantic.maintain());
+        return this.atomic(() => semantic.write(request));
+      }
+      case 'code.batch': case 'code.publish': case 'code.abort': case 'code.collect': case 'code.semanticClear':
+        return this.atomic(() => new SemanticGraph(this.db, this.scope, SCOPE).write(request));
+      case 'code.semanticStatus': case 'code.semanticSearch': case 'code.inspect': case 'code.symbol': case 'code.impact':
+        return new SemanticGraph(this.db, this.scope, SCOPE).read(request);
     }
   }
 

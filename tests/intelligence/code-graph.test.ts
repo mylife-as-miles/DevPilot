@@ -192,12 +192,12 @@ describe('persistent code graph', () => {
         CREATE (f:File {id:'src/checkout.ts'}) CREATE (m)-[:RELATES_TO]->(f)` },
     );
     const owner = open();
-    expect(await owner.execute(scope, { type: 'status' })).toMatchObject({ total: 1, schema: 2 });
+    expect(await owner.execute(scope, { type: 'status' })).toMatchObject({ total: 1, schema: 3 });
     await owner.execute(scope, { type: 'code.save', draft: snapshot(file(checkout, 'legacyQuote')) });
     expect(await owner.execute(scope, { type: 'code.file', path: checkout })).toMatchObject({ memoryIds: ['old-memory'] });
     await owner.dispose();
     const reopened = open();
-    expect(await reopened.execute(scope, { type: 'status' })).toMatchObject({ total: 1, schema: 2 });
+    expect(await reopened.execute(scope, { type: 'status' })).toMatchObject({ total: 1, schema: 3 });
     expect(await reopened.execute(scope, { type: 'code.file', path: checkout })).toMatchObject({ memoryIds: ['old-memory'] });
   });
 });
