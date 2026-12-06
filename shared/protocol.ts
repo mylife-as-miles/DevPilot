@@ -15,6 +15,7 @@ import type {
   CodeContextDelivery, CodeExplore, CodeFileInspectionResult, CodeHistoryWindow, CodeImpactResult, CodeIndexPolicy,
   CodeMemoryFreshness, CodeMode, CodeProductionStatus, CodeSymbolInspection,
 } from './code-intelligence';
+import type { HandoverManifest, HandoverOverview, HandoverPolicy, HandoverTaskEdit } from './handover';
 
 export type ProviderId = 'claude' | 'codex' | 'opencode' | 'demo';
 
@@ -686,6 +687,7 @@ export interface AgentLeg {
 export interface AgentHandover {
   from: ProviderId;
   since?: string;
+  structuredId?: string;
 }
 
 /**
@@ -695,6 +697,7 @@ export interface AgentHandover {
 export interface AgentSwitchMark {
   from: ProviderId;
   to: ProviderId;
+  handoverId?: string;
   back?: boolean;
   past?: boolean;
 }
@@ -3279,6 +3282,12 @@ export interface RpcMethods {
   'intelligence.save': { params: { sessionId: string; memory: MemoryInput; replaces?: string }; result: { id: string; disposition: 'created' | 'merged' | 'superseded' } };
   'intelligence.change': { params: { sessionId: string; id: string; action: 'confirm' | 'archive' | 'forget' | 'dispute' }; result: { ok: boolean } };
   'intelligence.clear': { params: { sessionId: string; confirm: true }; result: { ok: boolean } };
+  'handover.overview': { params: { sessionId: string }; result: HandoverOverview };
+  'handover.configure': { params: { sessionId: string; policy: Partial<HandoverPolicy> }; result: HandoverOverview };
+  'handover.editTask': { params: { sessionId: string; edit: HandoverTaskEdit }; result: HandoverOverview };
+  'handover.checkpoint': { params: { sessionId: string }; result: HandoverOverview };
+  'handover.preview': { params: { sessionId: string; id?: string }; result: HandoverManifest | null };
+  'handover.cancel': { params: { sessionId: string; id: string }; result: HandoverOverview };
   'codebase.status': { params: { sessionId: string; mode?: CodeMode }; result: CodeProductionStatus };
   'codebase.build': { params: { sessionId: string; mode?: CodeMode }; result: CodeProductionStatus };
   'codebase.configure': { params: { sessionId: string; policy: Partial<CodeIndexPolicy> }; result: CodeProductionStatus };
