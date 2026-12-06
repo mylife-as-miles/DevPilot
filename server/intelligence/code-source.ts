@@ -28,7 +28,7 @@ const DEFAULT_EXCLUDES = [
 const PRIVATE_PATH = /(?:^|\/)(?:\.env[^/]*|\.gnupg|\.kube|\.config\/(?:gcloud|gh)|\.docker|\.local\/share\/(?:keyrings|devpilot)|secrets?|private[-_]keys?|keyrings?|auth(?:-tokens?)?\.json)(?:\/|$)/i;
 
 const SOURCE_ERRORS = {
-  rules: 'Use up to 32 relative include or exclude glob patterns per list.',
+  rules: 'Use up to 32 safe project-relative paths per include or exclude list.',
   repository: 'The checkout changed or could not be verified during code indexing.',
   index: 'The local Git index could not be read safely.',
   indexChanged: 'The staging area changed during code indexing. Build again to use the new state.',
@@ -50,16 +50,18 @@ type LayerChange = { path: string; kind: CodeChangeKind; previousPath?: string }
 const order = (left: string, right: string) => left < right ? -1 : left > right ? 1 : 0;
 const isRegular = (value?: BlobEntry) => value && (value.mode === '100644' || value.mode === '100755');
 
-function globPatterns(values: string[]) {
+function pathPrefixes(values: string[]) {
   if (!Array.isArray(values) || values.length > 32) throw failure('rules');
   return [...new Set(values.map(value => {
-    if (typeof value !== 'string' || value.length > 240) throw failure('rules');
-    let pattern = value.trim().replace(/^\.\//, '');
-    if (pattern.endsWith('/')) pattern += '**';
-    if (!pattern || pattern.startsWith('/') || /[\\\0-\x1f\x7f:!{}()]/.test(pattern) ||
-        pattern.split('/').some(part => !part || part === '..' || part === '.')) throw failure('rules');
-    return pattern;
+    if (typeof value !== 'string' || value.length > 300) throw failure('rules');
+    const prefix = relativeFile(value.trim().replace(/[\\/]+$/, ''));
+    if (!prefix) throw failure('rules');
+    return prefix;
   }))].sort(order);
+}
+
+function matchesPrefix(file: string, prefixes: string[]) {
+  return prefixes.some(prefix => file === prefix || file.startsWith(`${prefix}/`));
 }
 
 function publicPath(value: string) {
@@ -77,9 +79,9 @@ function selection(value: string, include: string[], exclude: string[]): Selecte
   if (!kind) return 'nonSource';
   if (!publicPath(value)) return 'protected';
   if (GENERATED.test(value) || value.split('/').some(part => DEFAULT_EXCLUDES.includes(part.toLowerCase()))) return 'generated';
-  if (exclude.some(pattern => path.posix.matchesGlob(value, pattern))) return 'scope';
+  if (matchesPrefix(value, exclude)) return 'scope';
   // Resolver configs are allowed while narrowing source includes. Explicit exclusions apply to both.
-  if (kind !== 'config' && include.length && !include.some(pattern => path.posix.matchesGlob(value, pattern))) return 'scope';
+  if (kind !== 'config' && include.length && !matchesPrefix(value, include)) return 'scope';
   return kind;
 }
 
@@ -334,8 +336,8 @@ function mergeChanges(staged: LayerChange[], working: LayerChange[]) {
 }
 
 async function collect(git: LocalCodeGit, folder: FolderRoot, commit: string, options: CodeBuildOptions): Promise<CodeSourceCollection> {
-  const include = globPatterns(options.include);
-  const exclude = globPatterns(options.exclude);
+  const include = pathPrefixes(options.include);
+  const exclude = pathPrefixes(options.exclude);
   const committed = treeCatalog(await git.revision(['ls-tree', '-r', '-z', '--full-tree', commit, '--'], CATALOG_BYTES, '', 'listing'), commit.length);
   let staged = committed;
   let indexStamp = '';

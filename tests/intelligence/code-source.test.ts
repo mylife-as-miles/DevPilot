@@ -56,24 +56,30 @@ describe('code source catalog', () => {
     await write(root, 'src/out/generated.ts', 'export const generated = true;');
     await write(root, 'src/generated.min.js', 'export const minified = true;');
     await write(root, 'elsewhere/main.ts', 'export const notIncluded = true;');
+    await write(root, 'src-other/main.ts', 'export const outsidePrefix = true;');
+    await write(root, 'src/ignored/nested.ts', 'export const excluded = true;');
+    await write(root, 'src/ignored-sibling/kept.ts', 'export const sibling = true;');
     await write(root, 'package.json', '{"name":"fixture"}');
     await write(root, 'tsconfig.base.json', '{"compilerOptions":{"strict":true}}');
     await write(root, 'src/jsconfig.json', '{}');
     const sha = commit(root);
     await write(root, 'src/app.tsx', 'export const dirty = true;');
     await write(root, 'src/untracked.ts', 'export const untracked = true;');
-    const rules = options('committed', { include: ['src/'], exclude: ['**/*.test.js', 'src/jsconfig.json'], untracked: true });
+    const rules = options('committed', { include: ['src'], exclude: ['src/ignored', 'src/lib.test.js', 'src/jsconfig.json'], untracked: true });
     const draft = await collectCodeSources(root, sha, rules);
-    expect(draft.manifest).toMatchObject({ complete: true, commit: sha, mode: 'committed', fileCount: 2, changeCount: 0,
-      excluded: { protected: 1, generated: 2, scope: 3 } });
+    expect(draft.manifest).toMatchObject({ complete: true, commit: sha, mode: 'committed', fileCount: 3, changeCount: 0,
+      excluded: { protected: 1, generated: 2, scope: 5 } });
     expect(draft.files.map(({ path, language, layer, text }) => ({ path, language, layer, text }))).toEqual([
       { path: 'src/app.tsx', text: 'export const App = () => <main />;', language: 'typescript', layer: 'committed' },
+      { path: 'src/ignored-sibling/kept.ts', text: 'export const sibling = true;', language: 'typescript', layer: 'committed' },
       { path: 'src/lib.mjs', text: 'export const unit = 1;', language: 'javascript', layer: 'committed' },
     ]);
     expect(draft.configs.map(config => config.path)).toEqual(['package.json', 'tsconfig.base.json']);
     expect(draft.manifest.fingerprint).toMatch(/^[a-f0-9]{64}$/);
     expect((await collectCodeSources(root, sha, rules)).manifest.fingerprint).toBe(draft.manifest.fingerprint);
-    await expect(collectCodeSources(root, sha, options('committed', { include: ['../**'] }))).rejects.toThrow('relative');
+    const exact = await collectCodeSources(root, sha, options('committed', { include: ['./src\\lib.mjs'] }));
+    expect(exact.files.map(file => file.path)).toEqual(['src/lib.mjs']);
+    await expect(collectCodeSources(root, sha, options('committed', { include: ['../src'] }))).rejects.toThrow('relative');
   });
 
   it('tracks staged, edited, renamed, deleted and eligible untracked files separately', async () => {
