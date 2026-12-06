@@ -106,8 +106,9 @@ try {
   }
   let current = app = start();
   const { session: { id: sessionId } } = await current.call('session.create', { provider: 'claude', cwd, title: 'Handover benchmark' });
-  await current.call('intelligence.policy', { sessionId, policy: { enabled: true, capture: false, context: false } });
-  await current.call('intelligence.save', { sessionId, memory: { kind: 'architectural_decision', title,
+  const { session: { id: memorySession } } = await current.call('session.create', { provider: 'codex', cwd, title: 'Concurrent memory reads' });
+  await current.call('intelligence.policy', { sessionId: memorySession, policy: { enabled: true, capture: false, context: false } });
+  await current.call('intelligence.save', { sessionId: memorySession, memory: { kind: 'architectural_decision', title,
     content: 'Retain the published contract for existing consumers.', relatedFiles: [target] } });
   const graph = await current.call('codebase.build', { sessionId });
   assert(graph.state === 'ready' && 'generation' in graph.index);
@@ -121,7 +122,7 @@ try {
   await current.call('handover.configure', { sessionId, policy: { enabled: true, capture: true, graph: true } });
   await current.call('handover.editTask', { sessionId, edit: { action: 'start', objective: `Finish the validation change in \`${target}\`.` } });
   assert((await current.call('session.send', { sessionId, text: `Investigate \`${target}\`.` })).ok);
-  const memorySearch = () => current.call('intelligence.search', { sessionId, search: { files: [target], limit: 4 } });
+  const memorySearch = () => current.call('intelligence.search', { sessionId: memorySession, search: { files: [target], limit: 4 } });
   const baseline: number[] = [];
   for (let i = 0; i < 20; i++) assert((await timed(baseline, memorySearch)).length);
   const loop = monitorEventLoopDelay({ resolution: 10 });
