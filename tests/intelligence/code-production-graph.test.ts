@@ -199,7 +199,7 @@ describe('production semantic code graph', () => {
     });
   });
 
-  it('adds schema 3 to an existing schema 2 graph and retains legacy code and memory', async () => {
+  it('adds the current schema to an existing schema 2 graph and retains legacy code and memory', async () => {
     const { open, store } = await fixture();
     const owner = open();
     await owner.execute(scope, { type: 'save', draft: memory(checkoutPath) });
@@ -213,7 +213,7 @@ describe('production semantic code graph', () => {
       db.checkpoint();
     `, store], { timeout: 10_000 });
     const reopened = open();
-    expect(await reopened.execute(scope, { type: 'status' })).toMatchObject({ schema: 3, total: 1 });
+    expect(await reopened.execute(scope, { type: 'status' })).toMatchObject({ schema: 4, total: 1 });
     expect(await reopened.execute(scope, { type: 'code.file', path: checkoutPath })).toMatchObject({
       symbols: [{ name: 'legacyQuote' }], memoryIds: ['shared-memory'],
     });

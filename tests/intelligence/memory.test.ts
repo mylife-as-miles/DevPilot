@@ -57,7 +57,7 @@ describe('persistent project memory', () => {
     const first = service(home);
     expect((await first.status(claude)).status).toBe('disabled');
     await expect(first.remember(claude, fact)).rejects.toThrow('disabled');
-    expect(await first.configure(claude, { enabled: true })).toMatchObject({ status: 'ready', version: '1.5.0', schema: 3 });
+    expect(await first.configure(claude, { enabled: true })).toMatchObject({ status: 'ready', version: '1.5.0', schema: 4 });
     const saved = await callKnowledge(first, claude, 'remember_project_memory', { ...fact, relatedFiles: ['src/checkout.ts'] });
     expect(saved.ok, saved.text).toBe(true);
     const id: string = JSON.parse(saved.text).id;
@@ -350,7 +350,7 @@ describe('persistent project memory', () => {
     await first.execute(scope, { type: 'status' });
     await expect(other.execute(scope, { type: 'status' })).rejects.toThrow(/using|opened/);
     await first.dispose();
-    await vi.waitFor(async () => expect(await other.execute(scope, { type: 'status' })).toMatchObject({ total: 0, schema: 3 }));
+    await vi.waitFor(async () => expect(await other.execute(scope, { type: 'status' })).toMatchObject({ total: 0, schema: 4 }));
   });
 });
 

@@ -5,6 +5,7 @@ import type { MemoryDetail, MemoryEvidence, MemoryInput, MemoryMatch, ProjectMem
 import { CodeGraph } from './code-graph';
 import { CodeHistoryGraph, type CodeHistoryRequest } from './code-history-graph';
 import { linkMemorySymbols, memorySymbolIds, pruneOrphanMemorySymbols } from './code-symbol-memory';
+import { HandoverGraph, type HandoverGraphRequest, type HandoverGraphResult } from './handover-graph';
 import { SemanticGraph } from './code-semantic-graph';
 import { digest, visibleText, type ProjectScope } from './scope';
 import { RELATE_VERSION, SCHEMA } from './schema';
@@ -61,6 +62,7 @@ export type GraphRequest =
   | { type: 'code.symbols'; query: string; limit: number }
   | { type: 'code.file'; path: string }
   | { type: 'code.clear' }
+  | HandoverGraphRequest
   | CodeSemanticRequest
   | CodeHistoryRequest;
 
@@ -68,7 +70,7 @@ export type SavedMemory = { id: string; disposition: 'created' | 'merged' | 'sup
 export type GraphStats = { total: number; providers: string[]; version: string; schema: number };
 export type ClearEpoch = { clearEpoch: number };
 export type GraphResult = SavedMemory | GraphStats | ClearEpoch | MemoryMatch[] | MemoryDetail |
-  CodeFileFacts[] | CodeIndexSummary | CodeSymbolMatch[] | CodeFileView | CodeSemanticResult | CodeHistoryWindow;
+  CodeFileFacts[] | CodeIndexSummary | CodeSymbolMatch[] | CodeFileView | CodeSemanticResult | CodeHistoryWindow | HandoverGraphResult;
 
 type Params = Record<string, ParamValue>;
 const SCOPE = `(m.scope = 'project' OR (m.scope = 'branch' AND m.branchKey = $branchKey)
@@ -133,7 +135,7 @@ export class ProjectGraph {
           await this.query(`MATCH (n:${label}) DETACH DELETE n`);
         }
         await this.query(`
-          MATCH (c:Commit) OPTIONAL MATCH (c)<-[:OBSERVED_IN]-(d:CodeChange)
+          MATCH (c:Commit) OPTIONAL MATCH (c)--(d)
           WITH c, count(d) AS uses WHERE uses = 0 DETACH DELETE c`);
         await pruneOrphanMemorySymbols(this.db);
         await this.code().pruneFiles();
@@ -162,6 +164,10 @@ export class ProjectGraph {
         return this.atomic(() => new SemanticGraph(this.db, this.scope, SCOPE).write(request));
       case 'code.semanticStatus': case 'code.semanticSearch': case 'code.inspect': case 'code.symbol': case 'code.impact':
         return new SemanticGraph(this.db, this.scope, SCOPE).read(request);
+      case 'handover.overview': case 'handover.memory':
+        return new HandoverGraph(this.db, this.scope, SCOPE).read(request);
+      case 'handover.task': case 'handover.checkpoint': case 'handover.prepare': case 'handover.transition':
+        return this.atomic(() => new HandoverGraph(this.db, this.scope, SCOPE).write(request));
     }
   }
 

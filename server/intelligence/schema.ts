@@ -1,6 +1,6 @@
 import type { Connection } from '@relate/relate';
 
-export const SCHEMA = 3;
+export const SCHEMA = 4;
 export const RELATE_VERSION = '1.5.0';
 
 const entities = ['Schema', 'Project', 'Agent', 'Session', 'Task', 'Memory', 'File', 'Evidence', 'Commit', 'Term', 'Forgotten'] as const;
@@ -21,10 +21,15 @@ export async function migrate(db: Connection) {
   if (version < 2) for (const label of ['CodeIndex', 'CodeFile', 'CodeSymbol'] as const) {
     await db.queryAsync(`CREATE CONSTRAINT intelligence_${label.toLowerCase()} IF NOT EXISTS FOR (n:${label}) REQUIRE n.id IS UNIQUE`);
   }
-  for (const label of ['SemanticView', 'SemanticGeneration', 'SemanticEntry', 'SemanticArtifact', 'SemanticIdentity', 'CodeHistoryView', 'CodeChange'] as const) {
+  if (version < 3) {
+    for (const label of ['SemanticView', 'SemanticGeneration', 'SemanticEntry', 'SemanticArtifact', 'SemanticIdentity', 'CodeHistoryView', 'CodeChange'] as const) {
+      await db.queryAsync(`CREATE CONSTRAINT intelligence_${label.toLowerCase()} IF NOT EXISTS FOR (n:${label}) REQUIRE n.id IS UNIQUE`);
+    }
+    await db.queryAsync('CREATE INDEX semantic_import_target IF NOT EXISTS FOR (n:SemanticImport) ON (n.target)');
+  }
+  for (const label of ['HandoverSession', 'WorkItem', 'WorkItemRevision', 'HandoverCheckpoint', 'CheckpointEvidence', 'Handover'] as const) {
     await db.queryAsync(`CREATE CONSTRAINT intelligence_${label.toLowerCase()} IF NOT EXISTS FOR (n:${label}) REQUIRE n.id IS UNIQUE`);
   }
-  await db.queryAsync('CREATE INDEX semantic_import_target IF NOT EXISTS FOR (n:SemanticImport) ON (n.target)');
   // DDL is restartable. Publish the version only after every schema statement succeeded.
   await db.queryAsync("MERGE (s:Schema {id: 'project-memory'}) SET s.version = $version", { version: SCHEMA });
 }
