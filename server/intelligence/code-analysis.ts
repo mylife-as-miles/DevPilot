@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import {
+  CODE_BATCH_BYTES,
   type CodeImport, type CodePosition, type CodeRelation, type CodeRelationKind, type CodeSourceCollection,
   type SemanticFile, type SemanticKind, type SemanticSymbol,
 } from '../../shared/code-intelligence';
@@ -191,11 +192,14 @@ function exportedDeclaration(node: ts.Node) {
 }
 
 function collect(source: ts.SourceFile, input: Source, checker: Checker, bySymbol: Map<ts.Symbol, IndexedSymbol[]>): FileFacts {
-  const { text: _, ...meta } = input;
-  const file: SemanticFile = { ...meta, symbols: [], imports: [], relations: [], unresolvedCalls: [], diagnostics: 0, test: TEST_FILE.test(input.path) };
+  const { path, contentId, bytes, language, layer } = input;
+  const file: SemanticFile = {
+    path, contentId, bytes, language, layer, symbols: [], imports: [], relations: [], unresolvedCalls: [], diagnostics: 0, test: TEST_FILE.test(path),
+  };
   const owners = new Map<ts.Node, IndexedSymbol>();
   const symbols: IndexedSymbol[] = [];
   const occurrences = new Map<string, number>();
+  let symbolBytes = 0;
   const descend = (node: ts.Node, parent: IndexedSymbol | undefined) => {
     const decl = declaration(node);
     if (!decl) return parent;
@@ -235,6 +239,10 @@ function collect(source: ts.SourceFile, input: Source, checker: Checker, bySymbo
       endLine: end.line, endColumn: end.column, exported: Boolean(decl.exported || exportedDeclaration(node)),
       parent: container?.value.id, signature: safeSignature(decl.name, decl.signature), visibility: visibility(node, decl),
     };
+    // Permit long valid Unicode names without exceeding the per-file IPC row budget.
+    const bytes = Buffer.byteLength(JSON.stringify(value)) + 80;
+    if (symbolBytes + bytes > CODE_BATCH_BYTES / 2) { file.limited = true; return parent; }
+    symbolBytes += bytes;
     const entry = { value, path: input.path, declarations: [revision], implementation };
     if (symbol) {
       const definitions = bySymbol.get(symbol) ?? [];
@@ -293,7 +301,7 @@ function referenceSite(node: ts.Identifier | ts.PrivateIdentifier) {
   const parent = node.parent;
   if (ts.isPartOfTypeNode(node) || ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) ||
       ts.isImportClause(parent) || ts.isNamespaceImport(parent) || ts.isImportEqualsDeclaration(parent)) return false;
-  if (ts.isPropertyAccessExpression(parent)) return parent.name === node;
+  if (ts.isPropertyAccessExpression(parent)) return true;
   if (ts.isShorthandPropertyAssignment(parent)) return true;
   return (parent as ts.NamedDeclaration).name !== node;
 }
@@ -301,6 +309,19 @@ function referenceSite(node: ts.Identifier | ts.PrivateIdentifier) {
 function add<T>(file: SemanticFile, values: T[], value: T, max: number) {
   if (values.length < max) values.push(value);
   else file.limited = true;
+}
+
+function limitFileBytes(file: SemanticFile) {
+  let bytes = Buffer.byteLength(JSON.stringify(file));
+  const ceiling = CODE_BATCH_BYTES - 512;
+  if (bytes <= ceiling) return;
+  if (!file.limited) file.diagnostics++;
+  file.limited = true;
+  // Declaration metadata is already below the byte ceiling. Keep the declarations so that
+  // every retained symbol edge still points to a published identity.
+  for (const rows of [file.relations, file.imports, file.unresolvedCalls]) {
+    while (bytes > ceiling && rows.length) bytes -= Buffer.byteLength(JSON.stringify(rows.pop()));
+  }
 }
 
 function analyzeFile(
@@ -364,7 +385,7 @@ function analyzeFile(
     } else if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       relation(owner, target(node.tagName, 'component'), 'calls', node.tagName);
     } else if ((ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) && referenceSite(node)) {
-      const value = ts.isPropertyAccessExpression(node.parent) ? node.parent : node;
+      const value = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;
       const parent = value.parent;
       if (!(ts.isCallExpression(parent) || ts.isNewExpression(parent)) || parent.expression !== value) {
         relation(owner, target(node), 'references', node);
@@ -373,6 +394,7 @@ function analyzeFile(
   }
   file.diagnostics = project.program.getSyntacticDiagnostics(source).length + file.unresolvedCalls.length +
     file.imports.filter(entry => entry.kind === 'unresolved' || entry.kind === 'dynamic').length + Number(Boolean(file.limited));
+  limitFileBytes(file);
 }
 
 /** Analyze a frozen source snapshot without opening files or invoking project code. */

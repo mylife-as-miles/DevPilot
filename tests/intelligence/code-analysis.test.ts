@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import ts from 'typescript';
+import { describe, expect, it, vi } from 'vitest';
 import { analyzeCodeSources } from '../../server/intelligence/code-analysis';
 import type { CodeSourceCollection, SemanticFile } from '../../shared/code-intelligence';
 
@@ -137,15 +138,22 @@ describe('snapshot semantic analysis', () => {
   it('bounds metadata and ignores absolute compiler paths and out-of-snapshot references', () => {
     const source = ['/// <reference path="/etc/passwd" />', 'import { get } from "@aliases/private";',
       'export const a = () => get();', ...Array.from({ length: 220 }, (_, i) => `export const item${i} = ${i};`)].join('\n');
-    const result = analyze({ 'src/main.ts': source }, {
-      'tsconfig.json': '{"extends":"/etc/devpilot-tsconfig.json","compilerOptions":{"baseUrl":".","paths":{"@aliases/*":["../../etc/*"]}}}',
-    });
-    const file = result['src/main.ts'];
-    expect(file.symbols).toHaveLength(192);
-    expect(file.limited).toBe(true);
-    expect(file.diagnostics).toBeGreaterThan(0);
-    expect(file.imports[0]).not.toHaveProperty('target');
-    expect(JSON.stringify(file)).not.toContain('/etc/');
-    expect(file.relations).toEqual([]);
+    const forbid = () => { throw new Error('Unexpected TypeScript filesystem access'); };
+    const probes = [vi.spyOn(ts.sys, 'readFile').mockImplementation(forbid), vi.spyOn(ts.sys, 'fileExists').mockImplementation(forbid),
+      vi.spyOn(ts.sys, 'readDirectory').mockImplementation(forbid)];
+    try {
+      const result = analyze({ 'src/main.ts': source }, {
+        'tsconfig.json': '{"extends":"/etc/devpilot-tsconfig.json","compilerOptions":{"baseUrl":".","paths":{"@aliases/*":["../../etc/*"]}}}',
+      });
+      const file = result['src/main.ts'];
+      expect(file.symbols).toHaveLength(192);
+      expect(file.limited).toBe(true);
+      expect(file.diagnostics).toBeGreaterThan(0);
+      expect(file.imports[0]).toMatchObject({ kind: 'unresolved' });
+      expect(file.imports[0]).not.toHaveProperty('target');
+      expect(JSON.stringify(file)).not.toContain('/etc/');
+      expect(file.relations).toEqual([]);
+      for (const probe of probes) expect(probe).not.toHaveBeenCalled();
+    } finally { for (const probe of probes) probe.mockRestore(); }
   });
 });

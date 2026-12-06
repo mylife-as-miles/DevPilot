@@ -21,7 +21,9 @@ type Resolution = Pick<CodeImport, 'target' | 'kind'>;
 type Workspace = { directory: string; config: Config };
 
 function record(value: unknown): Config | undefined {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Config : undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype === Object.prototype || prototype === null) return value as Config;
 }
 
 function within(directory: string, file: string) {
@@ -143,7 +145,7 @@ export function codeProgram(collection: CodeSourceCollection) {
         if (!Array.isArray(values) || alias.length > 240) return [];
         const targets = values.slice(0, 16).filter((value): value is string => typeof value === 'string' && value.length <= 300)
           .map(value => posix.resolve(local.baseUrl ?? dir, value)).filter(value => within(ROOT, value));
-        return targets.length ? [[alias, targets] as const] : [];
+        return [[alias, targets] as const];
       });
       local.paths = Object.fromEntries(paths);
       local.baseUrl ??= dir;
