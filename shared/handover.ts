@@ -10,6 +10,9 @@ export interface HandoverPolicy {
   graph: boolean;
   maxBytes: number;
   retention: number;
+  fallbackProviders?: Exclude<ProviderId, 'demo'>[];
+  continueAfterLimit?: boolean;
+  maxAutomaticTransitions?: number;
 }
 
 export const DEFAULT_HANDOVER_POLICY: HandoverPolicy = {
@@ -135,6 +138,7 @@ export interface HandoverReceipt {
   files: string[];
   omitted: string[];
   delta: boolean;
+  destinationLeg?: string;
 }
 
 export interface HandoverManifest {
