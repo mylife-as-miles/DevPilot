@@ -157,6 +157,7 @@ export interface CodeNode {
 export interface CodePath {
   nodes: CodeNode[];
   via: string[];
+  directions?: ('incoming' | 'outgoing')[];
   sites?: CodePosition[];
   confidence: 'static' | 'inferred';
 }

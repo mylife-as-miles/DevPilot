@@ -32,6 +32,8 @@
     "test": "vitest run",
     "intelligence:smoke": "node scripts/intelligence-smoke.mjs",
     "intelligence:demo": "tsx scripts/intelligence-demo.ts",
+    "codebase:demo": "tsx scripts/codebase-production-demo.ts",
+    "codebase:benchmark": "tsx scripts/codebase-production-benchmark.ts",
     "test:watch": "vitest"
   },
   "devDependencies": {

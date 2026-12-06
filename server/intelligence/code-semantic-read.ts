@@ -135,12 +135,17 @@ export class SemanticReader {
       truncated ||= incoming.length === EDGE_LIMIT || outgoing.length === EDGE_LIMIT;
       const parents = new Map(frontier.map(row => [row.key, row.path]));
       const next: Visited[] = [];
-      for (const neighbor of [...incoming, ...outgoing]) {
+      const steps = [
+        ...incoming.map(neighbor => ({ neighbor, direction: 'incoming' as const })),
+        ...outgoing.map(neighbor => ({ neighbor, direction: 'outgoing' as const })),
+      ];
+      for (const { neighbor, direction } of steps) {
         const key = neighbor.id ?? neighbor.path;
         const previous = parents.get(neighbor.origin);
         if (seen.has(key) || !previous) continue;
         if (seen.size > limit || depth === maxDepth) { truncated = true; break; }
         const path: CodePath = { nodes: [...previous.nodes, node(neighbor)], via: [...previous.via, neighbor.via],
+          directions: [...(previous.directions ?? []), direction],
           sites: [...previous.sites!, { line: neighbor.line, column: neighbor.column }], confidence: 'static' };
         seen.add(key);
         (neighbor.test ? tests : paths).push(path);

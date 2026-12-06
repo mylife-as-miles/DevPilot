@@ -5,14 +5,17 @@ on:
     branches:
       - feature/relate-intelligence-memory
       - feature/codebase-intelligence-graph
+      - feature/codebase-production
   pull_request:
     paths:
       - 'server/intelligence/**'
       - 'scripts/intelligence*'
+      - 'scripts/codebase-*'
       - 'server/providers/**'
       - 'server/services/intelligence.ts'
       - 'shared/intelligence.ts'
       - 'shared/codebase.ts'
+      - 'shared/code-intelligence.ts'
       - 'tests/intelligence/**'
       - 'package.json'
       - 'pnpm-workspace.yaml'

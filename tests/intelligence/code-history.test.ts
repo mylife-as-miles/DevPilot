@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, it } from 'vitest';
+import { DatabaseOwners } from '../../server/intelligence/database';
+import { graphScope } from '../../server/intelligence/graph';
+import { projectScope } from '../../server/intelligence/scope';
 import { scanCodeFreshness, scanCodeHistory } from '../../server/intelligence/code-worker';
 
 it('reads bounded local history and compares evidence by blob across a reset', async () => {
@@ -38,6 +41,19 @@ it('reads bounded local history and compares evidence by blob across a reset', a
     ] });
     expect(JSON.stringify(history)).not.toContain('Controlled fixture content');
     expect(JSON.stringify(history)).not.toContain('fixture@example.invalid');
+    const local = graphScope((await projectScope({ cwd: root }))!);
+    const data = path.join(temp, 'profile', 'intelligence');
+    const first = new DatabaseOwners(data);
+    try {
+      await first.execute(local, { type: 'code.historySave', path: 'after.ts', window: history });
+      await first.execute(local, { type: 'clear' });
+    } finally { await first.dispose(); }
+    const reopened = new DatabaseOwners(data);
+    try {
+      expect(await reopened.execute(local, { type: 'code.historyRead', path: 'after.ts', limit: 10 })).toEqual(history);
+      await reopened.execute(local, { type: 'code.clear' });
+      expect(await reopened.execute(local, { type: 'code.historyRead', path: 'after.ts', limit: 10 })).toBeNull();
+    } finally { await reopened.dispose(); }
     expect(await scanCodeFreshness(root, tip, renamed, ['after.ts', 'stable.ts'])).toMatchObject({ files: [
       { path: 'after.ts', state: 'changed' }, { path: 'stable.ts', state: 'unchanged' },
     ] });

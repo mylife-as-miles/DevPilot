@@ -629,9 +629,12 @@ export class CodeIntelligence {
     if (changed) this.noteChange(checkout?.cwd === rt.meta.cwd ? checkout.root : rt.meta.cwd);
     if (!this.allowAutomatic) return;
     const now = Date.now();
-    const previous = this.active.get(rt.id);
+    const active = this.active.get(rt.id) ?? { rt: new WeakRef(rt), at: now, due: now + DEBOUNCE_MS };
+    active.rt = new WeakRef(rt);
+    active.at = now;
+    if (changed) active.due = now + DEBOUNCE_MS;
     this.active.delete(rt.id);
-    this.active.set(rt.id, { ...previous, rt: new WeakRef(rt), at: now, due: changed || !previous ? now + DEBOUNCE_MS : previous.due });
+    this.active.set(rt.id, active);
     if (this.active.size > MAX_ACTIVE) this.active.delete(this.active.keys().next().value!);
     this.timer ??= setInterval(() => void this.tick(), TICK_MS);
     this.timer.unref();
@@ -670,7 +673,10 @@ export class CodeIntelligence {
           active.root = scope.root;
           const policy = this.policy(scope);
           if (!policy.enabled || !policy.automatic || policy.paused) { this.active.delete(id); continue; }
-          if (this.builds.has(keyOf(scope)) || this.clearing.has(keyOf(scope))) continue;
+          if (this.builds.has(keyOf(scope)) || this.clearing.has(keyOf(scope))) {
+            active.due = Date.now() + DEBOUNCE_MS;
+            continue;
+          }
           const current = await this.query<CodeGenerationSummary | null>(scope, { type: 'code.semanticStatus', mode: 'committed' }, scoped.check);
           const mode = !current || this.stale(scoped, 'committed', current)
             ? 'committed' : 'effective';
