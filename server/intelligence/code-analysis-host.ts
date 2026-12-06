@@ -213,9 +213,11 @@ export function codeProgram(collection: CodeSourceCollection) {
   // A CompilerHost with no ts.sys fallbacks. The snapshot is the resolver's entire filesystem.
   const host: ts.CompilerHost = {
     ...lookup,
+    // Keep JavaScript JSDoc types. TypeScript's prose and links are unused by the semantic index.
+    jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
     getSourceFile(name, languageVersion) {
       const text = sources.get(name);
-      return text === undefined ? undefined : ts.createSourceFile(name, text, languageVersion, true);
+      return text === undefined ? undefined : ts.createSourceFile(name, text, languageVersion);
     },
     getDefaultLibFileName: () => '/devpilot-empty.lib.d.ts',
     getCanonicalFileName: name => name,

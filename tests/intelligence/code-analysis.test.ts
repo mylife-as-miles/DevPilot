@@ -39,7 +39,7 @@ describe('snapshot semantic analysis', () => {
         '  constructor(readonly total: number) { super(); }',
         '  get amount(): number { return this.balance; }',
         '  set amount(value: number) { this.balance = value; }',
-        '  charge(value: Price): number { return this.amount + round(helper(value)); }',
+        '  charge(value: Price): number { const calculate = round; return this.amount + calculate(helper(value)); }',
         '}',
         'export const instance = new Checkout(5);',
       ].join('\n'),
@@ -82,7 +82,11 @@ describe('snapshot semantic analysis', () => {
 
   it('indexes JS, JSX components, literal loaders, unresolved calls and test names without saving expression text', () => {
     const result = analyze({
-      'src/format.js': 'export function format() { return "ghp_syntheticcredentialexample99999"; }',
+      'src/format.js': [
+        'export class Formatter { render() { return "ghp_syntheticcredentialexample99999"; } }',
+        '/** @param {Formatter} formatter */',
+        'export function format(formatter) { return formatter.render(); }',
+      ].join('\n'),
       'src/Card.jsx': 'import { format } from "./format.js";\nexport const Card = () => <p>{format()}</p>;',
       'src/wrapper.jsx': 'import { Card } from "./Card.jsx";\nexport function Wrapper() { return <Card />; }',
       'tests/checkout.spec.cjs': [
@@ -112,6 +116,9 @@ describe('snapshot semantic analysis', () => {
     expect(file.unresolvedCalls).toEqual(expect.arrayContaining([expect.objectContaining({ line: 3 })]));
     expect(file.relations).toEqual(expect.arrayContaining([expect.objectContaining({
       from: symbol(file, 'checkout').id, to: symbol(result['src/format.js'], 'format').id, kind: 'calls',
+    })]));
+    expect(result['src/format.js'].relations).toEqual(expect.arrayContaining([expect.objectContaining({
+      from: symbol(result['src/format.js'], 'format').id, to: symbol(result['src/format.js'], 'Formatter.render').id, kind: 'calls',
     })]));
     expect(wrapper.relations).toEqual(expect.arrayContaining([expect.objectContaining({
       from: symbol(wrapper, 'Wrapper').id, to: symbol(card, 'Card').id, kind: 'calls',

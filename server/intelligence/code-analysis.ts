@@ -19,7 +19,6 @@ type IndexedSymbol = { value: SemanticSymbol; path: string; declarations: string
 type FileFacts = {
   file: SemanticFile;
   source: ts.SourceFile;
-  owners: Map<ts.Node, IndexedSymbol>;
 };
 
 function safeMetadata(value: string, max: number) {
@@ -191,15 +190,20 @@ function exportedDeclaration(node: ts.Node) {
     ts.isVariableDeclaration(node) && ts.isVariableStatement(node.parent.parent) && modifier(node.parent.parent, ts.SyntaxKind.ExportKeyword);
 }
 
-function collect(source: ts.SourceFile, input: Source, checker: Checker, bySymbol: Map<ts.Symbol, IndexedSymbol[]>): FileFacts {
+function collect(source: ts.SourceFile, input: Source, checker: Checker, bySymbol: Map<ts.Symbol, IndexedSymbol[]>,
+    owners: Map<ts.Node, IndexedSymbol>): FileFacts {
   const { path, contentId, bytes, language, layer } = input;
   const file: SemanticFile = {
     path, contentId, bytes, language, layer, symbols: [], imports: [], relations: [], unresolvedCalls: [], diagnostics: 0, test: TEST_FILE.test(path),
   };
-  const owners = new Map<ts.Node, IndexedSymbol>();
   const symbols: IndexedSymbol[] = [];
   const occurrences = new Map<string, number>();
   let symbolBytes = 0;
+  function remember(node: ts.Node, entry: IndexedSymbol) {
+    owners.set(node, entry);
+    if (ts.isVariableDeclaration(node) && node.initializer && ts.isFunctionLike(node.initializer)) owners.set(node.initializer, entry);
+    if (ts.isBinaryExpression(node) && ts.isFunctionLike(node.right)) owners.set(node.right, entry);
+  }
   const descend = (node: ts.Node, parent: IndexedSymbol | undefined) => {
     const decl = declaration(node);
     if (!decl) return parent;
@@ -226,7 +230,7 @@ function collect(source: ts.SourceFile, input: Source, checker: Checker, bySymbo
         Object.assign(previous.value, start, { endLine: end.line, endColumn: end.column });
         previous.implementation = true;
       }
-      owners.set(node, previous);
+      remember(node, previous);
       return previous;
     }
     if (symbols.length >= LIMIT.symbols) { file.limited = true; return parent; }
@@ -249,14 +253,14 @@ function collect(source: ts.SourceFile, input: Source, checker: Checker, bySymbo
       definitions.push(entry);
       bySymbol.set(symbol, definitions);
     }
-    owners.set(node, entry);
+    remember(node, entry);
     symbols.push(entry);
     return entry;
   };
   for (const _entry of walk(source, undefined as IndexedSymbol | undefined, descend)) { /* Collect declarations first. */ }
   for (const symbol of symbols) symbol.value.revision = digest('semantic-revision', symbol.value.id, ...symbol.declarations);
   file.symbols = symbols.map(symbol => symbol.value);
-  return { file, source, owners };
+  return { file, source };
 }
 
 type ImportSite = { location: ts.Node; expression?: ts.Node; typeOnly?: boolean; reexport?: boolean; dynamic?: boolean };
@@ -328,7 +332,7 @@ function analyzeFile(
   facts: FileFacts, project: ReturnType<typeof codeProgram>, checker: Checker, bySymbol: Map<ts.Symbol, IndexedSymbol[]>,
   declarations: Map<ts.Node, IndexedSymbol>,
 ) {
-  const { file, source, owners } = facts;
+  const { file, source } = facts;
   const relations = new Set<string>();
   const seenImports = new Set<string>();
   function target(node: ts.Node | undefined, preferred?: SemanticKind) {
@@ -368,7 +372,7 @@ function analyzeFile(
     add(file, file.imports, { specifier, ...details, ...point, typeOnly: Boolean(site.typeOnly), reexport: Boolean(site.reexport) }, LIMIT.imports);
   }
 
-  for (const [node, owner] of walk(source, undefined as IndexedSymbol | undefined, (child, parent) => owners.get(child) ?? parent)) {
+  for (const [node, owner] of walk(source, undefined as IndexedSymbol | undefined, (child, parent) => declarations.get(child) ?? parent)) {
     const imported = importSite(node, checker, source);
     if (imported) inspectImport(imported);
     if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && !imported) {
@@ -403,28 +407,25 @@ export function* analyzeCodeSources(collection: CodeSourceCollection): Iterable<
   const checker = project.program.getTypeChecker();
   const bySymbol = new Map<ts.Symbol, IndexedSymbol[]>();
   const declarations = new Map<ts.Node, IndexedSymbol>();
-  const files: FileFacts[] = [];
+  const files: (FileFacts | undefined)[] = [];
   const sorted = [...collection.files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   for (const file of sorted) {
     const source = project.source(file.path);
     if (!source) throw new Error('The code snapshot contains an unsupported source path.');
-    const extracted = collect(source, file, checker, bySymbol);
-    for (const [node, symbol] of extracted.owners) {
-      declarations.set(node, symbol);
-      if (ts.isVariableDeclaration(node) && node.initializer && ts.isFunctionLike(node.initializer)) declarations.set(node.initializer, symbol);
-      if (ts.isBinaryExpression(node) && ts.isFunctionLike(node.right)) declarations.set(node.right, symbol);
-    }
-    files.push(extracted);
+    files.push(collect(source, file, checker, bySymbol, declarations));
   }
-  for (const { source } of files) {
-    const module = checker.getSymbolAtLocation(source);
+  for (const file of files) {
+    const module = checker.getSymbolAtLocation(file!.source);
     if (!module) continue;
     for (const symbol of checker.getExportsOfModule(module)) {
       const target = unalias(checker, symbol);
       if (target) for (const found of bySymbol.get(target) ?? []) found.value.exported = true;
     }
   }
-  for (const file of files) {
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i]!;
+    // Once yielded, import/relationship rows belong to the consumer. Keep only cross-file identities.
+    files[i] = undefined;
     analyzeFile(file, project, checker, bySymbol, declarations);
     yield file.file;
   }
