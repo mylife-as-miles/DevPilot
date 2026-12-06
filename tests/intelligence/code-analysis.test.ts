@@ -135,6 +135,28 @@ describe('snapshot semantic analysis', () => {
     expect(symbol(changed['a.ts'], 'lookup').revision).not.toBe(originalSymbol.revision);
   });
 
+  it('uses the supplied workspace import and require targets when compiled declarations are absent', () => {
+    const result = analyze({
+      'src/modern.mts': 'import { quote } from "@demo/checkout";\nexport const useQuote = () => quote();',
+      'src/legacy.cjs': 'const { quote } = require("@demo/checkout");\nexports.useQuote = () => quote();',
+      'packages/checkout/src/modern.mts': 'export function quote() { return 1; }',
+      'packages/checkout/src/legacy.cjs': 'exports.quote = function quote() { return 2; };',
+    }, {
+      'packages/checkout/package.json': JSON.stringify({ name: '@demo/checkout', exports: { '.': {
+        types: './dist/absent.d.ts', import: './src/modern.mts', require: './src/legacy.cjs',
+      } } }),
+    });
+    expect(result['src/modern.mts'].imports).toMatchObject([{ kind: 'workspace', target: 'packages/checkout/src/modern.mts' }]);
+    expect(result['src/legacy.cjs'].imports).toMatchObject([{ kind: 'workspace', target: 'packages/checkout/src/legacy.cjs' }]);
+    for (const filename of ['modern.mts', 'legacy.cjs']) {
+      const caller = result[`src/${filename}`];
+      const callee = result[`packages/checkout/src/${filename}`];
+      expect(caller.relations).toEqual(expect.arrayContaining([expect.objectContaining({
+        from: symbol(caller, 'useQuote').id, to: symbol(callee, 'quote').id, kind: 'calls',
+      })]));
+    }
+  });
+
   it('bounds metadata and ignores absolute compiler paths and out-of-snapshot references', () => {
     const source = ['/// <reference path="/etc/passwd" />', 'import { get } from "@aliases/private";',
       'export const a = () => get();', ...Array.from({ length: 220 }, (_, i) => `export const item${i} = ${i};`)].join('\n');

@@ -40,50 +40,54 @@ function configSource(name: string, text: string) {
   if (!parsed.error) return record(parsed.config);
 }
 
-function exportedTarget(value: unknown, depth = 0): string | undefined {
-  if (depth > 8) return;
-  if (typeof value === 'string') return value;
+function* exportedTargets(value: unknown, mode: ts.ResolutionMode, budget = { remaining: 64 }, depth = 0): Generator<string> {
+  if (depth > 8 || --budget.remaining < 0) return;
+  if (typeof value === 'string') { yield value; return; }
   if (Array.isArray(value)) {
-    for (const alternative of value.slice(0, 16)) {
-      const target = exportedTarget(alternative, depth + 1);
-      if (target) return target;
-    }
+    for (const alternative of value.slice(0, 16)) yield* exportedTargets(alternative, mode, budget, depth + 1);
+    return;
   }
   const config = record(value);
   if (!config) return;
-  for (const condition of ['types', 'import', 'require', 'node', 'default']) {
-    if (!Object.hasOwn(config, condition)) continue;
-    const target = exportedTarget(config[condition], depth + 1);
-    if (target) return target;
+  for (const condition of ['types', mode === ts.ModuleKind.CommonJS ? 'require' : 'import', 'node', 'default']) {
+    if (Object.hasOwn(config, condition)) yield* exportedTargets(config[condition], mode, budget, depth + 1);
   }
 }
 
-function packageTargets(config: Config, subpath: string): string[] {
+function packageTargets(config: Config, subpath: string, mode: ts.ResolutionMode): string[] {
   if (config.exports === undefined) {
     if (subpath !== '.') return [subpath];
     return [config.types, config.typings, config.module, config.main, './src/index', './index']
       .filter((value): value is string => typeof value === 'string');
   }
   const exports = record(config.exports);
-  let target = exportedTarget(exports?.[subpath]);
-  if (!target && exports) {
+  const localTargets = (value: unknown) => [...exportedTargets(value, mode)].filter(target => target.startsWith('./'));
+  if (exports && Object.hasOwn(exports, subpath)) return localTargets(exports[subpath]);
+  if (exports) {
     const patterns = Object.keys(exports).filter(key => key.startsWith('./') && key.split('*').length === 2)
       .sort((a, b) => b.length - a.length || (a < b ? -1 : 1));
     for (const pattern of patterns) {
       const [prefix, suffix] = pattern.split('*');
       if (!subpath.startsWith(prefix) || !subpath.endsWith(suffix) || subpath.length < prefix.length + suffix.length) continue;
-      target = exportedTarget(exports[pattern])?.replaceAll('*', subpath.slice(prefix.length, subpath.length - suffix.length));
-      if (target) break;
+      const middle = subpath.slice(prefix.length, subpath.length - suffix.length);
+      return localTargets(exports[pattern]).map(target => target.replaceAll('*', () => middle));
     }
   }
-  if (!target && subpath === '.') target = exportedTarget(config.exports);
-  return target?.startsWith('./') ? [target] : [];
+  return subpath === '.' ? localTargets(config.exports) : [];
 }
 
 function aliasMatches(pattern: string, value: string) {
   const parts = pattern.split('*');
   return parts.length === 1 ? pattern === value : parts.length === 2 && value.startsWith(parts[0]) &&
     value.endsWith(parts[1]) && value.length >= parts[0].length + parts[1].length;
+}
+
+function modeFor(source: ts.SourceFile, literal?: ts.Node): ts.ResolutionMode {
+  if (!literal || !ts.isStringLiteralLike(literal)) return;
+  const parent = literal.parent;
+  if (ts.isExternalModuleReference(parent) || ts.isCallExpression(parent) &&
+      ts.isIdentifier(parent.expression) && parent.expression.text === 'require') return ts.ModuleKind.CommonJS;
+  return ts.getModeForUsageLocation(source, literal, OPTIONS);
 }
 
 export function codeProgram(collection: CodeSourceCollection) {
@@ -131,7 +135,7 @@ export function codeProgram(collection: CodeSourceCollection) {
       if (typeof value !== 'string' || !/^\.\.?\//.test(value)) continue;
       const candidate = posix.resolve(dir, value);
       const file = [candidate, `${candidate}.json`, `${candidate}/tsconfig.json`].find(entry => configs.has(entry));
-      if (file) options = optionsFor(file, new Set(seen));
+      if (file) options = { ...options, ...optionsFor(file, new Set(seen)) };
     }
     const raw = record(config.compilerOptions);
     const local: ts.CompilerOptions = { ...options };
@@ -170,13 +174,13 @@ export function codeProgram(collection: CodeSourceCollection) {
   }
 
   const resolved = new Map<string, { module?: ts.ResolvedModuleFull; value: Resolution }>();
-  function resolve(specifier: string, containingFile: string) {
-    const key = `${containingFile}\0${specifier}`;
+  function resolve(specifier: string, containingFile: string, mode: ts.ResolutionMode) {
+    const key = `${containingFile}\0${mode ?? ''}\0${specifier}`;
     const prior = resolved.get(key);
     if (prior) return prior;
     if (!specifier || specifier.length > 300 || /[\\\x00-\x20\x7f]/.test(specifier)) return { value: { kind: 'unresolved' } as Resolution };
     const options = lookupOptions(containingFile);
-    const local = ts.resolveModuleName(specifier, containingFile, options, lookup).resolvedModule;
+    const local = ts.resolveModuleName(specifier, containingFile, options, lookup, undefined, undefined, mode).resolvedModule;
     let module = local && sources.has(local.resolvedFileName) ? local : undefined;
     let kind: Resolution['kind'] = specifier.startsWith('.') || specifier.startsWith('/') || specifier.startsWith('#') ||
       Object.keys(options.paths ?? {}).some(pattern => aliasMatches(pattern, specifier)) ? 'unresolved' : 'external';
@@ -188,7 +192,7 @@ export function codeProgram(collection: CodeSourceCollection) {
       if (workspace) {
         kind = 'unresolved';
         const subpath = parts.length ? './' + parts.join('/') : '.';
-        for (const entry of packageTargets(workspace.config, subpath)) {
+        for (const entry of packageTargets(workspace.config, subpath, mode)) {
           const candidate = posix.resolve(workspace.directory, entry);
           if (!within(workspace.directory, candidate)) continue;
           const relative = './' + posix.relative(workspace.directory, candidate);
@@ -219,12 +223,14 @@ export function codeProgram(collection: CodeSourceCollection) {
     getNewLine: () => '\n',
     getDirectories: () => [],
     writeFile: () => {},
-    resolveModuleNameLiterals: (literals, source) => literals.map(literal => ({ resolvedModule: resolve(literal.text, source).module })),
+    resolveModuleNameLiterals: (literals, source, _reference, _options, importing) => literals.map(literal => ({
+      resolvedModule: resolve(literal.text, source, modeFor(importing, literal)).module,
+    })),
   };
   const program = ts.createProgram({ rootNames: [...sources.keys()].sort(), options: OPTIONS, host });
   return {
     program,
     source: (file: string) => program.getSourceFile(`${ROOT}/${file}`),
-    resolve: (specifier: string, source: ts.SourceFile) => resolve(specifier, source.fileName).value,
+    resolve: (specifier: string, source: ts.SourceFile, usage?: ts.Node) => resolve(specifier, source.fileName, modeFor(source, usage)).value,
   };
 }

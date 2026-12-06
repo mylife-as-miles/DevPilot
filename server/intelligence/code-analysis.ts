@@ -359,7 +359,7 @@ function analyzeFile(
   function inspectImport(site: ImportSite) {
     const label = importText(site.expression);
     if (!label && !site.dynamic) return;
-    const details = label ? project.resolve(label, source) : { kind: 'dynamic' as const };
+    const details = label ? project.resolve(label, source, site.expression) : { kind: 'dynamic' as const };
     const specifier = label ?? '[dynamic]';
     const point = nodePosition(source, site.location);
     const key = `${point.line}:${point.column}:${specifier}`;
