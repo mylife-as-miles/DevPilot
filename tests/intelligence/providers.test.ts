@@ -57,6 +57,9 @@ it('registers and executes the actual Claude MCP tools against RelateDB', async 
   const options = provider.agentOptions(rt.meta, owner);
   expect(options.allowedTools).toContain(knowledgeToolId('remember_project_memory'));
   expect(options.allowedTools).toContain(knowledgeToolId('search_code_symbols'));
+  expect(options.allowedTools).toContain(knowledgeToolId('get_active_task'));
+  expect(options.allowedTools).toContain(knowledgeToolId('save_task_checkpoint'));
+  expect(options.allowedTools).toContain(knowledgeToolId('get_handover_context'));
   type Handler = { handler(args: unknown, extra: unknown): Promise<{ content: { text: string }[]; isError: boolean }> };
   const server = options.mcpServers?.sable as unknown as { instance: { _registeredTools: Record<string, Handler> } };
   const tools = server.instance._registeredTools;
@@ -68,9 +71,11 @@ it('registers and executes the actual Claude MCP tools against RelateDB', async 
   const readOnly = provider.agentOptions({ ...rt.meta, options: { readOnly: true } }, owner);
   expect(readOnly.allowedTools).not.toContain(knowledgeToolId('remember_project_memory'));
   expect(readOnly.allowedTools).not.toContain(knowledgeToolId('get_code_file'));
+  expect(readOnly.allowedTools).not.toContain(knowledgeToolId('get_active_task'));
   const plan = provider.agentOptions({ ...rt.meta, mode: 'plan' }, owner);
   expect(plan.allowedTools).toContain(knowledgeToolId('get_code_file'));
   expect(plan.allowedTools).not.toContain(knowledgeToolId('remember_project_memory'));
+  expect(plan.allowedTools).not.toContain(knowledgeToolId('save_task_checkpoint'));
 });
 
 it('registers deterministic Codex tools and executes them through the App session, then augments an independent prompt', async () => {
@@ -119,9 +124,16 @@ it('registers deterministic Codex tools and executes them through the App sessio
   const start = calls.find(call => call.method === 'thread/start')!;
   expect(start.params.dynamicTools).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'remember_project_memory', type: 'function' })]));
   expect(start.params.dynamicTools).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'search_code_symbols', type: 'function' })]));
+  const names = (start.params.dynamicTools as { name: string }[]).map(tool => tool.name);
+  expect(names.slice(names.indexOf('get_active_task'), names.indexOf('get_active_task') + 3))
+    .toEqual(['get_active_task', 'save_task_checkpoint', 'get_handover_context']);
   const session = provider.sessions.get('thread-1')!;
   const saved = await session.onRequest('item/tool/call', { tool: 'remember_project_memory', arguments: memory, turnId: 'turn-1', callId: 'call-1' }, 1);
   expect(saved).toMatchObject({ success: true });
+  const invalid = await session.onRequest('item/tool/call', {
+    tool: 'save_task_checkpoint', arguments: { completed: ['Changed the API'], verification: 'verified', to: 'claude' }, turnId: 'turn-1', callId: 'call-2',
+  }, 3);
+  expect(invalid).toMatchObject({ success: false, contentItems: [{ text: 'Invalid project knowledge arguments.' }] });
   expect((await app.call('intelligence.search', { sessionId: first.id, search: { query: 'checkout.ts' } }))[0].provider).toBe('codex');
 
   const second = (await app.call('session.create', { provider: 'codex', cwd, mode: 'default', title: 'Independent task', model: 'fixture' })).session;
@@ -137,6 +149,40 @@ it('registers deterministic Codex tools and executes them through the App sessio
   const found = await provider.sessions.get('thread-2')!.onRequest('item/tool/call', { tool: 'search_project_memory', arguments: { query: 'checkout.ts' } }, 2);
   expect(found).toMatchObject({ success: true });
   expect(JSON.stringify(found)).toContain(memory.title);
+});
+
+it('dispatches bounded handover tools through the registered Claude MCP endpoint', async () => {
+  const { cwd } = await fixture();
+  const rt = runtime(cwd);
+  const checkpointId = 'b'.repeat(64);
+  const handoverId = 'c'.repeat(64);
+  const handover = {
+    overview: vi.fn(async () => ({ task: { id: 'fixture-task', objective: { text: 'Preserve <legacy> fields.' } } })),
+    saveReport: vi.fn(async () => ({ id: checkpointId, taskId: 'fixture-task', createdAt: 142, progress: ['Private fixture text'] })),
+    inspect: vi.fn(async () => null),
+  };
+  const service = { handover } as unknown as Intelligence;
+  const provider = new ClaudeProvider({ emit: () => {}, log: () => {}, knowledge: (...args) => callKnowledge(service, ...args) });
+  close.push(() => provider.dispose());
+  const owner = { session: { runtime: () => rt } } as unknown as Parameters<ClaudeProvider['agentOptions']>[1];
+  const options = provider.agentOptions(rt.meta, owner);
+  type Handler = { handler(args: unknown, extra: unknown): Promise<{ content: { text: string }[]; isError: boolean }> };
+  const server = options.mcpServers?.sable as unknown as { instance: { _registeredTools: Record<string, Handler> } };
+  const tools = server.instance._registeredTools;
+  const task = await tools.get_active_task.handler({}, {});
+  expect(task.isError).toBe(false);
+  expect(task.content[0].text).toContain('\\u003clegacy\\u003e');
+  expect(handover.overview).toHaveBeenCalledWith(rt, true);
+  const report = { completed: ['Added the endpoint'], blockers: ['Integration test still failing'], files: ['checkout.ts'] };
+  const saved = await tools.save_task_checkpoint.handler(report, { _meta: { 'claudecode/toolUseId': 'reported-checkpoint' } });
+  expect(saved.isError).toBe(false);
+  expect(JSON.parse(saved.content[0].text)).toEqual({ checkpointId, taskId: 'fixture-task', capturedAt: 142 });
+  expect(handover.saveReport).toHaveBeenCalledWith(rt, report, 'reported-checkpoint');
+  expect((await tools.get_handover_context.handler({ handoverId }, {})).content[0].text).toBe('null');
+  expect(handover.inspect).toHaveBeenCalledWith(rt, handoverId, true);
+  rt.update({ mode: 'plan' });
+  expect((await tools.save_task_checkpoint.handler(report, {})).isError).toBe(true);
+  expect(handover.saveReport).toHaveBeenCalledTimes(1);
 });
 
 it('reports an invalid on-disk store and lets prompt preparation continue', async () => {

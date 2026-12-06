@@ -11,6 +11,9 @@ const TITLES = {
   get_code_symbol: 'Read a code symbol',
   get_code_impact: 'Explore code impact',
   get_code_history: 'Read code history',
+  get_active_task: 'Read the active task',
+  save_task_checkpoint: 'Save a task checkpoint',
+  get_handover_context: 'Read handover context',
 } as const;
 
 const MCP_PREFIX = 'mcp__sable__';
