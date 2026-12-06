@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, type Page } from 'playwright-core';
-import type { NoticeItem, ProviderId, TextItem, ToolItem } from '../shared/protocol';
+import type { NoticeItem, ProviderId, TextItem, ToolItem, TurnItem } from '../shared/protocol';
 import { attachBridge } from '../server/bridge';
 import { DemoProvider } from '../server/providers/demo';
 import type { Provider, ProviderContext } from '../server/providers/types';
@@ -53,6 +53,7 @@ function controlled(provider: 'claude' | 'codex') {
           ]);
         }
         rt.add<TextItem>({ type: 'text', text: 'Controlled provider reply.', streaming: false });
+        rt.add<TurnItem>({ type: 'turn', durationMs: 1, stopReason: 'completed' });
         rt.endTurn();
       };
       return handle;
@@ -62,7 +63,7 @@ function controlled(provider: 'claude' | 'codex') {
 }
 
 async function start() {
-  const server = createStaticServer(path.resolve('dist'));
+  const server = createStaticServer(path.resolve(process.env.DEVPILOT_HANDOVER_ASSETS ?? 'dist'));
   const bridge = attachBridge(server, { home: profile, userHome, quiet: true, providers: [controlled('claude'), controlled('codex')] });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');

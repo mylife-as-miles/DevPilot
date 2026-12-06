@@ -241,7 +241,7 @@ export function HandoverPanel({ sessionId, active, provider, settled, working, r
 function TaskForm({ kind, candidate, busy, onSave, onCancel }: {
   kind: 'task' | 'requirement'; candidate?: string; busy: boolean; onSave(edit: HandoverTaskEdit): void; onCancel(): void;
 }) {
-  const limit = kind === 'task' ? 1000 : 700;
+  const limit = kind === 'task' ? 1000 : 360;
   const [text, setText] = useState(candidate?.slice(0, limit) ?? '');
   const [requirements, setRequirements] = useState('');
   const criteria = requirements.split('\n').map(line => line.trim()).filter(Boolean);
