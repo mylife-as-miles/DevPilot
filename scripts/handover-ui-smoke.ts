@@ -135,13 +135,14 @@ try {
   await fallback.selectOption('codex');
   await panel.getByRole('combobox', { name: 'Second fallback', exact: true }).selectOption('opencode');
   await panel.getByRole('combobox', { name: 'Automatic switches per task', exact: true }).selectOption('2');
-  await continueAfterLimit.check();
+  await continueAfterLimit.click();
   const limitPolicy = await until(async () => {
     const { policy } = await running!.app.call('handover.overview', { sessionId });
     return policy.continueAfterLimit ? policy : undefined;
   }, 'opt-in usage-limit settings');
   assert.deepEqual(limitPolicy.fallbackProviders, ['codex', 'opencode']);
   assert.equal(limitPolicy.maxAutomaticTransitions, 2);
+  await panel.getByRole('checkbox', { name: 'Send the interrupted request automatically after switching', checked: true }).waitFor();
   await fallback.selectOption('');
   await until(async () => {
     const { policy } = await running!.app.call('handover.overview', { sessionId });
