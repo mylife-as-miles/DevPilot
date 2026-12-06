@@ -101,7 +101,7 @@ export function Reach() {
   return (
     <div className="reach" role="alert">
       <div className="reach-main">
-        <LogoMark size={44} cells />
+        <LogoMark size={44} />
         <h1 className="reach-title h3">{words.title}</h1>
         <p className="reach-sub">{words.sub}</p>
         <div className="reach-acts">

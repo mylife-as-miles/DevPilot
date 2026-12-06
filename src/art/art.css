@@ -7,9 +7,9 @@
   flex-shrink: 0;
 }
 
-.logo-mark svg {
+.logo-mark img {
   display: block;
-  overflow: visible;
+  object-fit: contain;
 }
 
 /* ── launch intro ── */

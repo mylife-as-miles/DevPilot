@@ -124,7 +124,7 @@ export const Home = memo(function Home() {
     return markHolder(body?.matches('.stage-body') ? body : null, 'data-home');
   }, []);
 
-  // The mark listens: each keystroke in the composer glints one of its missing corner cells.
+  // The home logo gives brief visual feedback as the user types.
   useEffect(() => {
     const host = composer.current;
     if (!host) return;
@@ -145,7 +145,7 @@ export const Home = memo(function Home() {
       <div className="home-col scroll">
         <div className="home-center">
           <div ref={mark} className="home-mark">
-            <LogoMark size={36} cells />
+            <LogoMark size={36} />
           </div>
           {/* One span per glyph, so the headline can resolve glyph by glyph (opacity only: the line is set as one). */}
           <h1 className="display home-title" aria-label={TITLE}>
