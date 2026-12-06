@@ -42,9 +42,9 @@ const failure = (key: keyof typeof SOURCE_ERRORS) => new CodeSourceError(SOURCE_
 
 type Exclusion = 'protected' | 'scope' | 'generated' | 'nonSource' | 'nonRegular' | 'nestedCheckout' | 'oversized' | 'encoding' | 'unreadable' | 'conflict' | 'configurationLimit';
 type Selected = CodeLanguage | 'config';
-type BlobEntry = { oid: string; mode: string; sparse?: boolean };
+export type BlobEntry = { oid: string; mode: string; sparse?: boolean };
 type Materialized = { oid: string; bytes: number; text: string; layer: CodeLayer };
-type ReadResult = { data: Buffer; stamp: string } | { skip: 'missing' | 'unreadable' | 'oversized' | 'raced' };
+type ReadResult = { data: Buffer; stamp: string; executable: boolean } | { skip: 'missing' | 'unreadable' | 'oversized' | 'raced' };
 type LayerChange = { path: string; kind: CodeChangeKind; previousPath?: string };
 
 const order = (left: string, right: string) => left < right ? -1 : left > right ? 1 : 0;
@@ -71,6 +71,10 @@ function publicPath(value: string) {
     const normalized = safeText(value, 300);
     return Boolean(relativeFile(normalized)) && !PRIVATE_PATH.test(normalized);
   } catch { return false; }
+}
+
+export function eligibleWorktreePath(value: string) {
+  return publicPath(value) && !GENERATED.test(value) && !value.split('/').some(part => DEFAULT_EXCLUDES.includes(part.toLowerCase()));
 }
 
 function selection(value: string, include: string[], exclude: string[]): Selected | Exclusion {
@@ -203,7 +207,8 @@ async function readLocal(folder: FolderRoot, name: string, maxBytes: number): Pr
         }
         const after = await fh.stat({ bigint: true });
         if (BigInt(used) === st.size && after.size === st.size && after.nlink === 1n && after.mtimeNs === st.mtimeNs && after.ctimeNs === st.ctimeNs) {
-          return { data: data.subarray(0, used), stamp: `${st.dev}:${st.ino}:${st.mtimeNs}:${st.ctimeNs}:${st.size}` };
+          return { data: data.subarray(0, used), stamp: `${st.dev}:${st.ino}:${st.mtimeNs}:${st.ctimeNs}:${st.size}`,
+            executable: (st.mode & 0o111n) !== 0n };
         }
       } finally { await fh.close(); }
     } catch (error) {
@@ -247,7 +252,7 @@ async function copyIndex(git: LocalCodeGit, commit: string, untracked: boolean) 
   return 'data' in source ? source.stamp : '';
 }
 
-function hashBlob(data: Buffer, oidLength: number) {
+export function hashBlob(data: Buffer, oidLength: number) {
   return createHash(oidLength === 40 ? 'sha1' : 'sha256').update(`blob ${data.length}\0`).update(data).digest('hex');
 }
 
@@ -297,7 +302,7 @@ async function boundedBlobs(git: LocalCodeGit, entries: BlobNeed[], reject: (kin
   }
 }
 
-function changes(before: Map<string, BlobEntry>, after: Map<string, BlobEntry>, ignored = new Set<string>()): LayerChange[] {
+export function changes(before: Map<string, BlobEntry>, after: Map<string, BlobEntry>, ignored = new Set<string>()): LayerChange[] {
   const result: LayerChange[] = [];
   const removed = new Map<string, string[]>();
   const added = new Map<string, string[]>();
@@ -324,7 +329,7 @@ function changes(before: Map<string, BlobEntry>, after: Map<string, BlobEntry>, 
   return result;
 }
 
-function mergeChanges(staged: LayerChange[], working: LayerChange[]) {
+export function mergeChanges(staged: LayerChange[], working: LayerChange[]) {
   const combined = new Map<string, CodeChange>();
   for (const [layer, records] of [['staged', staged], ['working', working]] as const) {
     for (const record of records) {
@@ -333,6 +338,55 @@ function mergeChanges(staged: LayerChange[], working: LayerChange[]) {
     }
   }
   return [...combined.values()].sort((a, b) => order(a.path, b.path));
+}
+
+/** Pin a worktree and its index for bounded local inspection without the original Git config. */
+export async function inspectCodeWorktree<T>(root: string, commit: string, inspect: (checkout: {
+  git: LocalCodeGit;
+  committed: Map<string, BlobEntry>;
+  staged: Map<string, BlobEntry>;
+  conflicts: Set<string>;
+  untracked: string[];
+  read(name: string, bytes: number): Promise<ReadResult | { skip: 'nested' }>;
+}) => Promise<T>): Promise<T> {
+  return withLocalCodeGit(root, commit, async git => {
+    const folder = await physicalRoot(root);
+    const boundary = overlayBoundary(folder);
+    const index = await copyIndex(git, commit, true);
+    const catalogLimit = 2 * 1024 ** 2;
+    const [tree, stagedList, untrackedList] = await Promise.all([
+      git.revision(['ls-tree', '-r', '-z', '--full-tree', commit, '--'], catalogLimit, '', 'listing'),
+      git.revision(['ls-files', '--cached', '--stage', '-t', '-z'], catalogLimit, '', 'listing'),
+      git.revision(['ls-files', '--others', '--exclude-standard', '-z',
+        ...DEFAULT_EXCLUDES.map(name => `--exclude=${name}/`)], catalogLimit, '', 'listing'),
+    ]);
+    const staged = stagedCatalog(stagedList, commit.length);
+    const sampled = new Map<string, string>();
+    const result = await inspect({
+      git, committed: treeCatalog(tree, commit.length), staged: staged.entries, conflicts: staged.conflicts,
+      untracked: terminated(untrackedList),
+      read: async (name, bytes) => {
+        if (!eligibleWorktreePath(name)) return { skip: 'unreadable' };
+        const location = await boundary.inspect(name);
+        if (location.kind !== 'local') return { skip: location.kind };
+        const value = await readLocal(folder, name, bytes);
+        if ('data' in value) sampled.set(name, value.stamp);
+        else if (value.skip === 'missing') sampled.set(name, '');
+        return value;
+      },
+    });
+    await boundary.verify();
+    if (index !== await fileStamp(path.join(git.worktree, 'index'))) throw failure('indexChanged');
+    const files = [...sampled];
+    for (let start = 0; start < files.length; start += OPEN_BATCH) {
+      await Promise.all(files.slice(start, start + OPEN_BATCH).map(async ([name, previous]) => {
+        if (previous !== await fileStamp(path.join(folder.real, ...name.split('/')))) throw failure('repository');
+      }));
+    }
+    const now = await physicalRoot(folder.real);
+    if (now.dev !== folder.dev || now.ino !== folder.ino) throw failure('repository');
+    return result;
+  });
 }
 
 async function collect(git: LocalCodeGit, folder: FolderRoot, commit: string, options: CodeBuildOptions): Promise<CodeSourceCollection> {
