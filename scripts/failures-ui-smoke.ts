@@ -36,7 +36,7 @@ test('checkout preserves the total for legacy clients', () => assert.equal(quote
   git('init', '-qb', 'main'); git('add', '.'); git('commit', '-qm', 'Checkout fixture');
   const run = spawnSync(process.execPath, ['--experimental-strip-types', '--test', 'checkout.test.ts'], { cwd, encoding: 'utf8', timeout: 8000 });
   assert.equal(run.status, 1);
-  assert.match(run.stdout, /not ok/);
+  assert.match(run.stdout, /checkout preserves the total for legacy clients/);
   server = createStaticServer(path.resolve(process.env.DEVPILOT_FAILURE_ASSETS ?? 'dist'));
   wire = attachBridge(server, { home: profile, quiet: true, userHome: temp, providers: [context => {
     const provider = new DemoProvider(context, { speed: 0 });
@@ -84,6 +84,7 @@ test('checkout preserves the total for legacy clients', () => assert.equal(quote
   await panel.getByRole('button', { name: 'Save correction' }).click();
   await panel.getByText(/Diagnosis under review/).waitFor();
   if (process.env.DEVPILOT_FAILURE_SCREENSHOT) await panel.screenshot({ path: process.env.DEVPILOT_FAILURE_SCREENSHOT, animations: 'disabled' });
+  if (process.env.DEVPILOT_FAILURE_WINDOW_SCREENSHOT) await page.screenshot({ path: process.env.DEVPILOT_FAILURE_WINDOW_SCREENSHOT, animations: 'disabled' });
   await panel.getByRole('button', { name: 'Delete episode' }).click();
   await panel.getByRole('button', { name: 'Confirm deletion' }).click();
   await panel.getByText('No failure episodes captured yet.').waitFor();

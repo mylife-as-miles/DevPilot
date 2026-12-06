@@ -10,6 +10,7 @@ import { openContained } from '../core/contain';
 const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]/g;
 const credentialLike = /(?:https?:\/\/|\b(?:token|password|cookie|authorization|secret|api[-_ ]?key)\s*[=:]|\b[A-Za-z0-9_-]{42,}\b|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b)/i;
 const identifier = /https?:\/\/\S+|(?:[a-z]:)?[\\/](?:[^\s:()\[\]"'`]+[\\/])+[^\s:()\[\]"'`]+/gi;
+const sourcePath = /\.[a-z\d]{1,8}$/i;
 
 export function experienceText(input: string, max = 360) {
   const clean = input.replace(ANSI, '').normalize('NFKC').trim();
@@ -63,7 +64,8 @@ function readDiagnostic(output: string, fallback: FailureCategory) {
     const test = /^(?:not ok\s+\d+\s+-\s+|FAIL\s+|[×✖]\s+)(.{1,130}?)(?:\s+\(\d+(?:\.\d+)?ms\))?$/.exec(line);
     if (test && ['unit_test', 'integration_test', 'end_to_end_test'].includes(fallback)) {
       const diagnostic = concise(`Failed check: ${test[1]}`);
-      if (diagnostic) return { category: fallback, diagnostic, file: test[1].split(' ')[0] };
+      const candidate = line.startsWith('FAIL ') ? test[1].split(/\s/, 1)[0] : undefined;
+      if (diagnostic) return { category: fallback, diagnostic, file: candidate && sourcePath.test(candidate) ? candidate : undefined };
     }
     const code = /\b(ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_DLOPEN_FAILED|SQLITE_BUSY|SQLITE_LOCKED|ETIMEDOUT|ECONNREFUSED|ERESOLVE|EBADENGINE)\b/.exec(line)?.[1];
     if (code) {
@@ -90,7 +92,7 @@ export function sampleCommand(item: ToolItem) {
   const output = [item.result?.stderr, item.result?.text ?? item.output].filter(Boolean).map(text => text!.slice(0, 16_384)).join('\n');
   if (/\b(?:not authenticated|authentication failed|usage limit|permission denied by (?:the )?user|interrupted by user|context (?:window|limit) exceeded)\b/i.test(output)) return;
   const diagnostic = exitCode === 0 ? undefined : readDiagnostic(output, category);
-  const files = command.split(/\s+/).map(word => word.replace(/^['"]|['"]$/g, '')).filter(word => /\.[a-z\d]{1,8}$/i.test(word));
+  const files = command.split(/\s+/).map(word => word.replace(/^['"]|['"]$/g, '')).filter(word => sourcePath.test(word));
   if (diagnostic && 'file' in diagnostic && diagnostic.file) files.unshift(diagnostic.file);
   return { id: item.id, exitCode: exitCode!, command, cwd: item.detail.cwd, at: item.endedAt ?? item.ts, files: files.slice(0, 8),
     signature: diagnostic ? failureSignature(diagnostic.category, diagnostic.diagnostic) : undefined };

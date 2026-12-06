@@ -47,6 +47,9 @@ describe('failure diagnostic normalization', () => {
     expect(one).toEqual(failureSignature('typecheck', 'TS2345: /tmp/run-94/file.ts request-id: 809 pid: 928'));
     expect(one.fingerprint).not.toBe(failureSignature('typecheck', 'TS2322: /tmp/run-94/file.ts request-id: 809 pid: 928').fingerprint);
     expect(sampleCommand(command())?.signature).toEqual(signature);
+    expect(sampleCommand(command())?.files).toEqual(['src/session.test.ts']);
+    expect(sampleCommand(command({ result: { exitCode: 1, text: 'FAIL src/cart.test.ts' } }))?.files)
+      .toEqual(['src/cart.test.ts', 'src/session.test.ts']);
     expect(JSON.stringify(sampleCommand(command()))).not.toContain('private body');
   });
 
