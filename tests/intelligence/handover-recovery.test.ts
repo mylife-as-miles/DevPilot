@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest';
 import type { HandoverState } from '../../shared/handover';
 import type { ProviderId, TurnItem } from '../../shared/protocol';
 import { App } from '../../server/app';
+import { SessionRuntime } from '../../server/core/runtime';
 import { DemoProvider } from '../../server/providers/demo';
 import type { Provider, ProviderContext } from '../../server/providers/types';
 import { registerIntelligence } from '../../server/services/intelligence';
@@ -184,5 +185,43 @@ it('rebuilds a prepared payload after a linked memory was forgotten', async () =
     const snapshot = await first.call('session.snapshot', { sessionId });
     expect(snapshot.items.filter(row => row.type === 'user').map(row => row.text)).toEqual([text]);
     expect(JSON.stringify(snapshot.items)).not.toContain('<handover_manifest>');
+  });
+}, 30_000);
+
+it('scopes delegation context to the parent worktree and keeps parent ownership after contributions', async () => {
+  await fixture(async ({ first, sessionId, cwd, root, git }) => {
+    const parent = first.runtime(sessionId);
+    const handover = first.intelligence.handover;
+    const child = (subtaskId: string, folder: string) => new SessionRuntime({ id: subtaskId, provider: 'codex', model: 'controlled',
+      cwd: folder, status: 'idle', title: subtaskId, titleSource: 'user', mode: 'default', createdAt: 1, updatedAt: 1,
+      usage: { inputTokens: 0, outputTokens: 0, turns: 0 } }, () => {}, () => {});
+    const check = child('review-refresh', cwd);
+    await vi.waitFor(async () => {
+      const block = await handover.delegation(parent, check, 'Investigate the failed refresh checks.');
+      expect(block).toContain(objective);
+      expect(block).toContain('"parentOwnsTask":true');
+    }, { timeout: 3_000 });
+    handover.contribution(parent, check, 'same-worktree-result', 'done');
+    await vi.waitFor(async () => {
+      const overview = await first.call('handover.overview', { sessionId });
+      expect(overview.task?.owner).toBe('claude');
+      expect(overview.checkpoint?.reason).toBe('delegate');
+      expect(overview.checkpoint?.progress).toContainEqual({ source: 'delegate', state: 'unknown', text: 'Delegate codex returned a report (same worktree)' });
+    }, { timeout: 5_000 });
+
+    const lane = path.join(root, 'child-lane');
+    git('worktree', 'add', '--detach', lane);
+    await writeFile(path.join(lane, 'experimental-only.ts'), 'export const experimental = true;\n');
+    const isolated = child('experiment', lane);
+    await vi.waitFor(async () => {
+      expect(await handover.delegation(parent, isolated, 'Try a separate implementation.')).toBeUndefined();
+      handover.contribution(parent, isolated, 'separate-worktree-result', 'failed');
+      const overview = await first.call('handover.overview', { sessionId });
+      expect(overview.checkpoint?.progress).toContainEqual({ source: 'delegate', state: 'blocked', text: 'Delegate codex failed (separate worktree)' });
+    }, { timeout: 6_000 });
+    const settled = await first.call('handover.overview', { sessionId });
+    expect(settled.task?.owner).toBe('claude');
+    expect(settled.checkpoint?.files).not.toContain('experimental-only.ts');
+    expect(settled.checkpoint?.workspace.changes.some(change => change.path === 'experimental-only.ts')).toBe(false);
   });
 }, 30_000);
