@@ -33,6 +33,7 @@ export interface Draft {
   task: string;
   taskTitle: string;
   observedAt?: number;
+  clearEpoch?: number;
   outcome: string;
   evidence: MemoryEvidence[];
   replaces?: string;
@@ -40,15 +41,17 @@ export interface Draft {
 
 export type GraphRequest =
   | { type: 'status' }
+  | { type: 'clearEpoch' }
   | { type: 'save'; draft: Draft }
   | { type: 'search'; terms: string[]; files: string[]; kinds: string[]; provider: string; limit: number; inactive: boolean }
   | { type: 'detail'; id: string }
   | { type: 'change'; id: string; action: 'confirm' | 'archive' | 'forget' | 'dispute'; evidence?: MemoryEvidence }
-  | { type: 'clear' };
+  | { type: 'clear'; at?: number };
 
 export type SavedMemory = { id: string; disposition: 'created' | 'merged' | 'superseded' };
 export type GraphStats = { total: number; providers: string[]; version: string; schema: number };
-export type GraphResult = SavedMemory | GraphStats | MemoryMatch[] | MemoryDetail | null;
+export type ClearEpoch = { clearEpoch: number };
+export type GraphResult = SavedMemory | GraphStats | ClearEpoch | MemoryMatch[] | MemoryDetail | null;
 
 type Params = Record<string, ParamValue>;
 const SCOPE = `(m.scope = 'project' OR (m.scope = 'branch' AND m.branchKey = $branchKey)
@@ -94,12 +97,16 @@ export class ProjectGraph {
         );
         return { total: row?.total ?? 0, providers: providers.map(r => r.provider), version: RELATE_VERSION, schema: SCHEMA };
       }
+      case 'clearEpoch': return { clearEpoch: (await this.clearFence()).clearEpoch };
       case 'save': return this.atomic(() => this.save(request.draft));
       case 'search': return this.search(request);
       case 'detail': return this.detail(request.id);
       case 'change': return this.atomic(() => this.change(request));
       case 'clear': return this.atomic(async () => {
-        await this.query('MERGE (p:Project {id:$projectId}) SET p.clearedAt = $at', { at: Date.now() });
+        const { clearEpoch, clearedAt } = await this.clearFence();
+        await this.query('MERGE (p:Project {id:$projectId}) SET p.clearEpoch = $clearEpoch, p.clearedAt = $clearedAt', {
+          clearEpoch: clearEpoch + 1, clearedAt: Math.max(clearedAt, request.at ?? Date.now()),
+        });
         await this.query('MATCH (m:Memory) MERGE (:Forgotten {id: m.id})');
         for (const label of ['Evidence', 'Memory', 'Task', 'Session', 'Agent', 'File', 'Commit', 'Term']) {
           await this.query(`MATCH (n:${label}) DETACH DELETE n`);
@@ -109,27 +116,38 @@ export class ProjectGraph {
     }
   }
 
+  private async clearFence() {
+    const [row] = await this.query<{ clearEpoch: number | null; clearedAt: number | null }>(`
+      MATCH (p:Project {id:$projectId}) RETURN p.clearEpoch AS clearEpoch, p.clearedAt AS clearedAt`);
+    return { clearEpoch: row?.clearEpoch ?? 0, clearedAt: row?.clearedAt ?? 0 };
+  }
+
   private async byId(id: string) {
     return (await this.query<ProjectMemory>(`MATCH (m:Memory {id: $id}) WHERE ${SCOPE} RETURN ${MEMORY}`, { id }))[0];
   }
 
   private async save(draft: Draft): Promise<SavedMemory> {
-    const { id, files, modified, related, terms, evidence, replaces, task, taskTitle, outcome, observedAt, ...content } = draft;
-    const replacement = replaces && await this.byId(replaces);
+    const { id, files, modified, related, terms, evidence, replaces, task, taskTitle, outcome, observedAt, clearEpoch, ...content } = draft;
+    const replacement = replaces ? await this.byId(replaces) : undefined;
     if (replaces && (!replacement || id === replaces || replacement.lifecycle !== 'active')) throw new Error('Choose an active memory and enter a correction.');
+    // byId already limits branch and worktree memories to the caller's current applicability.
+    if (replacement && replacement.scope !== draft.scope) throw new Error('Choose an active memory and keep its original scope when correcting it.');
     for (const other of related) {
       if (other === id || !await this.byId(other)) throw new Error('A related memory is outside the current project scope.');
     }
     const current = await this.byId(id);
     const tombstone = (await this.query('MATCH (d:Forgotten {id:$id}) RETURN d.id AS id', { id }))[0];
-    if (tombstone && evidence[0].sourceType !== 'user') throw new Error('That memory was deleted.');
-    if (tombstone) await this.query('MATCH (d:Forgotten {id:$id}) DELETE d', { id });
-    if (observedAt) {
-      const [project] = await this.query<{ clearedAt?: number }>('MATCH (p:Project {id:$projectId}) RETURN p.clearedAt AS clearedAt');
-      if (observedAt <= (project?.clearedAt ?? 0)) throw new Error('That memory belongs to a turn before the project was cleared.');
-    }
-    if (current?.lifecycle !== undefined && current.lifecycle !== 'active') throw new Error('That memory is archived or superseded.');
     const first = evidence[0];
+    if (first.sourceType !== 'user') {
+      if (tombstone) throw new Error('That memory was deleted.');
+      const fence = await this.clearFence();
+      // The origin stamp also covers turns whose scope lookup reached the owner after Clear.
+      if ((clearEpoch ?? 0) !== fence.clearEpoch || observedAt !== undefined && observedAt <= fence.clearedAt) {
+        throw new Error('That memory belongs to a turn before the project was cleared.');
+      }
+    }
+    if (tombstone) await this.query('MATCH (d:Forgotten {id:$id}) DELETE d', { id });
+    if (current?.lifecycle !== undefined && current.lifecycle !== 'active') throw new Error('That memory is archived or superseded.');
     const timestamp = first.timestamp;
     await this.query(`
       MERGE (p:Project {id: $projectId}) ON CREATE SET p.createdAt = $at
@@ -139,9 +157,10 @@ export class ProjectGraph {
         m.scope = $scope, m.branch = $branch, m.commitSha = $commit, m.branchKey = $branchKey,
         m.worktree = $worktree, m.lifecycle = 'active', m.verification = $verification,
         m.provider = $provider, m.createdAt = $at, m.sourceType = $sourceType, m.schemaVersion = $schema
-      SET m.updatedAt = $at, m.files = $files, m.providers = $providers
+      SET m.updatedAt = $revision, m.files = $files, m.providers = $providers
       MERGE (p)-[:HAS_MEMORY]->(m)`, {
       id, ...content, at: timestamp, schema: SCHEMA, provider: first.provider, verification: first.verification,
+      revision: current ? Math.max(timestamp, current.updatedAt + 1) : timestamp,
       sourceType: first.sourceType, files: [...new Set([...(current?.files ?? []), ...files])].slice(0, 32),
       providers: [...new Set([...(await this.contributors(id)), ...evidence.map(e => e.provider)])],
     });
@@ -168,10 +187,10 @@ export class ProjectGraph {
     if (related.length) await this.query(`
       MATCH (m:Memory {id:$id}) UNWIND $related AS related
       MATCH (other:Memory {id:related}) MERGE (m)-[:RELATED_TO]->(other)`, { id, related });
-    if (replaces) await this.query(`
+    if (replacement) await this.query(`
       MATCH (m:Memory {id:$id}), (old:Memory {id:$replaces})
-      SET old.lifecycle = 'superseded', old.updatedAt = $at
-      MERGE (m)-[:SUPERSEDES]->(old)`, { id, replaces, at: timestamp });
+      SET old.lifecycle = 'superseded', old.updatedAt = $revision
+      MERGE (m)-[:SUPERSEDES]->(old)`, { id, replaces: replacement.id, revision: Math.max(timestamp, replacement.updatedAt + 1) });
     return { id, disposition: replaces ? 'superseded' : current ? 'merged' : 'created' };
   }
 
@@ -276,11 +295,13 @@ export class ProjectGraph {
 
   private async change(request: Extract<GraphRequest, { type: 'change' }>): Promise<null> {
     const { id, action } = request;
-    if (!await this.byId(id)) throw new Error('Memory is outside the current project scope.');
-    const at = Date.now();
+    const current = await this.byId(id);
+    if (!current) throw new Error('Memory is outside the current project scope.');
+    const at = request.evidence?.timestamp ?? Date.now();
+    const revision = Math.max(at, current.updatedAt + 1);
     if (action === 'confirm' || action === 'dispute') {
       const verification = action === 'confirm' ? 'user_confirmed' : 'disputed';
-      await this.query('MATCH (m:Memory {id:$id}) SET m.verification = $verification, m.updatedAt = $at', { id, verification, at });
+      await this.query('MATCH (m:Memory {id:$id}) SET m.verification = $verification, m.updatedAt = $revision', { id, verification, revision });
       if (request.evidence) {
         // Confirmation belongs to the current reviewer, while retaining the original task and evidence.
         await this.query(`
@@ -292,7 +313,7 @@ export class ProjectGraph {
           MERGE (m)-[:SUPPORTED_BY]->(e)`, { id, evidence: request.evidence.id, sessionId: request.evidence.sessionId, verification, at });
       }
     } else if (action === 'archive') {
-      await this.query("MATCH (m:Memory {id:$id}) SET m.lifecycle = 'archived', m.updatedAt = $at", { id, at });
+      await this.query("MATCH (m:Memory {id:$id}) SET m.lifecycle = 'archived', m.updatedAt = $revision", { id, revision });
     } else {
       await this.query('MERGE (:Forgotten {id:$id})', { id });
       const files = await this.query<{ file: string }>('MATCH (:Memory {id:$id})-[:RELATES_TO]->(f:File) RETURN f.id AS file', { id });

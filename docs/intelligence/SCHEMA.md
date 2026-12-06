@@ -36,4 +36,4 @@ LIMIT 60
 
 The production projection also returns content, scope, verification, date, files and revision. A request naming only a file can reach a decision through a task that modified the file. The graph test explicitly verifies that case.
 
-Agent notes start as agent-reported. Structured observations start as unverified unless a supported test command completed with a successful, observed exit code. Explicit user confirmation and dispute are separate. Lifecycle goes from active to archived or superseded. Fixing a record creates a replacement and links it to the old one. Agent tools use fixed Cypher templates with bound values.
+Agent notes start as agent-reported. Structured observations start as unverified unless a supported test command completed with a successful, observed exit code. Explicit user confirmation and dispute are separate. Lifecycle goes from active to archived or superseded. A correction creates a replacement in the same project, branch or worktree applicability and links it to the old record. Agent tools use fixed Cypher templates with bound values.

@@ -131,9 +131,13 @@ export async function createLane(o: CreateLaneOptions): Promise<{ lane: SessionL
     const src = path.join(root, name);
     const dst = path.join(o.dir, name);
     if (!isDir(src) || existsSync(dst)) continue;
-    // Only what git ignores: a tracked folder is part of the lane already.
-    const ignored = await runGit(root, ['check-ignore', '-q', name], { timeoutMs: T_FAST });
-    if (!ok(ignored)) continue;
+    // Check both forms. A directory-only rule can ignore the installed folder while a
+    // link at that path in the lane would still be tracked by `git add -A`.
+    const [folderIgnored, linkIgnored] = await Promise.all([
+      runGit(root, ['check-ignore', '-q', '--', name], { timeoutMs: T_FAST }),
+      runGit(o.dir, ['check-ignore', '-q', '--', name], { timeoutMs: T_FAST }),
+    ]);
+    if (!ok(folderIgnored) || !ok(linkIgnored)) continue;
     try {
       symlinkSync(src, dst, 'junction');
       links.push(name);
@@ -372,13 +376,45 @@ async function changesBetween(dir: string, from: string, to: string): Promise<{ 
   return { paths, additions, deletions };
 }
 
-/** A dry merge of `theirs` into `ours` in no working tree: the conflicting paths, or null when it cannot tell. */
-async function dryMerge(dir: string, ours: string, theirs: string): Promise<string[] | null> {
+/** A dry merge of `theirs` into `ours` without a checkout. */
+async function dryMerge(dir: string, ours: string, theirs: string): Promise<{ tree: string; conflicts: string[] } | null> {
   const r = await runGit(dir, ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', ours, theirs], { timeoutMs: T_TREE });
-  if (r.code === 0) return [];
-  if (r.code !== 1) return null;
   // `<tree>\0<path>\0<path>\0…`
-  return [...new Set(nul(r.stdout).slice(1))];
+  if ((r.code !== 0 && r.code !== 1) || r.truncated) return null;
+  const [oid, ...files] = nul(r.stdout);
+  const tree = oid?.trim();
+  if (!tree) return null;
+  return { tree, conflicts: r.code === 0 ? [] : [...new Set(files)] };
+}
+
+/** Check the Git object itself. Old lanes and force-adds can commit a link despite ignore rules. */
+async function dependencyLinkProblem(lane: SessionLane, treeish: string): Promise<string | undefined> {
+  const unreadable = 'Could not check the lane’s shared dependency links.';
+  const entries = await runGit(lane.root, ['ls-tree', '-z', treeish], { timeoutMs: T_TREE });
+  if (!ok(entries) || entries.truncated) return unreadable;
+  for (const entry of nul(entries.stdout)) {
+    const symlink = /^120000 blob ([0-9a-f]+)\t(.+)$/s.exec(entry);
+    if (!symlink) continue;
+    const [, object, name] = symlink;
+    const link = process.platform === 'win32' ? name.toLowerCase() : name;
+    if (!LANE_LINKS.includes(link)) continue;
+    const blob = await runGit(lane.root, ['cat-file', 'blob', object], { timeoutMs: T_FAST, maxBytes: 256_000 });
+    if (!ok(blob) || blob.truncated) return unreadable;
+    const target = process.platform === 'win32'
+      ? blob.stdout.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '')
+      : blob.stdout;
+    const dependency = path.join(lane.root, link);
+    // A link we generated can still refer to a previous checkout location or lane.
+    // Generated links use absolute paths ending in the dependency directory's name.
+    const recordedLink = lane.links?.includes(link) && (
+      (path.posix.isAbsolute(target) && path.posix.basename(target) === link)
+      || (path.win32.isAbsolute(target) && path.win32.basename(target).toLowerCase() === link)
+    );
+    const pointsToSharedDirectory = [lane.root, lane.path].some((dir) => path.relative(path.resolve(dir, target), dependency) === '');
+    if (recordedLink || pointsToSharedDirectory) {
+      return 'Remove the shared dependency link “' + name + '” from the lane’s Git changes before landing.';
+    }
+  }
 }
 
 async function aheadBehind(dir: string, target: string, lane: string): Promise<{ ahead: number; behind: number }> {
@@ -398,18 +434,23 @@ export async function forecastLane(lane: SessionLane): Promise<LaneForecast> {
   if ('error' in target) return none(target.error);
   const snap = await snapshotLane(lane.path);
   if ('error' in snap) return none(snap.error, { target: target.name });
+  const sourceProblem = await dependencyLinkProblem(lane, snap.commit);
+  if (sourceProblem) return none(sourceProblem, { target: target.name, uncommitted: snap.uncommitted });
   const laneHead = line(await runGit(lane.path, ['rev-parse', 'HEAD'], { timeoutMs: T_FAST }));
-  const [counts, changes, conflicts, dirty] = await Promise.all([
+  const [counts, changes, merged, dirty] = await Promise.all([
     aheadBehind(lane.root, target.head, laneHead),
     changesBetween(lane.root, target.head, snap.commit),
     dryMerge(lane.root, target.head, snap.commit),
     checkoutChanges(lane.root, true),
   ]);
-  if (!changes || !conflicts || !dirty) return none('Could not compare the lane with the folder.', { target: target.name, ...counts, uncommitted: snap.uncommitted });
+  if (!changes || !merged || !dirty) return none('Could not compare the lane with the folder.', { target: target.name, ...counts, uncommitted: snap.uncommitted });
   const blocked = overlapping(dirty.paths, changes.paths);
+  const { tree, conflicts } = merged;
   const base = { target: target.name, ...counts, uncommitted: snap.uncommitted, files: changes.paths.length, additions: changes.additions, deletions: changes.deletions, conflicts, blocked };
   if (!changes.paths.length && !counts.ahead) return { ...base, state: 'nothing' };
   if (conflicts.length) return { ...base, state: 'conflicts' };
+  const mergedProblem = await dependencyLinkProblem(lane, tree);
+  if (mergedProblem) return none(mergedProblem, base);
   if (blocked.length) return { ...base, state: 'blocked' };
   return { ...base, state: 'clean' };
 }
@@ -440,9 +481,13 @@ export async function landLane(lane: SessionLane, message: string): Promise<Lane
   // Nothing in the folder changes before the dry run says it lands: check the snapshot first.
   const snap = await snapshotLane(lane.path);
   if ('error' in snap) return { ok: false, error: snap.error };
+  const sourceProblem = await dependencyLinkProblem(lane, snap.commit);
+  if (sourceProblem) return { ok: false, error: sourceProblem };
   const pre = await dryMerge(lane.root, target.head, snap.commit);
   if (!pre) return { ok: false, error: 'Could not compare the lane with the folder.' };
-  if (pre.length) return { ok: false, conflicts: pre, error: 'The lane conflicts with the branch.' };
+  if (pre.conflicts.length) return { ok: false, conflicts: pre.conflicts, error: 'The lane conflicts with the branch.' };
+  const mergedProblem = await dependencyLinkProblem(lane, pre.tree);
+  if (mergedProblem) return { ok: false, error: mergedProblem };
   const changes = await changesBetween(lane.root, target.head, snap.commit);
   const dirty = await checkoutChanges(lane.root, true);
   if (!changes || !dirty) return { ok: false, error: 'Could not compare the lane with the folder.' };
@@ -455,8 +500,14 @@ export async function landLane(lane: SessionLane, message: string): Promise<Lane
     if ('error' in c) return { ok: false, error: c.error };
   }
   const laneHead = line(await runGit(lane.path, ['rev-parse', 'HEAD'], { timeoutMs: T_FAST }));
+  if (laneHead !== snap.commit) {
+    const committedProblem = await dependencyLinkProblem(lane, laneHead);
+    if (committedProblem) return { ok: false, error: committedProblem };
+  }
   const commits = Number(line(await runGit(lane.root, ['rev-list', '--count', `${target.head}..${laneHead}`], { timeoutMs: T_TREE }))) || 0;
   const forward = async (commit: string, how: 'fast-forward' | 'merge' | 'rebase'): Promise<LaneLandResult> => {
+    const resultProblem = await dependencyLinkProblem(lane, commit);
+    if (resultProblem) return { ok: false, error: resultProblem };
     const current = await targetOf(lane.root, target.name);
     if ('error' in current || current.head !== target.head) return { ok: false, error: 'The base branch changed during landing. Check the forecast and try again.' };
     const ff = await runGit(lane.root, ['merge', '--ff-only', '--no-overwrite-ignore', '--no-autostash', '--quiet', commit], { timeoutMs: T_CHECKOUT });

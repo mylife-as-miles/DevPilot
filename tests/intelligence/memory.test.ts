@@ -5,7 +5,7 @@ import os from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionRuntime } from '../../server/core/runtime';
 import { DatabaseOwners } from '../../server/intelligence/database';
-import { graphScope, type GraphResult } from '../../server/intelligence/graph';
+import { graphScope, type Draft, type GraphResult } from '../../server/intelligence/graph';
 import { projectScope } from '../../server/intelligence/scope';
 import { Intelligence } from '../../server/intelligence/service';
 import { callKnowledge } from '../../server/providers/knowledge-tool';
@@ -351,5 +351,122 @@ describe('persistent project memory', () => {
     await expect(other.execute(scope, { type: 'status' })).rejects.toThrow(/using|opened/);
     await first.dispose();
     await vi.waitFor(async () => expect(await other.execute(scope, { type: 'status' })).toMatchObject({ total: 0, schema: 1 }));
+  });
+});
+
+describe('memory mutation boundaries', () => {
+  function graphDraft(id: string, timestamp: number): Draft {
+    return {
+      ...fact, id, hash: id, evidence: [{
+        id: `evidence-${id}`, sourceType: 'agent', verification: 'agent_reported', sessionId: 'author',
+        provider: 'claude', model: '', taskId: 'task', itemId: '', turnId: 'turn', timestamp, branch: '', commitSha: '',
+      }],
+      files: [], modified: [], related: [], terms: ['response'], task: 'task', taskTitle: 'Checkout task', outcome: '',
+    };
+  }
+
+  it('persists the clear fence across owner restarts and rejects a stale novel write', async () => {
+    const { cwd, home } = await fixture();
+    const scope = graphScope((await projectScope({ cwd }))!);
+    const first = owners(home);
+    expect(await first.execute(scope, { type: 'clearEpoch' })).toEqual({ clearEpoch: 0 });
+    await first.execute(scope, { type: 'clear', at: 100 });
+    await first.dispose();
+
+    const second = owners(home);
+    expect(await second.execute(scope, { type: 'clearEpoch' })).toEqual({ clearEpoch: 1 });
+    const draft = { ...graphDraft('previously-unseen', 121), observedAt: 120, clearEpoch: 0 };
+    await expect(second.execute(scope, { type: 'save', draft })).rejects.toThrow(/project was cleared/i);
+    expect(await second.execute(scope, { type: 'detail', id: draft.id })).toBeNull();
+    await expect(second.execute(scope, { type: 'save', draft: { ...draft, clearEpoch: 1 } })).resolves.toMatchObject({ disposition: 'created' });
+
+    await second.execute(scope, { type: 'clear', at: 90 });
+    expect(await second.execute(scope, { type: 'clearEpoch' })).toEqual({ clearEpoch: 2 });
+    const previousTurn = { ...graphDraft('old-turn', 122), observedAt: 99, clearEpoch: 2 };
+    await expect(second.execute(scope, { type: 'save', draft: previousTurn })).rejects.toThrow(/project was cleared/i);
+    expect(await second.execute(scope, { type: 'status' })).toMatchObject({ total: 0 });
+  });
+
+  it('fences previously unseen explicit agent reports from a turn that began before Clear', async () => {
+    const { cwd, home } = await fixture();
+    const memory = service(home);
+    const ongoing = session(cwd, 'claude', 'ongoing');
+    const next = session(cwd, 'codex', 'fresh-turn');
+    await memory.configure(ongoing, { enabled: true });
+    const user = ongoing.add<UserItem>({ type: 'user', state: 'sent', text: 'Inspect the checkout response' });
+    await memory.beforePrompt(ongoing, user);
+    ongoing.beginTurn();
+    memory.begin(ongoing);
+
+    await memory.clear(next);
+    await expect(memory.remember(ongoing, fact)).rejects.toThrow(/project was cleared/i);
+    ongoing.endTurn();
+    memory.end(ongoing);
+    await expect(memory.remember(ongoing, fact)).rejects.toThrow(/project was cleared/i);
+    expect((await memory.status(next)).total).toBe(0);
+    await expect(memory.remember(next, fact)).resolves.toMatchObject({ disposition: 'created' });
+  });
+
+  it('requires a correction to keep the original branch or project applicability', async () => {
+    const { cwd, dir, home } = await fixture();
+    git(cwd, 'init', '-b', 'main');
+    git(cwd, 'add', '.');
+    git(cwd, 'commit', '-m', 'fixture');
+    const lanePath = path.join(dir, 'lane');
+    git(cwd, 'worktree', 'add', '-b', 'lane', lanePath);
+    const memory = service(home);
+    const main = session(cwd, 'claude', 'main-corrections');
+    const lane = session(lanePath, 'codex', 'lane-corrections');
+    await memory.configure(main, { enabled: true });
+
+    const shared = await memory.remember(main, fact, { user: true });
+    const correction = { ...fact, content: 'Older clients also depend on the discount field.' };
+    for (const scope of ['branch', 'worktree'] as const) {
+      await expect(memory.remember(lane, { ...correction, scope }, { user: true, replaces: shared.id })).rejects.toThrow(/original scope/i);
+    }
+    expect((await memory.detail(main, shared.id))?.memory.lifecycle).toBe('active');
+    expect(await memory.search(lane, {})).toHaveLength(1);
+
+    const branch = await memory.remember(lane, { ...fact, scope: 'branch' }, { user: true });
+    await expect(memory.remember(lane, correction, { user: true, replaces: branch.id })).rejects.toThrow(/original scope/i);
+    const corrected = await memory.remember(lane, { ...correction, scope: 'branch' }, { user: true, replaces: branch.id });
+    expect((await memory.detail(lane, branch.id))?.memory.lifecycle).toBe('superseded');
+    expect((await memory.detail(lane, corrected.id))?.related).toContainEqual({ id: branch.id, title: fact.title, relation: 'supersedes' });
+    expect(await memory.detail(main, corrected.id)).toBeNull();
+    expect((await memory.detail(main, shared.id))?.memory.lifecycle).toBe('active');
+  });
+
+  it('advances revisions under equal and regressing mutation times while retaining evidence timestamps', async () => {
+    const { cwd, home } = await fixture();
+    const scope = graphScope((await projectScope({ cwd }))!);
+    const database = owners(home);
+    const initialTime = 2_000_000_000_000;
+    const first = graphDraft('first-revision', initialTime);
+    await database.execute(scope, { type: 'save', draft: first });
+    await database.execute(scope, { type: 'save', draft: first });
+    expect(await database.execute(scope, { type: 'detail', id: first.id })).toMatchObject({
+      memory: { createdAt: initialTime, updatedAt: initialTime + 1 }, evidence: [{ timestamp: initialTime }],
+    });
+
+    const earlier = initialTime - 100;
+    const review = { ...first.evidence[0], id: 'review', sourceType: 'user', verification: 'user_confirmed', timestamp: earlier } as const;
+    await database.execute(scope, { type: 'change', id: first.id, action: 'confirm', evidence: review });
+    expect(await database.execute(scope, { type: 'detail', id: first.id })).toMatchObject({
+      memory: { createdAt: initialTime, updatedAt: initialTime + 2, verification: 'user_confirmed' },
+      evidence: [{ timestamp: initialTime }, { timestamp: earlier }],
+    });
+
+    const correction = {
+      ...graphDraft('second-revision', earlier), content: 'Use an exact decimal total.', replaces: first.id,
+      evidence: [{ ...review, id: 'correction-evidence' }],
+    };
+    await database.execute(scope, { type: 'save', draft: correction });
+    expect(await database.execute(scope, { type: 'detail', id: first.id })).toMatchObject({
+      memory: { createdAt: initialTime, updatedAt: initialTime + 3, lifecycle: 'superseded' },
+    });
+    await database.execute(scope, { type: 'change', id: correction.id, action: 'archive' });
+    expect(await database.execute(scope, { type: 'detail', id: correction.id })).toMatchObject({
+      memory: { createdAt: earlier, updatedAt: earlier + 1, lifecycle: 'archived' },
+    });
   });
 });

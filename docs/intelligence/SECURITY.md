@@ -12,7 +12,7 @@ Context is supplemental user-level data. A bounded JSON package escapes delimite
 
 ## Deletion
 
-Delete removes the memory, its evidence and orphaned term and file references from the graph, and invalidates its recent-delivery view. A content-free tombstone prevents replay from restoring deleted content. Clear runs as an explicit project-wide transaction, records a cutoff for already-started observations and removes the graph's saved knowledge. Manual re-entry from the desktop is deliberate and can restore an identical fact.
+Delete removes the memory, its evidence and orphaned term and file references from the graph, and invalidates its recent-delivery view. A content-free tombstone prevents replay from restoring deleted content. Clear runs as an explicit project-wide transaction. It advances a durable clearing epoch and removes saved knowledge. The database checks the originating turn's epoch and start cutoff for both explicit agent saves and automatic observations, including a delegate launched from an older turn. Manual re-entry from the desktop can restore an identical fact.
 
 Original source files, Devpilot conversations and provider transcripts retain their own records. Evidence may refer to those records, and a provider can archive the context it previously received. Deletion is logical. Older pages in the WAL, backups and provider transcripts may retain historical bytes.
 

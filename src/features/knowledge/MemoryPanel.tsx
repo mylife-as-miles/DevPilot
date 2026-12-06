@@ -249,7 +249,7 @@ export function MemoryPanel({ sessionId, active, settled }: { sessionId: string;
         <label>Category <select value={edit.kind} onChange={e => setEdit({ ...edit, kind: e.target.value as MemoryKind })}>
           {MEMORY_KINDS.map(kind => <option key={kind} value={kind}>{label(kind)}</option>)}
         </select></label>
-        <label>Applicability <select value={edit.scope} onChange={e => setEdit({ ...edit, scope: e.target.value as MemoryScope })}>
+        <label>Applicability <select value={edit.scope} disabled={!!edit.id} onChange={e => setEdit({ ...edit, scope: e.target.value as MemoryScope })}>
           <option value="project">Project-wide</option><option value="branch">This branch</option><option value="worktree">This worktree</option>
         </select></label>
         <label>Files, separated by commas <input value={edit.files} onChange={e => setEdit({ ...edit, files: e.target.value })} /></label>

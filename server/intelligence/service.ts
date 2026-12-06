@@ -12,7 +12,7 @@ import { isSlashCommand } from '../core/move-context';
 import { writeDurable } from '../util/durable';
 import { DatabaseOwners } from './database';
 import { privateDirectory } from './filesystem';
-import { graphScope, type Draft, type GraphRequest, type GraphResult, type GraphStats, type SavedMemory } from './graph';
+import { graphScope, type ClearEpoch, type Draft, type GraphRequest, type GraphResult, type GraphStats, type SavedMemory } from './graph';
 import { containedFile, digest, projectScope, relativeFile, safeText, visibleText, words, type ProjectScope } from './scope';
 
 const queryFiles = z.array(z.string().min(1).max(300)).max(16);
@@ -37,9 +37,13 @@ const MAX_CONTEXT_WAIT = 680;
 const MAX_CAPTURE = 32;
 const VERIFIED_TEST_COMMAND = /^\s*(?:(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?test\b|(?:node\s+--test|go\s+test|cargo\s+test|pytest|vitest)\b)[^\r\n;|&<>]{0,180}$/;
 
-type TaskAnchor = { at: number; scope?: ProjectScope; scopeLookup?: Promise<ProjectScope | undefined>; turn: string; start: number; remote: boolean; parent?: string; provider: SessionRuntime['meta']['provider']; model: string };
+type TaskAnchor = {
+  at: number; scope?: ProjectScope; scopeLookup?: Promise<ProjectScope | undefined>; clearEpoch?: Promise<number | undefined>;
+  turn: string; start: number; remote: boolean; parent?: string; provider: SessionRuntime['meta']['provider']; model: string;
+};
 type ContextResult = { projectId: string; text: string; delivery: MemoryDelivery; accept: () => void };
-type Health = { lastOperation?: number; error?: string };
+type Health = { lastOperation?: number; error?: string; revision?: symbol };
+type SeenContext = { key: string; versions: Map<string, number>; task: string; revision?: symbol; checked: number };
 
 export function knowledgeWritable(rt: Pick<SessionRuntime, 'meta' | 'workMode'>) {
   return !rt.meta.options?.readOnly && rt.workMode !== 'read-only' && rt.workMode !== 'plan';
@@ -64,12 +68,15 @@ export class Intelligence {
   private health = new Map<string, Health>();
   private turns = new WeakMap<SessionRuntime, TaskAnchor>();
   private pending = new WeakMap<SessionRuntime, TaskAnchor>();
+  private settled = new WeakMap<SessionRuntime, TaskAnchor>();
   private remoteTurns = new WeakSet<SessionRuntime>();
   private remoteChildren = new WeakSet<SessionRuntime>();
   private parents = new WeakMap<SessionRuntime, SessionRuntime>();
+  private childOrigin = new WeakMap<SessionRuntime, number>();
   private deliveries = new WeakMap<SessionRuntime, { projectId: string; delivery: MemoryDelivery }>();
   private invalidated = new Map<string, number>();
-  private seen = new WeakMap<SessionRuntime, { key: string; ids: Set<string>; checked: number }>();
+  private seen = new WeakMap<SessionRuntime, SeenContext>();
+  private lastBoundary = 0;
   private capturing = 0;
 
   constructor(home: string, private notify?: (sessionId: string) => void) {
@@ -170,12 +177,12 @@ export class Intelligence {
     };
   }
 
-  private async scope(rt: SessionRuntime, agent: boolean, check = this.sessionGuard(rt, agent)) {
+  private async scope(rt: SessionRuntime, agent: boolean, check = this.sessionGuard(rt, agent),
+      anchor = agent ? this.turns.get(rt) ?? this.pending.get(rt) : undefined) {
     check();
     const scope = this.possible ? await projectScope(rt.meta) : undefined;
     if (!scope || !(await this.policy(scope)).enabled) throw new Error('Project memory is disabled for this session.');
     check();
-    const anchor = agent ? this.turns.get(rt) ?? this.pending.get(rt) : undefined;
     const captured = anchor?.scope ?? await anchor?.scopeLookup;
     check();
     if (anchor?.scopeLookup && !captured || captured && changedScope(captured, scope)) throw new Error('Project memory scope changed during this turn.');
@@ -192,7 +199,6 @@ export class Intelligence {
 
   private async query<T extends GraphResult>(scope: ProjectScope, operation: GraphRequest,
       check?: () => void, require?: 'context' | 'capture'): Promise<T> {
-    const prior = this.health.get(scope.id);
     const allowed = () => {
       check?.();
       const current = this.policyCache[scope.id];
@@ -201,12 +207,14 @@ export class Intelligence {
     try {
       const result = await this.owners.execute<T>(graphScope(scope), operation, allowed);
       if (operation.type === 'search' || operation.type === 'detail' || operation.type === 'status') allowed();
+      const changed = operation.type === 'save' || operation.type === 'change' || operation.type === 'clear';
+      const revision = changed ? Symbol() : this.health.get(scope.id)?.revision ?? Symbol();
       this.health.delete(scope.id);
-      this.health.set(scope.id, { lastOperation: Date.now() });
+      this.health.set(scope.id, { lastOperation: Date.now(), revision });
       if (this.health.size > 100) this.health.delete(this.health.keys().next().value!);
       return sanitise(result);
     } catch (err) {
-      this.health.set(scope.id, { ...prior, error: visibleText((err as Error).message) });
+      this.health.set(scope.id, { ...this.health.get(scope.id), error: visibleText((err as Error).message) });
       throw err;
     }
   }
@@ -240,16 +248,38 @@ export class Intelligence {
     return result;
   }
 
+  private boundary() {
+    this.lastBoundary = Math.max(Date.now(), this.lastBoundary + 1);
+    return this.lastBoundary;
+  }
+
   private anchor(rt: SessionRuntime, user?: UserItem): TaskAnchor {
     return {
-      at: Date.now(), turn: user?.id ?? digest(rt.id, String(rt.turnStartedAt || Date.now())),
+      at: this.childOrigin.get(rt) ?? this.boundary(),
+      turn: user?.id ?? digest(rt.id, String(rt.turnStartedAt || Date.now())),
       start: rt.items.length, remote: !!user?.remote, parent: this.parents.get(rt)?.id,
       provider: rt.meta.provider, model: rt.meta.model,
     };
   }
 
+  private trackScope(rt: SessionRuntime, anchor: TaskAnchor) {
+    const lookup = projectScope(rt.meta);
+    anchor.scopeLookup = lookup.catch(() => undefined);
+    if (!anchor.remote && !rt.meta.options?.readOnly) {
+      anchor.clearEpoch = lookup.then(scope => scope && this.readClearEpoch(scope)).catch(() => undefined);
+    }
+    return lookup;
+  }
+
+  private async readClearEpoch(scope: ProjectScope) {
+    if (!(await this.policy(scope)).enabled) return;
+    return (await this.query<ClearEpoch>(scope, { type: 'clearEpoch' })).clearEpoch;
+  }
+
   linkChild(parent: SessionRuntime, child: SessionRuntime) {
     this.parents.set(child, parent);
+    const origin = this.turns.get(parent) ?? this.pending.get(parent) ?? this.settled.get(parent);
+    if (origin) this.childOrigin.set(child, origin.at);
     if (this.isRemote(parent)) this.remoteChildren.add(child);
   }
 
@@ -292,20 +322,26 @@ export class Intelligence {
     const files = [...new Set(input.relatedFiles ?? [])];
     const checked = await Promise.all(files.map(file => containedFile(scope.root, file)));
     if (checked.some(file => !file)) throw new Error('Cite only non-sensitive paths inside the current project.');
+    let clearEpoch: number | undefined;
+    if (source.type !== 'user') {
+      clearEpoch = await (anchor.clearEpoch ??= this.readClearEpoch(scope));
+      if (clearEpoch === undefined) throw new Error('Could not establish the project memory clearing epoch for this turn.');
+    }
     const evidence = (source.ids.length ? source.ids : ['']).map(itemId => this.evidence(rt, scope, anchor, id, itemId, source.type, source.verification));
     return {
       id, hash, kind: input.kind, title, content, scope: applicability, files: checked as string[],
       modified: source.modified ?? [], related: input.relatedMemoryIds ?? [], terms: words(title + ' ' + content, 48),
-      observedAt: source.type === 'turn' ? anchor.at : 0, task: evidence[0].taskId, taskTitle: source.type === 'turn' ? 'Observed development turn' : 'Development task', outcome: source.outcome ?? '',
+      ...(clearEpoch !== undefined ? { clearEpoch, observedAt: anchor.at } : {}),
+      task: evidence[0].taskId, taskTitle: source.type === 'turn' ? 'Observed development turn' : 'Development task', outcome: source.outcome ?? '',
       evidence, ...(source.replaces ? { replaces: source.replaces } : {}),
     };
   }
 
   async remember(rt: SessionRuntime, input: unknown, options: { user?: boolean; replaces?: string; itemId?: string } = {}) {
+    const anchor = this.turns.get(rt) ?? this.pending.get(rt) ?? (options.user ? undefined : this.settled.get(rt)) ?? this.anchor(rt);
     const check = this.sessionGuard(rt, !options.user, true);
-    const scope = await this.scope(rt, !options.user, check);
+    const scope = await this.scope(rt, !options.user, check, options.user ? undefined : anchor);
     const record = memoryInput.parse(input);
-    const anchor = this.turns.get(rt) ?? this.pending.get(rt) ?? this.anchor(rt);
     const ids = record.sourceEvidenceIds ?? [];
     if (ids.some(id => {
       const item = rt.get(id);
@@ -333,18 +369,18 @@ export class Intelligence {
   }
 
   async clear(rt: SessionRuntime) {
+    const at = this.boundary();
     const check = this.sessionGuard(rt);
     const scope = await this.scope(rt, false, check);
-    await this.query(scope, { type: 'clear' }, check);
+    await this.query(scope, { type: 'clear', at }, check);
     this.invalidated.set(scope.id, Date.now());
   }
 
   begin(rt: SessionRuntime) {
-    if (!this.possible) return;
     const anchor = this.pending.get(rt) ?? this.anchor(rt);
     anchor.remote ||= this.isRemote(rt);
-    if (!anchor.remote && !rt.meta.options?.readOnly && !anchor.scope && !anchor.scopeLookup) {
-      anchor.scopeLookup = projectScope(rt.meta).catch(() => undefined);
+    if (this.possible && !anchor.remote && !rt.meta.options?.readOnly && !anchor.scopeLookup) {
+      void this.trackScope(rt, anchor);
     }
     this.turns.set(rt, anchor);
     if (anchor.remote) this.remoteTurns.add(rt);
@@ -358,6 +394,7 @@ export class Intelligence {
       anchor.remote = true;
       this.remoteTurns.add(rt);
     }
+    if (anchor) this.settled.set(rt, anchor);
     this.turns.delete(rt);
     if (!this.possible || !anchor || anchor.remote || this.capturing >= MAX_CAPTURE || !knowledgeWritable(rt)) return;
     const last = rt.items.slice(Math.max(anchor.start, rt.items.length - 160));
@@ -432,33 +469,43 @@ export class Intelligence {
     const unavailable = () => ({ projectId, text: '', delivery: { ids: [], unavailable: true, at: Date.now() }, accept: () => {} });
     const load = async (): Promise<ContextResult | undefined> => {
       const check = this.sessionGuard(rt, true);
-      const lookup = projectScope(rt.meta);
-      anchor.scopeLookup = lookup.catch(() => undefined);
-      const scope = await lookup;
+      const scope = await this.trackScope(rt, anchor);
       if (!scope) return;
       check();
       anchor.scope = scope;
       projectId = scope.id;
       const policy = await this.policy(scope);
       if (!policy.enabled || !policy.context) return;
-      const key = digest(scope.id, scope.branch, scope.worktree, rt.meta.provider, rt.meta.accountId ?? '', String(rt.processGeneration));
-      const last = this.seen.get(rt);
-      if (last?.key === key && Date.now() - last.checked < 60_000) return;
-      const ids = last?.key === key ? last.ids : new Set<string>();
       const query = visibleText(item.text).slice(0, 600);
       if (!query.trim() || query === '[Credential removed]') return;
+      const key = digest(scope.id, scope.branch, scope.worktree, rt.meta.provider, rt.meta.accountId ?? '', String(rt.processGeneration));
+      const previous = this.seen.get(rt);
+      const last = previous?.key === key ? previous : undefined;
+      const task = digest(query.trim().replace(/\s+/g, ' '));
+      const revision = this.health.get(scope.id)?.revision;
+      if (revision && last?.revision === revision && last.task === task && Date.now() - last.checked < 60_000) return;
+      const versions = new Map(last?.versions);
       const invalidation = this.invalidated.get(scope.id);
       const found = await this.searchIn(scope, { query, limit: policy.maxMemories }, check, true);
-      const pack = contextPackage(found.filter(row => !ids.has(row.id)), policy.contextChars);
-      if (!pack.ids.length) return;
+      const pack = contextPackage(found.filter(row => versions.get(row.id) !== row.updatedAt), policy.contextChars);
+      const packed = new Set(pack.ids);
       await this.recheckScope(rt, scope, check);
       if (!this.policyCache[scope.id]?.enabled || !this.policyCache[scope.id]?.context || this.invalidated.get(scope.id) !== invalidation) return;
+      const accept = () => {
+        for (const row of found) {
+          if (!packed.has(row.id)) continue;
+          versions.delete(row.id);
+          versions.set(row.id, row.updatedAt);
+        }
+        this.seen.set(rt, { key, versions: new Map([...versions].slice(-64)), task, revision, checked: Date.now() });
+      };
+      if (!pack.ids.length) {
+        accept();
+        return;
+      }
       return {
         projectId, text: pack.text, delivery: { ids: pack.ids, at: Date.now() },
-        accept: () => {
-          for (const id of pack.ids) ids.add(id);
-          this.seen.set(rt, { key, ids: new Set([...ids].slice(-64)), checked: Date.now() });
-        },
+        accept,
       };
     };
     try {
@@ -493,7 +540,7 @@ export function contextPackage(matches: MemoryMatch[], budget: number) {
     if (row.verification === 'disputed' || row.lifecycle !== 'active') continue;
     const line = JSON.stringify({
       id: row.id, kind: row.kind, title: row.title, content: row.content, verification: row.verification,
-      provider: row.provider, scope: row.scope, branch: row.branch, commit: row.commitSha, files: row.files.slice(0, 8),
+      provider: row.provider, scope: row.scope, branch: row.branch, commit: row.commitSha, files: row.files.slice(0, 8), updatedAt: row.updatedAt,
     }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
     if (Buffer.byteLength(text + line + '\n' + end) > cap) continue;
     text += line + '\n';
