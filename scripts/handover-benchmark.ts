@@ -130,7 +130,7 @@ try {
   const checkpoint: number[] = [], preview: number[] = [], switching: number[] = [], delivery: number[] = [];
   const legacy: number[] = [], legacyBytes: number[] = [], contextBytes: number[] = [], concurrentMemory: number[] = [];
   const omitted: Record<string, number> = {};
-  let active = true, errors = 0, fallback = 0;
+  let active = true, errors = 0, fallback = 0, deltaReceipts = 0;
   const contender = (async () => {
     while (active) {
       try { assert((await timed(concurrentMemory, memorySearch)).length); } catch { errors++; }
@@ -163,8 +163,10 @@ try {
           await wait(25);
         }
       });
-      if (delivered) contextBytes.push(delivered.bytes);
-      else fallback++;
+      if (delivered) {
+        contextBytes.push(delivered.bytes);
+        if (delivered.delta) deltaReceipts++;
+      } else fallback++;
     }
   } finally {
     active = false;
@@ -178,7 +180,7 @@ try {
     environment: { platform: process.platform, architecture: process.arch, cpu: os.cpus()[0]?.model,
       availableCpus: os.availableParallelism(), node: process.version, git: git(root, '--version') },
     checkpointMs: summary(checkpoint), previewMs: summary(preview), switchMs: summary(switching), submitAndReceiptMs: summary(delivery),
-    textOnlyMs: summary(legacy), textOnlyBytes: summary(legacyBytes), structuredBytes: summary(contextBytes), fallback, omitted,
+    textOnlyMs: summary(legacy), textOnlyBytes: summary(legacyBytes), structuredBytes: summary(contextBytes), fallback, deltaReceipts, omitted,
     memoryBeforeMs: summary(baseline), memoryDuringMs: summary(concurrentMemory), memoryErrors: errors,
     eventLoopDelayP99Ms: loop.percentile(99) / 1e6, storeBytesBefore, storeBytesAfter: await sizeOf(store) }, null, 2));
 } finally {
