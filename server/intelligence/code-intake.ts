@@ -92,9 +92,12 @@ async function readPointer(file: string) {
   } finally { await handle.close(); }
 }
 
-async function commonDirectory(root: string) {
+async function gitDirectories(root: string) {
   const marker = path.join(root, '.git');
-  if ((await lstat(marker)).isDirectory()) return realDirectory(marker);
+  if ((await lstat(marker)).isDirectory()) {
+    const common = await realDirectory(marker);
+    return { common, worktree: common };
+  }
   const pointer = await readPointer(marker);
   if (!pointer.startsWith('gitdir: ')) throw new CodeIntakeError('repository');
   const worktree = await realDirectory(path.resolve(root, pointer.slice(8)));
@@ -105,7 +108,7 @@ async function commonDirectory(root: string) {
   if (!samePath(path.resolve(worktree, back), marker) || !samePath(path.resolve(worktree, relativeCommon), common)) {
     throw new CodeIntakeError('repository');
   }
-  return common;
+  return { common, worktree };
 }
 
 async function exists(file: string) {
@@ -130,18 +133,43 @@ async function checkStorageDirectory(directory: string, objects: string, seen = 
 
 async function objectDirectory(root: string) {
   try {
-    const common = await commonDirectory(await realDirectory(root));
+    const { common, worktree } = await gitDirectories(await realDirectory(root));
     const objects = path.join(common, 'objects');
     await realDirectory(objects);
     await checkStorageDirectory(objects, objects);
     for (const name of ['alternates', 'http-alternates']) {
       if (await exists(path.join(objects, 'info', name))) throw new CodeIntakeError('objects');
     }
-    return objects;
+    return { common, worktree, objects };
   } catch (error) {
     if (error instanceof CodeIntakeError) throw error;
     throw new CodeIntakeError('repository');
   }
+}
+
+export interface LocalCodeGit {
+  common: string;
+  worktree: string;
+  scratch: string;
+  revision(args: string[], max: number, input?: string, oversized?: 'listing'): Promise<Buffer>;
+}
+
+/** Run Git against the verified local object store, with no checkout configuration or network. */
+export async function withLocalCodeGit<T>(root: string, commit: string, run: (git: LocalCodeGit) => Promise<T>): Promise<T> {
+  if (!path.isAbsolute(root) || !OID.test(commit)) throw new CodeIntakeError('repository');
+  const gitPath = findProgram('git', { outside: projectFolders(root) });
+  if (!gitPath) throw new CodeIntakeError('tool');
+  const { common, worktree, objects } = await objectDirectory(root);
+  const scratch = await mkdtemp(path.join(tmpdir(), 'devpilot-code-git-'));
+  try {
+    const env = gitEnvironment();
+    // A scratch Git config avoids local include hooks, replace refs, remotes and promisor settings.
+    await git(gitPath, ['init', '--bare', '--template=', `--object-format=${commit.length === 40 ? 'sha1' : 'sha256'}`, scratch], env, 8_192);
+    const revision: LocalCodeGit['revision'] = (args, max, input, oversized) => git(gitPath,
+      [`--git-dir=${scratch}`, `--work-tree=${root}`, ...args], { ...env, GIT_OBJECT_DIRECTORY: objects }, max, input, oversized);
+    if ((await revision(['cat-file', '-t', commit], 8_192)).toString().trim() !== 'commit') throw new CodeIntakeError('git');
+    return await run({ common, worktree, scratch, revision });
+  } finally { await rm(scratch, { recursive: true, force: true }); }
 }
 
 function validPath(value: string) {
@@ -285,18 +313,7 @@ function decodeBlobs(batch: TreeFile[], output: Buffer) {
 
 /** Reads only the pinned commit's regular, eligible blobs; no working-tree file is opened. */
 export async function indexCodebase(root: string, commit: string, cached: CodeFileFacts[]): Promise<CodeIndexDraft> {
-  if (!path.isAbsolute(root) || !OID.test(commit)) throw new CodeIntakeError('repository');
-  const gitPath = findProgram('git', { outside: projectFolders(root) });
-  if (!gitPath) throw new CodeIntakeError('tool');
-  const objects = await objectDirectory(root);
-  const scratch = await mkdtemp(path.join(tmpdir(), 'devpilot-code-git-'));
-  try {
-    const env = gitEnvironment();
-    // A scratch Git config avoids local include hooks, replace refs, remotes and promisor settings.
-    await git(gitPath, ['init', '--bare', '--template=', `--object-format=${commit.length === 40 ? 'sha1' : 'sha256'}`, scratch], env, 8_192);
-    const revision = (args: string[], max: number, input?: string, oversized?: 'listing') => git(gitPath,
-      [`--git-dir=${scratch}`, ...args], { ...env, GIT_OBJECT_DIRECTORY: objects }, max, input, oversized);
-    if ((await revision(['cat-file', '-t', commit], 8_192)).toString().trim() !== 'commit') throw new CodeIntakeError('git');
+  return withLocalCodeGit(root, commit, async ({ revision }) => {
     const files = treeFiles(await revision(['ls-tree', '-r', '-z', '-l', '--full-tree', commit, '--'], LIST_BYTES, '', 'listing'), commit.length);
     const old = new Map(cached.map(value => [value.path, value]));
     const tree = new Set(files.map(file => file.path));
@@ -333,5 +350,5 @@ export async function indexCodebase(root: string, commit: string, cached: CodeFi
     }) };
     if (Buffer.byteLength(JSON.stringify(draft)) > DRAFT_BYTES) throw new CodeIntakeError('draft');
     return draft;
-  } finally { await rm(scratch, { recursive: true, force: true }); }
+  });
 }
