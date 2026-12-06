@@ -108,28 +108,13 @@ try {
       'Expected a clean effective index', effective);
     const result = await call('intelligence.save', { memory: {
       kind: 'technical_constraint', title: ${JSON.stringify(title)},
-      content: 'Older clients depend on total and currency.', scope: 'project', relatedFiles: ['checkout.ts'],
+      content: 'Older clients depend on total and currency.', scope: 'project', relatedFiles: ['checkout.ts', 'currency.js'],
     } });
     const working = await symbol('effective', 'currency', 'currency.js', 'javascript');
     expect(working.layer === 'committed' && working.id === currency.id && working.revision === currency.revision,
       'Expected matching symbol identities for a clean checkout', working);
-    await call('handover.configure', { policy: { enabled: true, capture: true, graph: true } });
-    const active = await call('handover.editTask', { edit: {
-      action: 'start', objective: 'Complete the checkout compatibility task.', requirements: ['Preserve total and currency in the response.'],
-    } });
-    expect(active.task?.id, 'Expected a durable active task', active);
-    const sent = await call('session.send', { text: 'Hello' });
-    expect(sent.ok, 'The controlled source provider did not receive a prompt', sent);
-    const captured = await until(() => call('handover.overview'), view => view.checkpoint?.reason === 'turn', 'No checkpoint from the settled source turn');
-    const switched = await call('session.switchAgent', { provider: 'codex' });
-    expect(switched.ok, 'Packaged provider switch was refused', switched);
-    const staged = await until(() => call('handover.overview'), view => view.transfers.some(record => record.state === 'prepared'), 'No prepared transfer');
-    const transfer = staged.transfers.find(record => record.state === 'prepared');
-    expect(transfer.taskId === active.task.id && transfer.checkpointId && captured.checkpoint.id,
-      'Expected a transfer with task and checkpoint references', { captured, transfer });
     return { sessionId, memoryId: result.id, generation: committed.index.generation, effective: effective.index.generation,
-      fingerprint: effective.index.fingerprint, symbolId: currency.id, revision: currency.revision,
-      taskId: active.task.id, transferId: transfer.id, checkpointId: transfer.checkpointId };
+      fingerprint: effective.index.fingerprint, symbolId: currency.id, revision: currency.revision };
   `);
   assert.match(saved.memoryId, /^[0-9a-f]{64}$/);
 
@@ -140,7 +125,7 @@ try {
   assert.equal(edited.size, initial.size);
   assert.equal(edited.mtimeMs, initial.mtimeMs);
 
-  const restored = launch('restart', `
+  const prepared = launch('prepare-handover', `
     const before = ${JSON.stringify(saved)};
     const matches = await call('intelligence.search', { search: { query: 'currency' } });
     expect(matches.length === 1 && matches[0].title === ${JSON.stringify(title)} && matches[0].id === before.memoryId,
@@ -164,6 +149,29 @@ try {
     expect(committed.state === 'ready' && committed.index.generation === before.generation && stable.id === before.symbolId &&
       stable.revision === before.revision && stable.layer === 'committed' && oldRate.layer === 'committed' &&
       !committedNew.matches.some(item => item.name === 'newRate'), 'Effective refresh altered the committed view', { committed, stable, oldRate, committedNew });
+
+    await call('handover.configure', { policy: { enabled: true, capture: true, graph: true } });
+    const active = await call('handover.editTask', { edit: {
+      action: 'start', objective: 'Complete the checkout compatibility task.', requirements: ['Preserve total and currency in the response.'],
+    } });
+    expect(active.task?.id, 'Expected a durable active task', active);
+    const sent = await call('session.send', { text: 'Hello' });
+    expect(sent.ok, 'The controlled source provider did not receive a prompt', sent);
+    const captured = await until(() => call('handover.overview'), view => view.checkpoint?.reason === 'turn', 'No checkpoint from the settled source turn');
+    expect(captured.checkpoint.workspace.changes.some(item => item.path === 'currency.js' && item.working === 'modified' &&
+      item.attribution !== 'observed') && !captured.checkpoint.observedFiles.includes('currency.js'),
+      'Checkpoint did not distinguish the preceding worktree change from agent activity', captured);
+    const switched = await call('session.switchAgent', { provider: 'codex' });
+    expect(switched.ok, 'Packaged provider switch was refused', switched);
+    const staged = await until(() => call('handover.overview'), view => view.transfers.some(record => record.state === 'prepared'), 'No prepared transfer');
+    const transfer = staged.transfers.find(record => record.state === 'prepared');
+    expect(transfer.taskId === active.task.id && transfer.checkpointId === captured.checkpoint.id,
+      'Expected a transfer using the observed checkpoint', { captured, transfer });
+    return { taskId: active.task.id, transferId: transfer.id, checkpointId: transfer.checkpointId, memoryId: before.memoryId };
+  `, saved.sessionId);
+
+  const restored = launch('deliver-handover', `
+    const before = ${JSON.stringify(prepared)};
     const recovered = await call('handover.overview');
     expect(recovered.task?.id === before.taskId && recovered.transfers.some(transfer => transfer.id === before.transferId &&
       transfer.checkpointId === before.checkpointId && transfer.state === 'prepared'), 'Task transfer did not survive restart', recovered);
@@ -185,14 +193,15 @@ try {
     await until(() => call('session.snapshot'), view => view.session.status === 'idle' &&
       view.items.some(item => item.type === 'user' && item.text === 'Check remaining work.' && item.state === 'sent'), 'Second prompt did not finish');
     const receipt = delivered.transfers.find(record => record.id === before.transferId).manifest;
-    return { memoryId: matches[0].id, transferId: before.transferId, receipt };
+    expect(receipt.memory.some(reference => reference.id === before.memoryId), 'Graph-related memory was omitted from the accepted handover', receipt);
+    return { transferId: before.transferId, receipt };
   `, saved.sessionId);
-  assert.equal(restored.memoryId, saved.memoryId);
   const providerPrompts = readFileSync(receipts, 'utf8').trim().split('\n').map(line => JSON.parse(line))
     .filter(row => row.text.includes('Continue the checkout task') || row.text.includes('Check remaining work.'));
   assert.equal(providerPrompts.length, 2);
-  assert.equal(providerPrompts.filter(row => row.text.includes(saved.transferId)).length, 1);
-  assert.equal(restored.receipt.checkpointId, saved.checkpointId);
+  assert.equal(providerPrompts.filter(row => row.text.includes(prepared.transferId)).length, 1);
+  assert.equal(providerPrompts[0].threadId, providerPrompts[1].threadId);
+  assert.equal(restored.receipt.checkpointId, prepared.checkpointId);
   console.log(`${process.platform}-${process.arch}: packaged desktop persisted memory, code graph, task and checkpoint, rebuilt an isolated effective index for a same-size edit, and delivered the restored handover once through the controlled native Codex adapter`);
 } finally {
   rmSync(root, { recursive: true, force: true });
