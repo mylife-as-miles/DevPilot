@@ -6,7 +6,7 @@ import {
   type CodeBuildOptions, type CodeChange, type CodeChangeKind, type CodeLanguage, type CodeLayer, type CodeSourceCollection,
 } from '../../shared/code-intelligence';
 import { NotAFile, openContained, type FolderRoot } from '../core/contain';
-import { CodeIntakeError, withLocalCodeGit, type LocalCodeGit } from './code-intake';
+import { CodeIntakeError, withLocalCodeGit, type LocalCodeGit } from './code-git';
 import { relativeFile, safeText } from './scope';
 
 const CATALOG_BYTES = 16 * 1024 * 1024;

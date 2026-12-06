@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { lstat, open, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { CodeChangeKind, CodeEvidenceComparison, CodeHistoryItem, CodeHistoryWindow } from '../../shared/code-intelligence';
-import { withLocalCodeGit, type LocalCodeGit } from './code-intake';
+import { withLocalCodeGit, type LocalCodeGit } from './code-git';
 import { relativeFile } from './scope';
 
 const OBJECT = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
