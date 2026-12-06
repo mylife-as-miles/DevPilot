@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 assert(process.argv[2], 'Pass the path to the packaged Devpilot executable.');
 const executable = path.resolve(process.argv[2]);
@@ -14,12 +15,17 @@ const currencyFile = path.join(project, 'currency.js');
 const currency = "export function currency() { return 'EUR'; }\nexport const oldRate = 1;\n";
 const modifiedCurrency = currency.replace('EUR', 'GBP').replace('oldRate', 'newRate');
 const fixtureTime = new Date('2025-01-01T00:00:00Z');
+const controlledCodex = path.join(root, 'controlled-codex');
+const receipts = path.join(root, 'provider-receipts.jsonl');
 const env = {
   ...process.env,
   SABLE_DEMO: '1',
+  SABLE_DEMO_SPEED: '0',
   SABLE_NO_GITHUB: '1',
   SABLE_HOME: profile,
   SABLE_USER_DATA: path.join(root, 'shell'),
+  SABLE_CODEX_BIN: controlledCodex,
+  DEVPILOT_HANDOVER_SMOKE_RECEIPTS: receipts,
 };
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.RELATE_LIB;
@@ -31,17 +37,24 @@ function git(...args) {
   }).trim();
 }
 
-function launch(phase, body) {
+function launch(phase, body, existingSession) {
   const expression = `(async () => {
     const bridge = sable.bridge;
-    const { session } = await bridge.call('session.create', {
+    const sessionId = ${JSON.stringify(existingSession ?? '')} || (await bridge.call('session.create', {
       provider: 'demo', cwd: ${JSON.stringify(project)}, title: 'Packaged code graph ${phase}',
-    });
-    const sessionId = session.id;
+    })).session.id;
     const call = (method, args = {}) => bridge.call(method, { sessionId, ...args });
     const expect = (condition, reason, actual) => {
       if (!condition) throw Error(reason + ' ' + JSON.stringify(actual));
     };
+    async function until(read, accept, reason) {
+      for (let i = 0; i < 140; i++) {
+        const value = await read();
+        if (accept(value)) return value;
+        if (i === 139) throw Error(reason + ' ' + JSON.stringify(value).slice(0, 1200));
+        await new Promise(resolve => setTimeout(resolve, 80));
+      }
+    }
     async function symbol(mode, name, path, language) {
       const result = await call('codebase.search', { mode, query: name });
       const found = result.matches.find(item => item.name === name && item.path === path);
@@ -63,6 +76,8 @@ function launch(phase, body) {
 try {
   mkdirSync(project);
   mkdirSync(profile);
+  copyFileSync(fileURLToPath(new URL('./intelligence-codex-smoke-fixture.cjs', import.meta.url)), controlledCodex);
+  chmodSync(controlledCodex, 0o700);
   writeFileSync(path.join(project, 'checkout.ts'), "import { currency } from './currency.js';\nexport function checkout(): string { return currency(); }\n");
   writeFileSync(currencyFile, currency);
   utimesSync(currencyFile, fixtureTime, fixtureTime);
@@ -98,8 +113,23 @@ try {
     const working = await symbol('effective', 'currency', 'currency.js', 'javascript');
     expect(working.layer === 'committed' && working.id === currency.id && working.revision === currency.revision,
       'Expected matching symbol identities for a clean checkout', working);
-    return { memoryId: result.id, generation: committed.index.generation, effective: effective.index.generation,
-      fingerprint: effective.index.fingerprint, symbolId: currency.id, revision: currency.revision };
+    await call('handover.configure', { policy: { enabled: true, capture: true, graph: true } });
+    const active = await call('handover.editTask', { edit: {
+      action: 'start', objective: 'Complete the checkout compatibility task.', requirements: ['Preserve total and currency in the response.'],
+    } });
+    expect(active.task?.id, 'Expected a durable active task', active);
+    const sent = await call('session.send', { text: 'Hello' });
+    expect(sent.ok, 'The controlled source provider did not receive a prompt', sent);
+    const captured = await until(() => call('handover.overview'), view => view.checkpoint?.reason === 'turn', 'No checkpoint from the settled source turn');
+    const switched = await call('session.switchAgent', { provider: 'codex' });
+    expect(switched.ok, 'Packaged provider switch was refused', switched);
+    const staged = await until(() => call('handover.overview'), view => view.transfers.some(record => record.state === 'prepared'), 'No prepared transfer');
+    const transfer = staged.transfers.find(record => record.state === 'prepared');
+    expect(transfer.taskId === active.task.id && transfer.checkpointId && captured.checkpoint.id,
+      'Expected a transfer with task and checkpoint references', { captured, transfer });
+    return { sessionId, memoryId: result.id, generation: committed.index.generation, effective: effective.index.generation,
+      fingerprint: effective.index.fingerprint, symbolId: currency.id, revision: currency.revision,
+      taskId: active.task.id, transferId: transfer.id, checkpointId: transfer.checkpointId };
   `);
   assert.match(saved.memoryId, /^[0-9a-f]{64}$/);
 
@@ -134,10 +164,36 @@ try {
     expect(committed.state === 'ready' && committed.index.generation === before.generation && stable.id === before.symbolId &&
       stable.revision === before.revision && stable.layer === 'committed' && oldRate.layer === 'committed' &&
       !committedNew.matches.some(item => item.name === 'newRate'), 'Effective refresh altered the committed view', { committed, stable, oldRate, committedNew });
-    return { memoryId: matches[0].id };
-  `);
+    const recovered = await call('handover.overview');
+    expect(recovered.task?.id === before.taskId && recovered.transfers.some(transfer => transfer.id === before.transferId &&
+      transfer.checkpointId === before.checkpointId && transfer.state === 'prepared'), 'Task transfer did not survive restart', recovered);
+    const preview = await call('handover.preview', { id: before.transferId });
+    expect(preview.checkpoint.id === before.checkpointId && preview.transfer.id === before.transferId &&
+      preview.task.requirements.some(item => item.text.includes('total and currency')),
+      'Checkpoint preview lost its task requirements', preview);
+    const acceptedText = 'Continue the checkout task from the saved checkpoint.';
+    expect((await call('session.send', { text: acceptedText, submitId: 'packaged-first-handover-submit' })).ok,
+      'Controlled Codex could not receive the continuation');
+    const delivered = await until(() => call('handover.overview'), view => view.transfers.some(record => record.id === before.transferId &&
+      record.state === 'delivered' && record.manifest?.bytes > 0), 'No native Codex delivery receipt');
+    const snapshot = await until(() => call('session.snapshot'), view => view.session.status === 'idle' &&
+      view.items.some(item => item.type === 'user' && item.text === acceptedText && item.state === 'sent'),
+      'Accepted continuation changed the user timeline card');
+    expect(snapshot.session.provider === 'codex', 'Expected the real Codex adapter to be selected', snapshot.session);
+    expect((await call('session.send', { text: 'Check remaining work.', submitId: 'packaged-second-handover-submit' })).ok,
+      'Controlled Codex could not receive another prompt');
+    await until(() => call('session.snapshot'), view => view.session.status === 'idle' &&
+      view.items.some(item => item.type === 'user' && item.text === 'Check remaining work.' && item.state === 'sent'), 'Second prompt did not finish');
+    const receipt = delivered.transfers.find(record => record.id === before.transferId).manifest;
+    return { memoryId: matches[0].id, transferId: before.transferId, receipt };
+  `, saved.sessionId);
   assert.equal(restored.memoryId, saved.memoryId);
-  console.log(`${process.platform}-${process.arch}: packaged desktop persisted a TypeScript-to-JavaScript code graph and linked memory across restart, then rebuilt an isolated effective index for a same-size edit`);
+  const providerPrompts = readFileSync(receipts, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+    .filter(row => row.text.includes('Continue the checkout task') || row.text.includes('Check remaining work.'));
+  assert.equal(providerPrompts.length, 2);
+  assert.equal(providerPrompts.filter(row => row.text.includes(saved.transferId)).length, 1);
+  assert.equal(restored.receipt.checkpointId, saved.checkpointId);
+  console.log(`${process.platform}-${process.arch}: packaged desktop persisted memory, code graph, task and checkpoint, rebuilt an isolated effective index for a same-size edit, and delivered the restored handover once through the controlled native Codex adapter`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
