@@ -12,8 +12,17 @@ const SEARCH_LIMIT = 24;
 const MEMORY_TITLE_LIMIT = 8;
 const layerNames: Record<CodeLayer, string> = { committed: 'Committed', staged: 'Staged', working_tree: 'Working tree' };
 const readable = (value: string) => value.replaceAll('_', ' ');
+const incomingRelations: Record<string, string> = {
+  calls: 'called by', references: 'referenced by', constructs: 'constructed by', extends: 'extended by',
+  implements: 'implemented by', uses_type: 'used as a type by', imports: 'imported by',
+};
+const relationNames: Record<string, string> = {
+  calls: 'call', references: 'reference', constructs: 'construction', extends: 'inheritance',
+  implements: 'implementation', uses_type: 'type use', imports: 'import',
+};
 
 type Target = { type: 'file'; path: string } | { type: 'symbol'; path: string; id: string; name: string };
+type Direction = NonNullable<CodeExplore['direction']>;
 
 function checkIndex<T extends { index: CodeIndexSummary }>(expected: string, result: T): T {
   if (indexIdentity(result.index) !== expected) throw new Error('The codebase graph changed. Check its status and try again.');
@@ -216,7 +225,7 @@ function ImpactExplorer({ sessionId, mode, active, expected, current, onUpdate, 
   onUpdate: () => void; openNode: (node: CodeNode) => void; onMemory: (id: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [direction, setDirection] = useState<NonNullable<CodeExplore['direction']>>('both');
+  const [direction, setDirection] = useState<Direction>('both');
   const [depth, setDepth] = useState(2);
   const [kind, setKind] = useState<CodeRelationKind | ''>('');
   const [options, setOptions] = useState<CodeExplore>();
@@ -234,15 +243,15 @@ function ImpactExplorer({ sessionId, mode, active, expected, current, onUpdate, 
     <summary>Explore impact</summary>
     <form className="cg-impact-form" aria-label="Explore graph impact" onSubmit={explore}>
       <div className="cg-controls">
-        <label>Direction <select className="cg-input" value={direction} onChange={event => setDirection(event.target.value as NonNullable<CodeExplore['direction']>)}>
+        <label>Direction <select className="cg-input" value={direction} onChange={event => setDirection(event.target.value as Direction)}>
           <option value="both">Both</option><option value="incoming">Incoming</option><option value="outgoing">Outgoing</option>
         </select></label>
         <label>Depth <select className="cg-input" value={depth} onChange={event => setDepth(Number(event.target.value))}>
           {Array.from({ length: CODE_DEPTH }, (_, i) => <option key={i + 1}>{i + 1}</option>)}
         </select></label>
-        <label>Relationship <select className="cg-input" value={kind} onChange={event => setKind(event.target.value as CodeRelationKind | '')}>
+        {current.type === 'symbol' && <label>Relationship <select className="cg-input" value={kind} onChange={event => setKind(event.target.value as CodeRelationKind | '')}>
           <option value="">All</option>{CODE_RELATIONS.map(value => <option value={value} key={value}>{readable(value)}</option>)}
-        </select></label>
+        </select></label>}
       </div>
       <button type="submit" className="btn btn-sm">Find impact</button>
     </form>
@@ -252,14 +261,16 @@ function ImpactExplorer({ sessionId, mode, active, expected, current, onUpdate, 
       <p className="cx-note">Static analysis · {options?.direction} · up to {options?.depth} hops</p>
       {!!impact.unresolved && <p className="cx-note">{impact.unresolved} unresolved references may affect coverage.</p>}
       {impact.truncated && <p className="cx-note">Result limit reached.</p>}
-      <ImpactPaths title="Relationship paths" paths={impact.paths} openNode={openNode} />
-      <ImpactPaths title="Related tests" paths={impact.tests} openNode={openNode} />
+      <ImpactPaths title="Relationship paths" paths={impact.paths} direction={options?.direction ?? 'both'} openNode={openNode} />
+      <ImpactPaths title="Related tests" paths={impact.tests} direction={options?.direction ?? 'both'} openNode={openNode} />
       {!!impact.memoryIds.length && <LinkedMemories ids={impact.memoryIds} sessionId={sessionId} active={active} onOpen={onMemory} />}
     </div>}
   </details>;
 }
 
-function ImpactPaths({ title, paths, openNode }: { title: string; paths: CodePath[]; openNode: (node: CodeNode) => void }) {
+function ImpactPaths({ title, paths, direction, openNode }: {
+  title: string; paths: CodePath[]; direction: Direction; openNode: (node: CodeNode) => void;
+}) {
   return <section className="cg-links" aria-label={title}>
     <h4>{title}</h4>
     {paths.length === 0 ? <p className="cx-note">None found.</p> : <ul className="cg-list">
@@ -268,8 +279,12 @@ function ImpactPaths({ title, paths, openNode }: { title: string; paths: CodePat
           {path.nodes.map((node, offset) => {
             const site = path.sites?.[offset - 1];
             const relationship = path.via[offset - 1];
+            const hop = path.directions?.[offset - 1] ?? direction;
+            const labels = hop === 'incoming' ? incomingRelations : hop === 'both' ? relationNames : undefined;
+            const label = labels?.[relationship] ?? readable(relationship ?? '');
+            const sitePath = hop === 'incoming' ? node.path : hop === 'outgoing' ? path.nodes[offset - 1]?.path : undefined;
             return <li key={`${node.id ?? node.path}:${offset}`}>
-              {relationship && <span className="pm-meta">{readable(relationship)}{site ? ` · ${site.line}:${site.column}` : ''}</span>}
+              {relationship && <span className="pm-meta">{label}{site && sitePath ? ` · ${sitePath}:${site.line}:${site.column}` : ''}</span>}
               <button type="button" className="pm-entry" onClick={() => openNode(node)}>
                 <strong>{node.name ?? node.path}</strong>
                 <span>{node.name && `${node.path} · `}{layerNames[node.layer]}</span>
