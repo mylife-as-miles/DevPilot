@@ -27,10 +27,11 @@ export interface CodeIndexPolicy extends CodeRules {
   enabled: boolean;
   automatic: boolean;
   paused: boolean;
+  context?: boolean;
 }
 
 export const DEFAULT_CODE_POLICY: Readonly<CodeIndexPolicy> = {
-  enabled: true, automatic: false, paused: false, include: [], exclude: [], untracked: false,
+  enabled: true, automatic: false, paused: false, context: false, include: [], exclude: [], untracked: false,
 };
 
 export interface CodePosition {
@@ -211,6 +212,19 @@ export interface CodeEvidenceComparison {
   basis: string;
   head: string;
   files: { path: string; state: 'unchanged' | 'changed' | 'removed' | 'unknown' }[];
+}
+
+export interface CodeContextDelivery {
+  generation: string;
+  commit: string;
+  at: number;
+  paths: string[];
+  text: string;
+}
+
+export interface CodeMemoryFreshness {
+  memoryId: string;
+  comparison?: CodeEvidenceComparison;
 }
 
 export type CodeProductionStatus = CodeIndexStatus & {
