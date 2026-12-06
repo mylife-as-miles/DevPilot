@@ -80,6 +80,7 @@ function requirement(value: string, id: string, max: number, source: TaskRequire
 
 export interface HandoverOffer {
   text: string;
+  maxBytes: number;
   valid(): boolean;
   confirm(): void;
   release(unissued?: true): void;
@@ -533,7 +534,7 @@ export class IntelligentHandover {
         void this.change(rt, after, id, ['offering'], state, submissionId, packed.receipt,
           state === 'delivered' ? this.destinationLeg(rt) : undefined).catch(() => {}).finally(() => this.offers.delete(id));
       };
-      return { text: packed.text,
+      return { text: packed.text, maxBytes: resolved.policy.maxBytes,
         valid: () => this.policies[resolved.scope.id]?.enabled && (!packed.receipt.memory.length || this.memoryRevision(resolved.scope) === packet.memoryGeneration),
         confirm: () => finish('delivered'), release: proof => finish(proof ? 'prepared' : 'uncertain') };
     });

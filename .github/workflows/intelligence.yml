@@ -7,18 +7,21 @@ on:
       - feature/codebase-intelligence-graph
       - feature/codebase-production
       - feature/intelligent-agent-handover
+      - feature/learning-from-past-failures
   pull_request:
     paths:
       - 'server/intelligence/**'
       - 'scripts/intelligence*'
       - 'scripts/codebase-*'
       - 'scripts/handover-*'
+      - 'scripts/failures-*'
       - 'server/providers/**'
       - 'server/services/intelligence.ts'
       - 'shared/intelligence.ts'
       - 'shared/codebase.ts'
       - 'shared/code-intelligence.ts'
       - 'shared/handover.ts'
+      - 'shared/failures.ts'
       - 'tests/intelligence/**'
       - 'package.json'
       - 'pnpm-workspace.yaml'

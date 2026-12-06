@@ -26,6 +26,7 @@ const env = {
   SABLE_USER_DATA: path.join(root, 'shell'),
   SABLE_CODEX_BIN: controlledCodex,
   DEVPILOT_HANDOVER_SMOKE_RECEIPTS: receipts,
+  DEVPILOT_FAILURE_SMOKE_DIR: project,
 };
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.RELATE_LIB;
@@ -170,6 +171,7 @@ try {
     return { taskId: active.task.id, transferId: transfer.id, checkpointId: transfer.checkpointId, memoryId: before.memoryId };
   `, saved.sessionId);
 
+  writeFileSync(path.join(project, 'failure.test.mjs'), "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { currency } from './currency.js';\ntest('checkout currency retains the original contract', () => assert.equal(currency(), 'EUR'));\n");
   const restored = launch('deliver-handover', `
     const before = ${JSON.stringify(prepared)};
     const recovered = await call('handover.overview');
@@ -194,7 +196,12 @@ try {
       view.items.some(item => item.type === 'user' && item.text === 'Check remaining work.' && item.state === 'sent'), 'Second prompt did not finish');
     const receipt = delivered.transfers.find(record => record.id === before.transferId).manifest;
     expect(receipt.memory.some(reference => reference.id === before.memoryId), 'Graph-related memory was omitted from the accepted handover', receipt);
-    return { transferId: before.transferId, receipt };
+    await call('failures.configure', { policy: { enabled: true, capture: true } });
+    expect((await call('session.send', { text: 'Verify packaged failure fixture.' })).ok, 'Could not start the fixed command fixture');
+    const history = await until(() => call('failures.overview'), result => result.matches.some(match =>
+      match.episode.signature.diagnostic.includes('checkout currency retains the original contract')), 'Observed failure was not persisted');
+    const episode = history.matches.find(match => match.episode.signature.diagnostic.includes('checkout currency')).episode;
+    return { transferId: before.transferId, receipt, episodeId: episode.id, fingerprint: episode.signature.fingerprint };
   `, saved.sessionId);
   const providerPrompts = readFileSync(receipts, 'utf8').trim().split('\n').map(line => JSON.parse(line))
     .filter(row => row.text.includes('Continue the checkout task') || row.text.includes('Check remaining work.'));
@@ -202,7 +209,16 @@ try {
   assert.equal(providerPrompts.filter(row => row.text.includes(prepared.transferId)).length, 1);
   assert.equal(providerPrompts[0].threadId, providerPrompts[1].threadId);
   assert.equal(restored.receipt.checkpointId, prepared.checkpointId);
+  const experience = launch('restore-failures', `
+    const matches = await call('failures.search', { query: { fingerprint: ${JSON.stringify(restored.fingerprint)} } });
+    expect(matches.some(match => match.episode.id === ${JSON.stringify(restored.episodeId)} && match.via === 'exact'), 'Missing failure after restart', matches);
+    const detail = await call('failures.detail', { id: ${JSON.stringify(restored.episodeId)} });
+    expect(detail.observations.some(item => item.source === 'observed' && item.exitCode === 1 && item.provider === 'codex'), 'Missing observed failure evidence', detail);
+    return { id: detail.episode.id };
+  `, saved.sessionId);
+  assert.equal(experience.id, restored.episodeId);
   console.log(`${process.platform}-${process.arch}: packaged desktop persisted memory, code graph, task and checkpoint, rebuilt an isolated effective index for a same-size edit, and delivered the restored handover once through the controlled native Codex adapter`);
+  console.log(`${process.platform}-${process.arch}: packaged desktop recovered a real local test failure accepted through the controlled Codex transport`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

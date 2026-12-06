@@ -36,6 +36,8 @@
     "codebase:benchmark": "tsx scripts/codebase-production-benchmark.ts",
     "handover:demo": "tsx scripts/handover-demo.ts",
     "handover:benchmark": "tsx scripts/handover-benchmark.ts",
+    "failures:demo": "tsx scripts/failures-demo.ts",
+    "failures:benchmark": "tsx scripts/failures-benchmark.ts",
     "test:watch": "vitest"
   },
   "devDependencies": {

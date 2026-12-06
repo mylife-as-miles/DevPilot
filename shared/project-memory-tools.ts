@@ -14,6 +14,10 @@ const TITLES = {
   get_active_task: 'Read the active task',
   save_task_checkpoint: 'Save a task checkpoint',
   get_handover_context: 'Read handover context',
+  find_previous_failures: 'Find previous failures',
+  get_failure_experience: 'Inspect engineering experience',
+  record_failure_observation: 'Record a failure observation',
+  record_failure_attempt: 'Record a resolution attempt',
 } as const;
 
 const MCP_PREFIX = 'mcp__sable__';

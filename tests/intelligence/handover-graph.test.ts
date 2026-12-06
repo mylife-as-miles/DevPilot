@@ -288,7 +288,7 @@ describe('native handover graph', () => {
       db.checkpoint();
     `, store], { timeout: 10_000 });
     const migrated = open();
-    expect(await migrated.execute(scope, { type: 'status' })).toMatchObject({ schema: 4, total: 1 });
+    expect(await migrated.execute(scope, { type: 'status' })).toMatchObject({ schema: 5, total: 1 });
     await migrated.execute(scope, { type: 'handover.task', task: task() });
     await migrated.dispose();
     const reopened = open();

@@ -16,6 +16,7 @@ import type {
   CodeMemoryFreshness, CodeMode, CodeProductionStatus, CodeSymbolInspection,
 } from './code-intelligence';
 import type { HandoverManifest, HandoverOverview, HandoverPolicy, HandoverTaskEdit } from './handover';
+import type { FailureDetail, FailureEdit, FailureMatch, FailureOverview, FailurePolicy, FailureQuery } from './failures';
 
 export type ProviderId = 'claude' | 'codex' | 'opencode' | 'demo';
 
@@ -3289,6 +3290,12 @@ export interface RpcMethods {
   'handover.checkpoint': { params: { sessionId: string }; result: HandoverOverview };
   'handover.preview': { params: { sessionId: string; id?: string }; result: HandoverManifest | null };
   'handover.cancel': { params: { sessionId: string; id: string }; result: HandoverOverview };
+  'failures.overview': { params: { sessionId: string }; result: FailureOverview };
+  'failures.configure': { params: { sessionId: string; policy: Partial<FailurePolicy> }; result: FailureOverview };
+  'failures.search': { params: { sessionId: string; query: FailureQuery }; result: FailureMatch[] };
+  'failures.detail': { params: { sessionId: string; id: string }; result: FailureDetail | null };
+  'failures.edit': { params: { sessionId: string; id: string; edit: FailureEdit }; result: { ok: boolean } };
+  'failures.clear': { params: { sessionId: string; confirm: true }; result: { ok: boolean } };
   'codebase.status': { params: { sessionId: string; mode?: CodeMode }; result: CodeProductionStatus };
   'codebase.build': { params: { sessionId: string; mode?: CodeMode }; result: CodeProductionStatus };
   'codebase.configure': { params: { sessionId: string; policy: Partial<CodeIndexPolicy> }; result: CodeProductionStatus };

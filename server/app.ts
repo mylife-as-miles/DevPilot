@@ -2974,8 +2974,10 @@ export class App {
       check?.();
       if (this.disposed || this.sessions.get(rt.id) !== rt || rt.handle !== handle || this.stopsOf(rt) !== stops) throw new NotNow('The agent was stopped or closed before the message went out.');
       if (structured && !structured.valid()) throw new NotNow('Project handover changed before the message went out.');
+      if (advisory && !advisory.valid()) throw new NotNow('Engineering experience changed before the message went out.');
     };
     let structured: Awaited<ReturnType<Intelligence['handover']['offer']>>;
+    let advisory: Awaited<ReturnType<Intelligence['failures']['beforePrompt']>>;
     if (rt.meta.lane) await this.lanes.ready(rt);
     if (this.beforeFirstInput) await this.beforeFirstInput(rt.id);
     maySend();
@@ -2992,6 +2994,7 @@ export class App {
     const agentChange = rt.meta.agentHandover;
     const transferId = rt.meta.agentHandover?.structuredId ?? rt.meta.moveNote?.handoverId;
     const structuredId = (requireHandover || personal && !card.remote && !card.phoneSender && !steerNow && !isSlashCommand(item.text)) ? transferId : undefined;
+    const failureContext = personal && !steerNow && this.intelligence.failures.possible ? this.intelligence.failures.beforePrompt(rt, card, !!agentChange) : undefined;
     if (structuredId) {
       structured = await this.intelligence.handover.offer(rt, structuredId, item.id);
       if (structured && !structured.valid()) { structured.release(true); structured = undefined; }
@@ -3104,17 +3107,18 @@ export class App {
     const resent = this.resendNotes.get(item.id);
     if (resent) blocks.unshift(resentNote(resent));
     if (blocks.length) out.item = { ...out.item, text: [out.item.text, ...blocks].join('\n\n') };
-    const confirms = rt.meta.provider === 'claude' || rt.meta.provider === 'codex' || (rt.meta.provider === 'opencode' && (!!structured || !!out.count || reports.length > 0));
+    const confirms = rt.meta.provider === 'claude' || rt.meta.provider === 'codex' || (rt.meta.provider === 'opencode' && (!!structured || !!failureContext || !!out.count || reports.length > 0));
     // Where the wake stood: a limit that refuses its turn before the agent did anything means no model read the reports.
     const mark = reportWake && reports.length ? rt.items.findLast((i) => !i.parentId)?.id : undefined;
     const wakeEntry: { ids: string[]; mark: string; refused?: boolean } | undefined = mark ? { ids: [...reports], mark } : undefined;
     const fallback = !structured && personal && !card.remote && !card.phoneSender && agentChange;
-    const taken = receipt || reports.length || structured || fallback ? () => {
+    const taken = receipt || reports.length || structured || fallback || failureContext ? () => {
       settleReports(true);
       // Refused before the receipt came (a provider that confirms after its turn ended): pending again now.
       if (wakeEntry?.refused) this.reportsAgain(rt, wakeEntry.ids);
       out.taken?.();
       structured?.confirm();
+      advisory?.accept();
       if (fallback) void this.intelligence.handover.acceptFallback(rt, fallback.from, rt.meta.provider, transferId).catch(() => {});
       receipt?.(true);
     } : out.taken;
@@ -3159,15 +3163,16 @@ export class App {
         this.wakeProcesses.set(rt, { handle, generation: rt.processGeneration, at });
         rt.update({ lossWake: { ...rt.meta.lossWake, attempts: [...recentLossWakes(rt, at), at], ...(survived ? { crashes: 0 } : {}) } });
       }
-      const [knowledge, codeContext] = personal && !structuredId ? await Promise.all([
-        this.intelligence.possible ? this.intelligence.beforePrompt(rt, card) : undefined,
-        this.intelligence.beforeCodePrompt(rt, card),
-      ]) : [];
-      if (knowledge || codeContext) {
-        maySend();
-        const context = (knowledge?.text ?? '') + (codeContext?.text ?? '');
-        if (context) out.item = { ...out.item, text: out.item.text + context };
-      }
+      const [knowledge, codeContext, candidate] = await Promise.all([
+        personal && !structuredId && this.intelligence.possible ? this.intelligence.beforePrompt(rt, card) : undefined,
+        personal && !structuredId ? this.intelligence.beforeCodePrompt(rt, card) : undefined,
+        failureContext,
+      ]);
+      const base = (knowledge?.text ?? '') + (codeContext?.text ?? '');
+      if (candidate?.valid() && Buffer.byteLength((structured?.text ?? '') + base + candidate.text) <= (structured?.maxBytes ?? 16_384)) advisory = candidate;
+      maySend();
+      const context = base + (advisory?.text ?? '');
+      if (context) out.item = { ...out.item, text: out.item.text + context };
       if (!confirms) issueReport?.();
       if (wakeEntry) this.refusableWakes.set(rt, wakeEntry);
       const sending = handle.send(browser ? this.withBrowserPage(rt, out.item) : out.item, { issueReport, steerNow, personal, personalOffset: personal && card.text === item.text ? out.personalOffset ?? 0 : undefined, delegateReport: reportWake, check: maySend, taken: confirms ? taken : undefined, release,

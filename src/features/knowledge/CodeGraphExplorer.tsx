@@ -5,6 +5,8 @@ import {
   type CodeMode, type CodeNode, type CodePath, type CodeRelationKind, type CodeSymbolResult,
 } from '@shared/code-intelligence';
 import { showRailFile } from '@/state/actions';
+import { bridge } from '@/lib/bridge';
+import type { FailureMatch } from '@shared/failures';
 import { codebase, hasGeneration, indexIdentity, useGraphRequest } from './codebase-client';
 import { CodeFileHistory } from './CodeGraphProvenance';
 
@@ -126,9 +128,33 @@ export function CodeGraphExplorer({ sessionId, mode, active, index, onUpdate, on
       {legacy && <LegacyFileDetails file={legacy} inspect={inspect} />}
       {(file || legacy) && <CodeFileHistory key={current.path} sessionId={sessionId} path={current.path} active={active} head={index.commit} onUpdate={onUpdate} />}
       {(file || symbol || legacy) && <LinkedMemories key={JSON.stringify(memoryIds)} ids={memoryIds ?? []} sessionId={sessionId} active={active} onOpen={onMemory} />}
+      {(file || symbol || legacy) && <CodeFailureLinks key={JSON.stringify(current)} sessionId={sessionId} target={current} />}
       {(file || symbol) && <ImpactExplorer key={JSON.stringify(current)} sessionId={sessionId} mode={mode} active={active} expected={expected} current={current} onUpdate={onUpdate} openNode={openNode} onMemory={onMemory} />}
     </section>}
   </>;
+}
+
+function CodeFailureLinks({ sessionId, target }: { sessionId: string; target: Target }) {
+  const [open, setOpen] = useState(false);
+  const [matches, setMatches] = useState<FailureMatch[]>();
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    bridge.call('failures.search', { sessionId, query: { files: [target.path], symbol: target.type === 'symbol' ? target.id : undefined, limit: 4 } })
+      .then(value => { if (current) setMatches(value); })
+      .catch(err => { if (current) setMessage((err as Error).message); });
+    return () => { current = false; };
+  }, [open, sessionId, target]);
+  return <details className="cg-links" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Related engineering experience</summary>
+    {message && <p className="cx-note">{message}</p>}
+    {open && !matches && !message && <p className="cx-note" role="status">Finding related episodes…</p>}
+    {matches?.length === 0 && <p className="cx-note">No related episodes.</p>}
+    {!!matches?.length && <ul className="cg-list">{matches.map(({ episode, via, applicability }) => <li key={episode.id}>
+      <strong>{episode.signature.diagnostic}</strong><span className="pm-meta"> · {readable(episode.state)} · {readable(via)} · {readable(applicability)}</span>
+    </li>)}</ul>}
+  </details>;
 }
 
 function LegacyFileDetails({ file, inspect }: { file: CodeFileView; inspect: (target: Target) => void }) {

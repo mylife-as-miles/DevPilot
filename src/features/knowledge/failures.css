@@ -1,0 +1,4 @@
+.failure-panel .failure-diagnostic { font-weight: 600; }
+.failure-panel .failure-advisory { padding: 7px; border: 1px solid var(--line); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+.failure-panel .ho-transfer > ol { max-height: 320px; overflow: auto; }
+.failure-panel .ho-input { width: 100%; }

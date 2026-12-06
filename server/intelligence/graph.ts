@@ -6,6 +6,7 @@ import { CodeGraph } from './code-graph';
 import { CodeHistoryGraph, type CodeHistoryRequest } from './code-history-graph';
 import { linkMemorySymbols, memorySymbolIds, pruneOrphanMemorySymbols } from './code-symbol-memory';
 import { HandoverGraph, type HandoverGraphRequest, type HandoverGraphResult } from './handover-graph';
+import { FailureGraph, type FailureGraphRequest, type FailureGraphResult } from './failure-graph';
 import { SemanticGraph } from './code-semantic-graph';
 import { digest, visibleText, type ProjectScope } from './scope';
 import { RELATE_VERSION, SCHEMA } from './schema';
@@ -63,6 +64,7 @@ export type GraphRequest =
   | { type: 'code.file'; path: string }
   | { type: 'code.clear' }
   | HandoverGraphRequest
+  | FailureGraphRequest
   | CodeSemanticRequest
   | CodeHistoryRequest;
 
@@ -70,7 +72,7 @@ export type SavedMemory = { id: string; disposition: 'created' | 'merged' | 'sup
 export type GraphStats = { total: number; providers: string[]; version: string; schema: number };
 export type ClearEpoch = { clearEpoch: number };
 export type GraphResult = SavedMemory | GraphStats | ClearEpoch | MemoryMatch[] | MemoryDetail |
-  CodeFileFacts[] | CodeIndexSummary | CodeSymbolMatch[] | CodeFileView | CodeSemanticResult | CodeHistoryWindow | HandoverGraphResult;
+  CodeFileFacts[] | CodeIndexSummary | CodeSymbolMatch[] | CodeFileView | CodeSemanticResult | CodeHistoryWindow | HandoverGraphResult | FailureGraphResult;
 
 type Params = Record<string, ParamValue>;
 const SCOPE = `(m.scope = 'project' OR (m.scope = 'branch' AND m.branchKey = $branchKey)
@@ -168,6 +170,10 @@ export class ProjectGraph {
         return new HandoverGraph(this.db, this.scope, SCOPE).read(request);
       case 'handover.task': case 'handover.checkpoint': case 'handover.prepare': case 'handover.transition': case 'handover.owner':
         return this.atomic(() => new HandoverGraph(this.db, this.scope, SCOPE).write(request));
+      case 'failure.search': case 'failure.detail':
+        return new FailureGraph(this.db, this.scope).execute(request);
+      case 'failure.observe': case 'failure.attempt': case 'failure.edit': case 'failure.clear':
+        return this.atomic(() => new FailureGraph(this.db, this.scope).execute(request));
     }
   }
 

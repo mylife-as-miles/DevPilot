@@ -15,6 +15,8 @@ import { DatabaseOwners } from './database';
 import { privateDirectory } from './filesystem';
 import { graphScope, type ClearEpoch, type Draft, type GraphRequest, type GraphResult, type GraphStats, type SavedMemory } from './graph';
 import { IntelligentHandover } from './handover-service';
+import { FailureLearning } from './failure-service';
+import type { FailureGraphRequest, FailureGraphResult } from './failure-graph';
 import { CodeIntelligence } from './code-service';
 import { scanCodeFreshness } from './code-worker';
 import { containedFile, digest, projectScope, relativeFile, safeText, visibleText, words, type ProjectScope } from './scope';
@@ -83,6 +85,7 @@ export class Intelligence {
   private seen = new WeakMap<SessionRuntime, SeenContext>();
   readonly code: CodeIntelligence;
   readonly handover: IntelligentHandover;
+  readonly failures: FailureLearning;
   private lastBoundary = 0;
   private capturing = 0;
 
@@ -118,6 +121,11 @@ export class Intelligence {
       },
       scope => this.health.get(scope.id)?.revision,
       (rt, query, files) => this.search(rt, { query: visibleText(query).slice(0, 600), files, limit: 6 }, true));
+    this.failures = new FailureLearning(this.root,
+      async <T extends FailureGraphResult>(scope: ProjectScope, request: FailureGraphRequest, guard?: () => void) =>
+        sanitise(await this.owners.execute<T>(graphScope(scope), request, guard)),
+      (rt, agent, write) => this.sessionGuard(rt, agent, write), rt => this.notifyChanged(rt),
+      async rt => (await this.code.status(rt, 'committed')).policy.enabled);
     this.active = existsSync(this.policies);
   }
 
@@ -466,6 +474,7 @@ export class Intelligence {
     this.turns.set(rt, anchor);
     if (anchor.remote) this.remoteTurns.add(rt);
     else this.remoteTurns.delete(rt);
+    if (!anchor.remote && knowledgeWritable(rt)) this.failures.begin(rt, anchor.turn, anchor.start);
     this.pending.delete(rt);
   }
 
@@ -477,6 +486,7 @@ export class Intelligence {
     }
     if (anchor) this.settled.set(rt, anchor);
     this.turns.delete(rt);
+    this.failures.end(rt, !!anchor && !anchor.remote && knowledgeWritable(rt));
     if (anchor && !anchor.remote && knowledgeWritable(rt)) {
       const edited = rt.items.slice(Math.max(anchor.start, rt.items.length - 160)).some(item => item.type === 'tool' &&
         !item.parentId && item.status === 'done' && !item.result?.isError &&
@@ -609,6 +619,7 @@ export class Intelligence {
     await this.policyTail;
     await this.code.dispose();
     await this.handover.dispose();
+    await this.failures.dispose();
     await this.owners.dispose();
   }
 }
