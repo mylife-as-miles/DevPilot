@@ -1,0 +1,22 @@
+.codebase-graph { font-size: 12px; }
+.cg-heading { margin: 0; font: inherit; font-weight: 600; }
+.cg-toggle { display: flex; align-items: center; gap: 6px; text-align: left; padding: 4px 0; }
+.cg-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
+.cg-toggle:focus-visible, .cg-links summary:focus-visible { outline: var(--focus-w) solid var(--focus); }
+.cg-body { display: grid; gap: 8px; padding-top: 8px; }
+.cg-provenance { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.cg-search {
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--fill-1);
+  color: var(--text);
+  font: inherit;
+}
+.cg-links { display: grid; gap: 4px; }
+.cg-links summary { cursor: pointer; font-weight: 600; }
+.cg-links .cx-note { margin: 0; }
+.cg-list { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; overflow-wrap: anywhere; }
+.cg-links .cg-list { margin-top: 4px; }
+.cg-memory-id { display: block; color: var(--text-2); }

@@ -28,7 +28,7 @@ export interface GitResult {
 export function runGit(
   cwd: string,
   args: string[],
-  opts: { timeoutMs?: number; maxBytes?: number; input?: string; env?: Record<string, string> } = {},
+  opts: { timeoutMs?: number; maxBytes?: number; input?: string; env?: NodeJS.ProcessEnv } = {},
 ): Promise<GitResult> {
   return new Promise((resolve) => {
     const max = opts.maxBytes ?? 16_000_000;

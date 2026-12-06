@@ -50,7 +50,13 @@ async function linkedWorktree(root: string, common: string, worktree: string) {
 export async function projectScope(meta: Pick<SessionMeta, 'cwd' | 'chat' | 'custom'>): Promise<ProjectScope | undefined> {
   if (!meta.cwd || meta.chat || meta.custom) return;
   const cwd = await realpath(meta.cwd);
-  const opts = { timeoutMs: 550, maxBytes: 20_000 };
+  // Project identity follows the checkout attached to the session, even when the process was
+  // launched by a Git command with its own index, worktree or object-store environment.
+  const env: NodeJS.ProcessEnv = { GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1' };
+  for (const key of Object.keys(process.env)) {
+    if (/^git_/i.test(key) && !Object.hasOwn(env, key)) env[key] = undefined;
+  }
+  const opts = { timeoutMs: 550, maxBytes: 20_000, env };
   const git = await runGit(cwd, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir', '--git-dir'], opts);
   if (git.code !== 0) {
     // A failed Git probe must not silently reinterpret a Git store as an unrelated plain folder.
@@ -69,7 +75,7 @@ export async function projectScope(meta: Pick<SessionMeta, 'cwd' | 'chat' | 'cus
   if (ref && !ref.startsWith('refs/heads/')) throw new Error('The current Git branch could not be identified.');
   const head = await runGit(cwd, ['rev-parse', '--verify', '--end-of-options', ref || 'HEAD'], opts);
   if (head.timedOut || head.truncated) throw new Error('The current Git revision could not be identified.');
-  const commitSha = head.code === 0 && /^[a-f\d]{40,64}$/i.test(head.stdout.trim()) ? head.stdout.trim() : '';
+  const commitSha = head.code === 0 && /^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(head.stdout.trim()) ? head.stdout.trim() : '';
   const label = ref ? ref.slice('refs/heads/'.length) : commitSha ? 'detached' : '';
   const primary = path.relative(workDir, repoDir) === '' && path.relative(repoDir, path.join(root, '.git')) === '';
   const shared = primary || await linkedWorktree(root, repoDir, workDir);

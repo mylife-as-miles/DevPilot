@@ -56,6 +56,7 @@ it('registers and executes the actual Claude MCP tools against RelateDB', async 
   const owner = { session: { runtime: () => rt } } as unknown as Parameters<ClaudeProvider['agentOptions']>[1];
   const options = provider.agentOptions(rt.meta, owner);
   expect(options.allowedTools).toContain(knowledgeToolId('remember_project_memory'));
+  expect(options.allowedTools).toContain(knowledgeToolId('search_code_symbols'));
   type Handler = { handler(args: unknown, extra: unknown): Promise<{ content: { text: string }[]; isError: boolean }> };
   const server = options.mcpServers?.sable as unknown as { instance: { _registeredTools: Record<string, Handler> } };
   const tools = server.instance._registeredTools;
@@ -66,6 +67,10 @@ it('registers and executes the actual Claude MCP tools against RelateDB', async 
   expect(JSON.parse(evidence.content[0].text).evidence[0]).toMatchObject({ provider: 'claude', sessionId: rt.id, itemId: 'claude-memory-1' });
   const readOnly = provider.agentOptions({ ...rt.meta, options: { readOnly: true } }, owner);
   expect(readOnly.allowedTools).not.toContain(knowledgeToolId('remember_project_memory'));
+  expect(readOnly.allowedTools).not.toContain(knowledgeToolId('get_code_file'));
+  const plan = provider.agentOptions({ ...rt.meta, mode: 'plan' }, owner);
+  expect(plan.allowedTools).toContain(knowledgeToolId('get_code_file'));
+  expect(plan.allowedTools).not.toContain(knowledgeToolId('remember_project_memory'));
 });
 
 it('registers deterministic Codex tools and executes them through the App session, then augments an independent prompt', async () => {
@@ -113,6 +118,7 @@ it('registers deterministic Codex tools and executes them through the App sessio
   await vi.waitFor(() => expect(threads.has('thread-1')).toBe(true));
   const start = calls.find(call => call.method === 'thread/start')!;
   expect(start.params.dynamicTools).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'remember_project_memory', type: 'function' })]));
+  expect(start.params.dynamicTools).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'search_code_symbols', type: 'function' })]));
   const session = provider.sessions.get('thread-1')!;
   const saved = await session.onRequest('item/tool/call', { tool: 'remember_project_memory', arguments: memory, turnId: 'turn-1', callId: 'call-1' }, 1);
   expect(saved).toMatchObject({ success: true });

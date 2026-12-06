@@ -1,3 +1,4 @@
+import { CodebasePanel } from '@/features/knowledge/CodebasePanel';
 import { MemoryPanel } from '@/features/knowledge/MemoryPanel';
 import { HistoryStatus } from '@/features/session/HistoryStatus';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
@@ -26,7 +27,9 @@ interface Segment {
 
 export function ContextTab({ sessionId, active }: { sessionId: string; active: boolean }) {
   const session = useStore((s) => s.sessions[sessionId]);
-  const branch = useGit(s => s.repos[gitKey(session?.cwd ?? '')]?.status?.branch);
+  const repoKey = gitKey(session?.cwd ?? '');
+  const branch = useGit(s => s.repos[repoKey]?.status?.branch);
+  const gitRevision = useGit(s => s.repos[repoKey]?.rev);
   const caps = useStore((s) => s.data[sessionId]?.caps);
   const reading = useStore(s => !!s.data[sessionId]?.incomplete);
   const provider = session?.provider;
@@ -98,7 +101,10 @@ export function ContextTab({ sessionId, active }: { sessionId: string; active: b
       </div>
     <div className="rail-scroll scroll">
       <div className="rail-stack cx-stack">
-        {!import.meta.env.SABLE_WEB && <MemoryPanel key={JSON.stringify([sessionId, session.cwd, branch])} sessionId={sessionId} active={active} settled={session.usage.turns} />}
+        {!import.meta.env.SABLE_WEB && <>
+          <CodebasePanel key={JSON.stringify([sessionId, session.cwd, branch, 'codebase'])} sessionId={sessionId} active={active} gitRevision={gitRevision} />
+          <MemoryPanel key={JSON.stringify([sessionId, session.cwd, branch, 'memory'])} sessionId={sessionId} active={active} settled={session.usage.turns} />
+        </>}
         {/* One flat list on the panel, no card: the ring and its figure at a heading's size, then the
             categories, the session's figures and the plan's limits as rows of label and figure. */}
         <section className="cx-sec" aria-label="Context window">

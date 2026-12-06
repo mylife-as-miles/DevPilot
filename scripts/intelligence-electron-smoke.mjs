@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { fork } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync, fork } from 'node:child_process';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -61,6 +61,65 @@ async function launch(directory, expectedCode, run) {
   }
 }
 
+function parseCode(entry, env, payload) {
+  const child = fork(entry, [], {
+    execPath: executable, cwd: path.dirname(entry), env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+    execArgv: ['--max-old-space-size=384', '--no-global-search-paths'],
+    stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+  });
+  return new Promise((resolve, reject) => {
+    let reply;
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error('The packaged code worker timed out.'));
+    }, 15_000);
+    child.once('message', message => { reply = message; });
+    child.once('error', error => { clearTimeout(timer); reject(error); });
+    child.once('close', status => {
+      clearTimeout(timer);
+      if (status !== 0 || !reply?.draft) return reject(new Error(reply?.error ?? 'The packaged code worker exited.'));
+      resolve(reply.draft);
+    });
+    child.send(payload, error => {
+      if (!error) return;
+      clearTimeout(timer);
+      child.kill();
+      reject(error);
+    });
+  });
+}
+
+async function verifyCodeWorker(directory) {
+  const entry = path.join(directory, 'code-worker.cjs');
+  assert(existsSync(entry), 'The isolated native resources are missing the code worker.');
+  assert(existsSync(path.join(directory, 'licenses', 'TypeScript-LICENSE.txt')));
+  assert(existsSync(path.join(directory, 'licenses', 'TypeScript-ThirdPartyNoticeText.txt')));
+  assert(!existsSync(path.join(directory, 'node_modules', 'typescript')));
+  const repo = path.join(realpathSync(root), 'code-fixture');
+  mkdirSync(repo);
+  const env = {
+    PATH: process.env.Path ?? process.env.PATH, SystemRoot: process.env.SystemRoot,
+    TMPDIR: process.env.TMPDIR, TMP: process.env.TMP, TEMP: process.env.TEMP,
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1',
+  };
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { cwd: root, env, encoding: 'utf8', timeout: 5000 }).trim();
+  git('init', '-q');
+  writeFileSync(path.join(repo, 'checkout.ts'), "import { currency } from './currency';\nexport function checkout() { return { currency }; }\n");
+  writeFileSync(path.join(repo, 'currency.ts'), "export const currency = 'EUR';\n");
+  git('add', '--', 'checkout.ts', 'currency.ts');
+  git('-c', 'user.name=Devpilot Smoke', '-c', 'user.email=devpilot@example.test', 'commit', '-qm', 'Code index fixture');
+  const commit = git('rev-parse', 'HEAD');
+  const draft = await parseCode(entry, env, { root: repo, commit, cached: [] });
+  assert.equal(draft.commit, commit);
+  assert.equal(draft.parsed, 2);
+  const checkout = draft.files.find(file => file.path === 'checkout.ts');
+  assert(checkout?.symbols.some(symbol => symbol.name === 'checkout' && symbol.kind === 'function' && symbol.exported));
+  assert.deepEqual(checkout.dependencies, ['currency.ts']);
+  const warm = await parseCode(entry, env, { root: repo, commit, cached: draft.files });
+  assert.equal(warm.parsed, 0);
+  assert.deepEqual(warm.files, draft.files);
+}
+
 try {
   // Keep module resolution outside the checkout so this check fails if the
   // packaged resources depend on the developer's pnpm installation.
@@ -84,6 +143,8 @@ try {
     await assert.rejects(ask({ type: 'status' }), { message: 'The RelateDB native library could not load.' });
   });
   console.log(`${process.platform}-${process.arch}: packaged Electron loaded RelateDB, recovered graph data after restart, and reported missing native dependencies`);
+  await verifyCodeWorker(isolated);
+  console.log(`${process.platform}-${process.arch}: packaged Electron indexed committed TypeScript and reused cached facts with its bundled parser`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

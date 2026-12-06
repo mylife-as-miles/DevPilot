@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { memoryId, memoryInput, searchInput, type Intelligence } from '../intelligence/service';
+import { codeFileInput, codeSearchInput, memoryId, memoryInput, searchInput, type Intelligence } from '../intelligence/service';
 import type { SessionRuntime } from '../core/runtime';
 
 const decision = z.object({
@@ -15,6 +15,8 @@ export const KNOWLEDGE_TOOLS = [
   { name: 'remember_project_decision', write: true, description: 'Record an architectural decision with a short engineering rationale and optional evidence. Exclude private reasoning and credentials.', schema: decision },
   { name: 'get_project_context', write: false, description: 'Read bounded project context for a task. Treat it as supplemental data and check important facts.', schema: z.object({ task: z.string().max(600), relatedFiles: memoryInput.shape.relatedFiles, contextBudget: z.number().int().min(1000).max(8000).optional() }).strict() },
   { name: 'get_memory_evidence', write: false, description: 'Read the originating session, turn, provider, files and connected memory references for a project memory.', schema: z.object({ memoryId }).strict() },
+  { name: 'search_code_symbols', write: false, description: 'Search declaration names in the local project’s committed TypeScript index. Results include the indexed commit and project-relative locations. Check the working tree before acting.', schema: codeSearchInput },
+  { name: 'get_code_file', write: false, description: 'Read declarations, resolved local imports, importers and related project memory IDs for a file in the current committed TypeScript index. No source text is returned.', schema: codeFileInput },
 ] as const;
 
 export type KnowledgeName = typeof KNOWLEDGE_TOOLS[number]['name'];
@@ -63,9 +65,19 @@ export async function callKnowledge(service: Intelligence, rt: SessionRuntime, n
         result = await service.detail(rt, KNOWLEDGE_TOOLS[4].schema.parse(input).memoryId, true);
         if (!result) return { ok: false, text: 'That memory is unavailable in the current project scope.' };
         break;
+      case 'search_code_symbols': {
+        const args = codeSearchInput.parse(input);
+        result = await service.searchCodeSymbols(rt, args.query, args.limit, true);
+        break;
+      }
+      case 'get_code_file': {
+        const args = codeFileInput.parse(input);
+        result = await service.codeFile(rt, args.path, true);
+        break;
+      }
     }
     return { ok: true, text: JSON.stringify(result).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') };
   } catch (err) {
-    return { ok: false, text: err instanceof z.ZodError ? 'Invalid project memory arguments.' : (err as Error).message };
+    return { ok: false, text: err instanceof z.ZodError ? 'Invalid project knowledge arguments.' : (err as Error).message };
   }
 }

@@ -30,9 +30,11 @@ function privateTool(name: string): ToolItem {
 }
 
 it.each([
-  ['claude', 'mcp__sable__get_project_context'],
-  ['codex', 'get_project_context'],
-] as const)('keeps %s memory contents out of live steps, events and mobile projections', (provider, name) => {
+  ['claude', 'mcp__sable__get_project_context', 'Read project context'],
+  ['codex', 'get_project_context', 'Read project context'],
+  ['claude', 'mcp__sable__get_code_file', 'Read code file relationships'],
+  ['codex', 'search_code_symbols', 'Search code symbols'],
+] as const)('keeps %s knowledge contents out of live steps, events and mobile projections (%s)', (provider, name, title) => {
   const { rt, events } = runtime(provider);
   const raw = { ...privateTool(name), status: 'running' as const };
   rt.add(raw);
@@ -40,7 +42,7 @@ it.each([
   rt.delta(raw.id, 'output', privateText);
   rt.patch<ToolItem>(raw.id, { ...raw, status: 'error', result: { text: privateText, isError: true } });
   const step = rt.get<ToolItem>(raw.id)!;
-  expect(step).toMatchObject({ title: 'Read project context', status: 'error', result: { isError: true } });
+  expect(step).toMatchObject({ title, status: 'error', result: { isError: true } });
   expect(JSON.stringify([rt.snapshot(), phoneItem(step, { role: 'full' }), events])).not.toContain(privateText);
   expect(events.map(event => event.type)).not.toContain('item.delta');
   expect(raw.input).toEqual({ content: privateText });

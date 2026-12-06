@@ -18,4 +18,12 @@ export function registerIntelligence(app: App) {
     await service.clear(app.runtime(sessionId));
     return { ok: true };
   });
+  app.register('codebase.status', ({ sessionId }) => service.codeStatus(app.runtime(sessionId)));
+  app.register('codebase.build', ({ sessionId }) => service.buildCodeIndex(app.runtime(sessionId)));
+  app.register('codebase.search', ({ sessionId, query, limit }) => service.searchCodeSymbols(app.runtime(sessionId), query, limit));
+  app.register('codebase.file', ({ sessionId, path }) => service.codeFile(app.runtime(sessionId), path));
+  app.register('codebase.clear', ({ sessionId, confirm }) => {
+    if (confirm !== true) throw new Error('Confirm removing this codebase index.');
+    return service.clearCodeIndex(app.runtime(sessionId));
+  });
 }

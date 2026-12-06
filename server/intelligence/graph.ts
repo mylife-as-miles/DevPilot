@@ -1,5 +1,7 @@
 import type { Connection, ParamValue } from '@relate/relate';
+import type { CodeFileFacts, CodeFileView, CodeIndexDraft, CodeIndexSummary, CodeSymbolMatch } from '../../shared/codebase';
 import type { MemoryDetail, MemoryEvidence, MemoryInput, MemoryMatch, ProjectMemory } from '../../shared/intelligence';
+import { CodeGraph } from './code-graph';
 import { digest, visibleText, type ProjectScope } from './scope';
 import { RELATE_VERSION, SCHEMA } from './schema';
 
@@ -46,12 +48,19 @@ export type GraphRequest =
   | { type: 'search'; terms: string[]; files: string[]; kinds: string[]; provider: string; limit: number; inactive: boolean }
   | { type: 'detail'; id: string }
   | { type: 'change'; id: string; action: 'confirm' | 'archive' | 'forget' | 'dispute'; evidence?: MemoryEvidence }
-  | { type: 'clear'; at?: number };
+  | { type: 'clear'; at?: number }
+  | { type: 'code.inventory' }
+  | { type: 'code.save'; draft: CodeIndexDraft }
+  | { type: 'code.status' }
+  | { type: 'code.symbols'; query: string; limit: number }
+  | { type: 'code.file'; path: string }
+  | { type: 'code.clear' };
 
 export type SavedMemory = { id: string; disposition: 'created' | 'merged' | 'superseded' };
 export type GraphStats = { total: number; providers: string[]; version: string; schema: number };
 export type ClearEpoch = { clearEpoch: number };
-export type GraphResult = SavedMemory | GraphStats | ClearEpoch | MemoryMatch[] | MemoryDetail | null;
+export type GraphResult = SavedMemory | GraphStats | ClearEpoch | MemoryMatch[] | MemoryDetail |
+  CodeFileFacts[] | CodeIndexSummary | CodeSymbolMatch[] | CodeFileView | null;
 
 type Params = Record<string, ParamValue>;
 const SCOPE = `(m.scope = 'project' OR (m.scope = 'branch' AND m.branchKey = $branchKey)
@@ -88,6 +97,10 @@ export class ProjectGraph {
     }
   }
 
+  private code() {
+    return new CodeGraph(this.db, this.scope);
+  }
+
   async execute(request: GraphRequest): Promise<GraphResult> {
     switch (request.type) {
       case 'status': {
@@ -108,11 +121,18 @@ export class ProjectGraph {
           clearEpoch: clearEpoch + 1, clearedAt: Math.max(clearedAt, request.at ?? Date.now()),
         });
         await this.query('MATCH (m:Memory) MERGE (:Forgotten {id: m.id})');
-        for (const label of ['Evidence', 'Memory', 'Task', 'Session', 'Agent', 'File', 'Commit', 'Term']) {
+        for (const label of ['Evidence', 'Memory', 'Task', 'Session', 'Agent', 'Commit', 'Term']) {
           await this.query(`MATCH (n:${label}) DETACH DELETE n`);
         }
+        await this.code().pruneFiles();
         return null;
       });
+      case 'code.inventory': return this.code().inventory();
+      case 'code.save': return this.atomic(() => this.code().save(request.draft));
+      case 'code.status': return this.code().status();
+      case 'code.symbols': return this.code().symbols(request.query, request.limit);
+      case 'code.file': return this.code().file(request.path, SCOPE);
+      case 'code.clear': return this.atomic(() => this.code().clear());
     }
   }
 

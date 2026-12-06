@@ -6,6 +6,8 @@ const TITLES = {
   remember_project_decision: 'Save a project decision',
   get_project_context: 'Read project context',
   get_memory_evidence: 'Read memory evidence',
+  search_code_symbols: 'Search code symbols',
+  get_code_file: 'Read code file relationships',
 } as const;
 
 const MCP_PREFIX = 'mcp__sable__';
@@ -18,6 +20,6 @@ export function projectMemoryToolTitle(name: unknown, provider: ProviderId): str
 
 export function projectMemoryToolResult(isError: boolean): ToolResult {
   return isError
-    ? { isError: true, text: 'Project memory operation failed.' }
-    : { text: 'See Project memory for details.' };
+    ? { isError: true, text: 'Project knowledge operation failed.' }
+    : { text: 'See the Context panel for details.' };
 }

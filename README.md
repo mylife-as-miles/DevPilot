@@ -36,6 +36,8 @@ The project opts in before capture or retrieval. You can search by category or a
 
 Run `pnpm intelligence:demo` for a repeatable Claude-to-Codex and Codex-to-Claude transfer through real local RelateDB. [Demonstration and desktop walkthrough](docs/intelligence/DEMO.md)
 
+Open **Context → Codebase graph** to index committed TypeScript declarations and local imports. Search symbols, trace a file's imports and importers, and find related project memories in the same local graph. [Codebase graph setup and limits](docs/intelligence/CODEBASE.md)
+
 ## Everything else
 
 Review comments on diffs: comment on lines in the Changes tab or an edit step, then send all of them to the agent as one review.
