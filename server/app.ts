@@ -3791,19 +3791,25 @@ export class App {
       if (!check() || rt.queue.length) return false;
       if (!info?.installed || !info.auth.loggedIn || info.auth.checking || isApiKeyAuth(info.auth) || info.problem) continue;
       const key = accountKey(provider, accountId);
-      const windows = this.limitsCache.get(key) ?? info.accounts?.find(account => account.id === accountId)?.limits ?? [];
+      const reading = await boundedBy(this.readLimits(provider, accountId, 'fresh', { requested: true, quiet: true }).catch(() => undefined), 1800, undefined);
+      if (!check() || rt.queue.length) return false;
+      if (!reading?.fresh) continue;
+      const windows = this.limitsPartial.has(key) ? mergeWindows(this.limitsCache.get(key) ?? [], reading.limits) : reading.limits;
       const model = keeps ? saved.model : this.store.state.settings.defaultModels[provider];
       const now = Date.now();
-      const full = windows.some(window => window.percent >= 100 && !(window.resetsAt && window.resetsAt <= now) && (!model || windowForModel(window, model)));
-      if (runningOnCredits(this.limitsMeta.get(key)) || capReached(windows, this.capOf(provider, accountId), model, now) ||
-          !readingShowsRoom({ fresh: windows.length > 0, limits: windows, model, now, full })) continue;
+      const full = atCap(windows, now, model) || !!capReached(windows, this.capOf(provider, accountId), model, now);
+      const available = () => (this.signInGen.get(key) ?? 0) === reading.signIn && !runningOnCredits(this.limitsMeta.get(key)) &&
+        !capReached(this.limitsCache.get(key) ?? windows, this.capOf(provider, accountId), model);
+      if (!available() || !readingShowsRoom({ fresh: reading.fresh, limits: reading.limits, model, now, full })) continue;
       let result;
       try {
-        result = await this.switchAgent(rt, provider, { accountId, limit: true, canSwitch: check });
+        result = await this.switchAgent(rt, provider, { accountId, limit: true, canSwitch: () => check() && available() });
       } catch { return false; }
       if (!result.ok) return false;
       const valid = this.stopsOf(rt) === stopped && !rt.stopRequested && this.sessions.get(rt.id) === rt;
-      if (valid && policy.continueAfterLimit && !rt.queue.length && (rt.meta.accountId ?? DEFAULT_ACCOUNT) === accountId) {
+      const current = valid && policy.continueAfterLimit ? await this.intelligence.handover.automatic(rt) : undefined;
+      if (current?.continueAfterLimit && current.fallbackProviders?.includes(provider) && this.stopsOf(rt) === stopped && !rt.stopRequested &&
+          available() && !rt.queue.length && (rt.meta.accountId ?? DEFAULT_ACCOUNT) === accountId) {
         await this.resumeRefused(rt, 'summary', notice.id, true, true).catch(() => {});
       }
       return true;

@@ -364,6 +364,7 @@ export class IntelligentHandover {
     if (!this.enabled || this.closed) return;
     return bounded(650, async deadline => {
       const resolved = await this.resolve(rt, false, false, true, deadline);
+      if (reason === 'limit' && (to === 'demo' || !resolved.policy.fallbackProviders?.includes(to))) return;
       let { task, checkpoint, transfers } = await this.read(rt, resolved);
       const interrupted = transfers.find(row => row.state === 'offering' && !this.offers.has(row.id));
       if (interrupted) await this.change(rt, resolved, interrupted.id, ['offering'], 'uncertain', interrupted.submissionId);
