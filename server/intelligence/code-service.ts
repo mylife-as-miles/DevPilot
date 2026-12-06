@@ -170,16 +170,18 @@ export class CodeIntelligence {
 
   private policy(scope: ProjectScope): CodeIndexPolicy { return this.cache[scope.id] ?? { ...DEFAULT_CODE_POLICY }; }
 
-  private async resolve(rt: SessionRuntime, agent = false): Promise<Scoped> {
+  private async resolve(rt: SessionRuntime, agent = false, deadline?: () => void): Promise<Scoped> {
     const checkSession = this.guard(rt, agent);
     const check = () => {
       checkSession();
       if (this.closed || !this.isCurrent(rt)) throw new Error('The codebase session is no longer attached.');
     };
     check();
+    deadline?.();
     const scope = await projectScope(rt.meta);
     if (!scope?.git || !scope.commitSha) throw new Error('Choose a Git project with a committed revision to index its code.');
     check();
+    deadline?.();
     await this.policies();
     check();
     this.checkout.set(rt, { cwd: rt.meta.cwd, root: scope.root });
@@ -576,7 +578,7 @@ export class CodeIntelligence {
   }
 
   private async promptContext(rt: SessionRuntime, candidates: ReturnType<typeof codeContextCandidates>, checkDeadline: () => void): Promise<ContextResult | undefined> {
-    const scoped = await this.resolve(rt, true);
+    const scoped = await this.resolve(rt, true, checkDeadline);
     const { scope } = scoped;
     const checkAccess = () => {
       this.allowed(scoped);
@@ -584,7 +586,10 @@ export class CodeIntelligence {
     };
     const check = () => { checkDeadline(); checkAccess(); };
     check();
-    const current = () => this.query<CodeGenerationSummary | null>(scope, { type: 'code.semanticStatus', mode: 'committed' }, check);
+    const current = () => {
+      check();
+      return this.query<CodeGenerationSummary | null>(scope, { type: 'code.semanticStatus', mode: 'committed' }, check);
+    };
     const index = await current();
     check();
     if (!index?.complete || this.stale(scoped, 'committed', index)) return;

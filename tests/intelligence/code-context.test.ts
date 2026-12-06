@@ -5,7 +5,11 @@ import path from 'node:path';
 import { expect, it } from 'vitest';
 import { SessionRuntime } from '../../server/core/runtime';
 import { CODE_CONTEXT_BYTES, codeContextCandidates } from '../../server/intelligence/code-context';
+import { CodeIntelligence } from '../../server/intelligence/code-service';
+import type { GraphRequest, GraphResult } from '../../server/intelligence/graph';
+import type { ProjectScope } from '../../server/intelligence/scope';
 import { Intelligence } from '../../server/intelligence/service';
+import type { CodeGenerationSummary } from '../../shared/code-intelligence';
 
 it('selects bounded relative file references or the strongest symbol terms', () => {
   expect(codeContextCandidates('Update `src/quote.ts`, src/types.d.ts and ./more.jsx.')).toEqual({
@@ -68,3 +72,48 @@ it('delivers code only after opt-in from a current committed generation and dedu
     try { await service.dispose(); } finally { await rm(folder, { recursive: true, force: true }); }
   }
 }, 20_000);
+
+it('lets a prompt proceed before a slow lookup completes and seals all later context queries', async () => {
+  const folder = await mkdtemp(path.join(os.tmpdir(), 'devpilot-code-context-timeout-'));
+  const cwd = path.join(folder, 'checkout');
+  const requests: string[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  let slow = false;
+  const query = async <T extends GraphResult>(scope: ProjectScope, operation: GraphRequest): Promise<T> => {
+    requests.push(operation.type);
+    if (operation.type !== 'code.semanticStatus') return null as T;
+    if (slow) await pending;
+    const index: CodeGenerationSummary = {
+      generation: 'generation', commit: scope.commitSha, mode: 'committed', fingerprint: '1'.repeat(64),
+      complete: true, files: 1, parsed: 1, symbols: 1, edges: 0, unresolved: 0, reused: 0, changes: 0,
+      excluded: {}, languages: ['typescript'], indexedAt: Date.now(),
+    };
+    return index as T;
+  };
+  const service = new CodeIntelligence(path.join(folder, 'profile', 'intelligence'), query, () => () => {},
+    () => {}, () => true, () => false);
+
+  try {
+    await mkdir(cwd);
+    execFileSync('git', ['init', '-qb', 'main', cwd], { stdio: 'ignore' });
+    execFileSync('git', ['-C', cwd, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+      '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { stdio: 'ignore' });
+    const rt = new SessionRuntime({
+      cwd, provider: 'demo', id: 'deadline', title: 'Deadline', titleSource: 'user', model: 'demo', mode: 'default',
+      status: 'idle', createdAt: 1, updatedAt: 1, usage: { inputTokens: 0, outputTokens: 0, turns: 0 },
+    }, () => {}, () => {});
+    await service.configure(rt, { context: true });
+    requests.length = 0;
+    slow = true;
+    expect(await service.beforePrompt(rt, 'Inspect src/file.ts.')).toBeUndefined();
+    expect(requests).toEqual(['code.semanticStatus']);
+    release();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(requests).toEqual(['code.semanticStatus']);
+  } finally {
+    release();
+    await service.dispose();
+    await rm(folder, { recursive: true, force: true });
+  }
+});
