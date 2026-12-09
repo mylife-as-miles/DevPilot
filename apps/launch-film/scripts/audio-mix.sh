@@ -10,6 +10,10 @@
 #   scripts/audio-mix.sh --fx            rebuild the effect palette first (audio/gen/fx), then the mix
 #   scripts/audio-mix.sh --takes         make the Stable Audio takes that are missing, rank them, then the mix
 #                                        (heavy: run under the shared lock, minutes)
+#   scripts/audio-mix.sh --produce       make the missing Stable Audio chunks of the produced layers (the harmony,
+#                                        then the claps, hats and shakers) for the current score, then the mix
+#                                        (heavy: under the shared lock, about 5 minutes a group when all are missing;
+#                                        without them the mix plays the code layers and says so)
 #
 # Needs the earshot venv's Python (numpy, scipy, numba, soundfile, earshot) and ffmpeg. Nothing is installed.
 set -euo pipefail
@@ -22,6 +26,7 @@ for a in "$@"; do
   case "$a" in
     --fx) "$PY" audio/tools/fx.py ;;
     --takes) flock "$LOCK" "$PY" audio/tools/gen.py make && flock "$LOCK" "$PY" audio/tools/gen.py check ;;
+    --produce) for g in produce produce_beat; do flock "$LOCK" nice -n 5 "$PY" audio/tools/produce.py make --group "$g"; done ;;
     --look) look=1; args+=(--stems) ;;
     *) args+=("$a") ;;
   esac

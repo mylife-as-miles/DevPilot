@@ -389,7 +389,9 @@ def main():
     y, rep = master(mix, plan)
     os.makedirs(OUT, exist_ok=True)
     wav = os.path.join(OUT, 'mix.wav' if not a.no_fx else 'music.wav')
-    sf.write(wav, y.astype(np.float32), SR, subtype='PCM_24')
+    part = wav + '.part'  # the render may be reading the old one: replace it in one step
+    sf.write(part, y.astype(np.float32), SR, subtype='PCM_24', format='WAV')
+    os.replace(part, wav)
     meas = ebur128(wav)
     tail = y[S.n(plan['master']['silent_from']):]
     report = {

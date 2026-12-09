@@ -100,3 +100,21 @@ export function cellsByRank(rows: readonly string[]): string[] {
 export function cellsPath(rows: readonly string[]): string {
   return cellsByRank(rows).join('');
 }
+
+/**
+ * The grid drawn `size` px wide as `cellsByRank` gives it, in px, each cell's edges on whole device
+ * pixels (`scale` device pixels to a px): the cells of a row are as wide as the device allows, never
+ * a seam or an overlap between them, and the grid's outer edges are the box's.
+ */
+export function cellsByRankAt(rows: readonly string[], size: number, scale = 1): string[] {
+  const n = rows.length;
+  const k = scale > 0 ? scale : 1;
+  const edge = (i: number) => +(Math.round((i * size * k) / n) / k).toFixed(4);
+  return cellsByRank(rows).map((d) =>
+    d.replace(/M(\d+) (\d+)h1v1h-1z/g, (_, c: string, r: string) => {
+      const x0 = edge(+c);
+      const y0 = edge(+r);
+      return `M${x0} ${y0}H${edge(+c + 1)}V${edge(+r + 1)}H${x0}Z`;
+    }),
+  );
+}

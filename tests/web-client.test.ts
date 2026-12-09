@@ -1,7 +1,8 @@
 import { inflateSync } from 'node:zlib';
 import { expect, it } from 'vitest';
 import { WEB_METHODS } from '../shared/protocol';
-import { crc32, faviconSvg, iconPng, manifest, MARK } from '../mobile/web-icons';
+import { crc32, faviconSvg, iconBox, iconPng, manifest } from '../mobile/web-icons';
+import { markCoverage } from '../src/art/mark-shape';
 import { cleanDeviceName, deviceLabel } from '../mobile/src/web/device';
 import { mayCall } from '../mobile/src/web/allow';
 import { knownMode } from '../mobile/src/web/modes';
@@ -70,22 +71,35 @@ function readPng(png: Buffer) {
   return { w, h, depth: chunks.IHDR[8], colour: chunks.IHDR[9], end: 'IEND' in chunks, px };
 }
 
-it('draws the Home Screen icons from the mark: crisp cells, ivory on ink, two cells left out', () => {
+it('draws the Home Screen icons from the mark: ivory on ink, where the vector covers each pixel', () => {
   for (const size of [180, 192, 512]) {
     const p = readPng(iconPng(size));
     expect([p.w, p.h, p.depth, p.colour, p.end]).toEqual([size, size, 8, 2, true]);
-    const cell = Math.round((size * 0.44) / 4), at = Math.round((size - cell * 4) / 2);
-    const centre = (c: number, r: number) => p.px(at + c * cell + (cell >> 1), at + r * cell + (cell >> 1));
     expect(p.px(0, 0)).toEqual([7, 7, 8]);
-    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++)
-      expect(centre(c, r), `${size} ${c},${r}`).toEqual(MARK.some(([x, y]) => x === c && y === r) ? [242, 241, 238] : [7, 7, 8]);
+    const { scale, x, y } = iconBox(size);
+    // Pixels the mark covers wholly are ivory, pixels it leaves are ink, on a coarse walk over the icon.
+    let ivory = 0;
+    for (let py = 0; py < size; py += 7) {
+      for (let px = 0; px < size; px += 7) {
+        const a = markCoverage((px - x) / scale, (py - y) / scale, 1 / scale, undefined, 4);
+        if (a === 1) {
+          expect(p.px(px, py), `${size} ${px},${py}`).toEqual([242, 241, 238]);
+          ivory++;
+        } else if (a === 0) expect(p.px(px, py), `${size} ${px},${py}`).toEqual([7, 7, 8]);
+      }
+    }
+    expect(ivory).toBeGreaterThan(50);
+    // The visor is open: its middle, left of the code, shows the ink.
+    expect(p.px(Math.round(x + 27 * scale), Math.round(y + 53 * scale))).toEqual([7, 7, 8]);
   }
-  expect(MARK).toHaveLength(14);
 });
 
 it('gives the favicon as SVG and a standalone manifest', () => {
   const svg = faviconSvg();
-  expect(svg.match(/<rect /g)).toHaveLength(15);
+  // The ink tile and the mark's three paths (antennae and ears, the head round its visor, the code).
+  expect(svg.match(/<rect /g)).toHaveLength(1);
+  expect(svg.match(/<path /g)).toHaveLength(3);
+  expect(svg).toContain('fill-rule="evenodd"');
   expect(svg).not.toMatch(/<script|href=|on\w+=/i);
   const m = JSON.parse(manifest());
   expect(m).toMatchObject({ name: 'Devpilot', display: 'standalone', start_url: '/', scope: '/' });

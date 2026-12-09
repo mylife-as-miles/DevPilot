@@ -6,7 +6,7 @@
 // Dock at the same size as every other app. Each size is drawn at its own pixel size in headless Edge (or Chrome)
 // through playwright-core, the same way scripts/shot.mjs launches it.
 //
-// The mark is the robot's head of brand/README.md (the same numbers as src/art/mark-shape.ts): at
+// The mark is the robot's head of brand/README.md (scripts/mark-paths.mjs, src/art/mark-shape.ts): at
 // 32 px and below its small weight (heavier antennae, a bolder `</>`), as brand/devpilot-icon-small.svg.
 // It stands on the plate where the brand icon puts it (76% of the plate, 84% for the small weight).
 // Every size is hinted lightly: the head's outline lands on whole pixels (its width and height a
@@ -20,18 +20,16 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { CODE, EARS, HEAD, WEIGHT } from './mark-paths.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'build');
 const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 
-/** The mark's paths in its 100-unit box (src/art/mark-shape.ts: MARK_HEAD_PATH, the ears, the antennae, MARK_CODE_PATH). */
-const HEAD = 'M35.7 25.8H64.3A20 20 0 0 1 84.3 45.8V67.2A20 20 0 0 1 64.3 87.2H35.7A20 20 0 0 1 15.7 67.2V45.8A20 20 0 0 1 35.7 25.8ZM38.7 37.1H61.3A16.4 16.4 0 0 1 77.7 53.5V54.4A16.4 16.4 0 0 1 61.3 70.8H38.7A16.4 16.4 0 0 1 22.3 54.4V53.5A16.4 16.4 0 0 1 38.7 37.1Z';
-const EARS = 'M14.2 40.6H10.8A3.4 3.4 0 0 0 7.4 44V62.5A3.4 3.4 0 0 0 10.8 65.9H14.2ZM85.8 40.6H89.2A3.4 3.4 0 0 1 92.6 44V62.5A3.4 3.4 0 0 1 89.2 65.9H85.8Z';
-const CODE = 'M39.9 47 32.3 53.4 39.9 59.8M53.8 46.3 47 61.4M60.1 47 67.7 53.4 60.1 59.8';
-const WEIGHT = {
-  regular: { antennae: 'M25.3 16H27.7V28H25.3ZM22.1 13.6A4.4 4.4 0 1 1 30.9 13.6A4.4 4.4 0 1 1 22.1 13.6ZM72.3 16H74.7V28H72.3ZM69.1 13.6A4.4 4.4 0 1 1 77.9 13.6A4.4 4.4 0 1 1 69.1 13.6Z', stroke: 3.6, share: 0.76, dy: 1 },
-  small: { antennae: 'M24.7 16H28.3V28H24.7ZM21.3 13.6A5.2 5.2 0 1 1 31.7 13.6A5.2 5.2 0 1 1 21.3 13.6ZM71.7 16H75.3V28H71.7ZM68.3 13.6A5.2 5.2 0 1 1 78.7 13.6A5.2 5.2 0 1 1 68.3 13.6Z', stroke: 5, share: 0.84, dy: 1 },
+/** The mark's weights, and where the brand icon puts each on its plate (share of the plate, a unit low). */
+const PLACE = {
+  regular: { ...WEIGHT.regular, share: 0.76, dy: 1 },
+  small: { ...WEIGHT.small, share: 0.84, dy: 1 },
 };
 /** The head's box in the mark's units: the outline the hinting puts on whole pixels. */
 const HEAD_BOX = { x: 15.7, y: 25.8, w: 68.6, h: 61.4 };
@@ -76,7 +74,7 @@ function pixels(rows) {
  * the plate, the small weight at 32 px and below, hinted so the head's outline is on whole pixels.
  */
 function mark(size, px, py, side, exact = false) {
-  const w = size <= 32 ? WEIGHT.small : WEIGHT.regular;
+  const w = size <= 32 ? PLACE.small : PLACE.regular;
   const k = (side * w.share) / 100;
   // The brand icon centres the mark's box on the plate, one unit low (the antennae weigh less than the chin).
   const cx = px + side / 2;

@@ -168,7 +168,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 90,
+    "frames": 67,
     "about": "Before and after: the Demo agent (as Claude Code) restyled a real local page; Devpilot captured it headless before the first edit and after the turn, outlined what changed, and the slider compares them.",
     "regions": {
       "focus": [
@@ -185,7 +185,7 @@
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "Before / after at rest, the handle at a third: the new heading and accent on its right, the old page on its left, the five changed areas outlined.",
+    "about": "Before / after at rest, the handle just past the old heading: the old page (blue) on its left, the new heading and accent (orange) on its right, the five changed areas outlined.",
     "regions": {
       "focus": [
         160,

@@ -1,6 +1,6 @@
 import { useMemo, type CSSProperties } from 'react';
 import type { ProviderId } from '@shared/protocol';
-import { BAYER4, cellsByRank, MARK_16 } from './mark-cells';
+import { BAYER4, cellsByRankAt, MARK_16 } from './mark-cells';
 import { MARK_CODE_PATH, MARK_EARS_PATH, MARK_HEAD_PATH, MARK_WEIGHT, MARK_WEIGHT_SMALL, markAntennaePath } from './mark-shape';
 import './art.css';
 
@@ -33,7 +33,6 @@ export function MarkBody({ small }: { small: boolean }) {
   );
 }
 
-const RANKS = cellsByRank(MARK_16);
 /** The antenna tips (the balls' centres) in the 100-unit box, for the keystroke echo. */
 const TIPS = [
   [26.5, 13.6],
@@ -129,16 +128,7 @@ function deviceScale() {
  * device pixel (cells of 2 or 3 device pixels at home's 36 px: never a half pixel, never a seam).
  */
 function rankPaths(size: number) {
-  const k = deviceScale();
-  const n = MARK_16.length;
-  const edge = (i: number) => Math.round((i * size * k) / n) / k;
-  return RANKS.map((d) =>
-    d.replace(/M(\d+) (\d+)h1v1h-1z/g, (_, c: string, r: string) => {
-      const x0 = edge(+c);
-      const y0 = edge(+r);
-      return `M${x0} ${y0}H${edge(+c + 1)}V${edge(+r + 1)}H${x0}Z`;
-    }),
-  );
+  return cellsByRankAt(MARK_16, size, deviceScale());
 }
 
 export function LogoMark({ size = 22, className, cells = false }: { size?: number; className?: string; cells?: boolean }) {

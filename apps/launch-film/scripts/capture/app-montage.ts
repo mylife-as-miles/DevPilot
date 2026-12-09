@@ -602,12 +602,12 @@ async function web() {
       await sleep(300);
       const t0 = Date.now();
       await sleep(250);
-      await drag(0.86, 0.14, 26, 20);
+      await drag(0.86, 0.05, 26, 20);
       await sleep(900);
       await rec.stop();
       const n = rec.cut('app-m-compare', { from: t0, maxS: 3 });
       await record({ name: 'app-m-compare', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: n, about: 'Before and after: the Demo agent (as Claude Code) restyled a real local page; Devpilot captured it headless before the first edit and after the turn, outlined what changed, and the slider compares them.', regions: { focus: d } });
-      await drag(0.14, 0.22, 6, 16);
+      await drag(0.05, 0.22, 6, 16);
       await sleep(700);
       await still(page, 'app-m-compare-still');
       await record({ name: 'app-m-compare-still', kind: 'still', w: W, h: H, scale: SCALE, about: 'Before / after at rest, the handle just past the old heading: the old page (blue) on its left, the new heading and accent (orange) on its right, the five changed areas outlined.', regions: { focus: d } });

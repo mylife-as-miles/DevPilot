@@ -35,9 +35,21 @@ peak (84), and at the end they rise once more and the fifth lands with the last 
 | montage 90-108 | The fastest part: sixteenths, rolling bass, chopped keys, glitch slices every second bar, a riser and a stop into 108 |
 | end 108-116 | The end card's hit, Dm9 then Bbmaj9, the nodes rise and land on a D minor add9 hit at 113 (`music.end_button`), ringing into the fade (114.7-115.5); the last 0.5 s is digital silence |
 
-Drums, pulse and bass are synthesized in code, on the grid to the sample. Stable Audio 3.0 Small (local, through
-audio.cpp) made the textures: the boom under hits, the risers into drops, the reverse swells, the montage's glitch
-slices, the open's room tone, a shimmer. Each take was ranked by earshot against its description
+Everything is written in code on the grid. The kick, sub, bass and pulse stay as synthesized, on the grid to the
+sample. The rest is then played again by Stable Audio 3.0 Small Music (local, through audio.cpp) with the code layers
+as init audio (`audio/tools/produce.py`): the pads, keys, arp, plucks and lead at noise 0.4 (`plan.json` `produce`),
+the claps, hats, shaker, rim and crash at 0.3 (`produce_beat`), in 16 s chunks crossfaded over 1 s, each matched to
+its input's loudness. The point is the sound: earshot's realness model reads every code stem as code-synthesized
+(p_real 0.01 to 0.18; the drum sections as "a basic drum machine loop") and the first mix at 0.23. The re-render keeps
+the score: chords per bar correlate 0.97 (median) with the code layers, onsets 2.7 ms median and 5.3 ms at the 90th
+percentile apart (the detector's step is 2.7 ms), no chunk needed shifting. A noise level of 0.55 sounded more
+produced to the model (0.75 against 0.61 at 0.35 on the app section) but lost the chords (0.46 to 0.9 per bar), so
+0.4. The chunks are named by the hash of their input, so a change of the score or the timeline asks for new ones:
+until they are made (`flock <lock> $PY audio/tools/produce.py make [--group produce_beat]`, about 35 s a chunk,
+8 chunks a group) the mix plays the code layers and `mix.json` and the console say so.
+
+Stable Audio 3.0 Small SFX made the textures: the boom under hits, the risers into drops, the reverse swells, the
+montage's glitch slices, the open's room tone, a shimmer. Each take was ranked by earshot against its description
 (`audio/check.json`, all "strong").
 
 ## Sound design
@@ -47,7 +59,7 @@ slices, the open's room tone, a shimmer. Each take was ranked by earshot against
   Optional fields a scene may add: `x` (pixels, 0-1920: the effect is panned with it), `gain` (dB, added),
   `sound` (a palette name from `plan.json` `fx.palette`, to force one sound).
 - Each kind has a small palette that alternates (`fx.kinds.<kind>.sounds`): drop a sub drop; impact a gated impact
-  or the boom; build earshot's granular shimmer or the Stable Audio shimmer; whoosh a fast whoosh or a soft swish;
+  (the Stable Audio boom is kept for the score's own hits); build earshot's granular shimmer or the Stable Audio shimmer; whoosh a fast whoosh or a soft swish;
   hairline a thin rising air stroke or a bright swish; node a pitched blip (D, F, G, A, C in the sixth octave);
   caption a tiny dither burst or a soft tick; tick a soft click or a domino tick; cut a flick.
 - A burst of `build` points closer than 0.15 s (the mark's 14 cells) is a run: its first point plays the build
@@ -77,6 +89,4 @@ ebur128.
 
 ## Left open
 
-- `design/sync-relate.json` is not written yet: the four chapters and the graph have the score's lifts and hits but
-  no effects of their own. Run `scripts/audio-mix.sh` once it exists.
 - The send's impact at 26.25 is the story scene's guess until the `app-send` capture exists.

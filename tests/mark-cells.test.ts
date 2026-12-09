@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BAYER4, cellMask, cellsByRank, cellsPath, MARK_16, MARK_32 } from '../src/art/mark-cells';
-import { markCoverage, markInk, MARK_WEIGHT } from '../src/art/mark-shape';
+import { BAYER4, cellMask, cellsByRank, cellsByRankAt, cellsPath, MARK_16, MARK_32 } from '../src/art/mark-cells';
+import { MARK_CODE_PATH, MARK_EARS_PATH, MARK_HEAD_PATH, markAntennaePath, markCoverage, markInk, MARK_WEIGHT, MARK_WEIGHT_SMALL } from '../src/art/mark-shape';
 
 /** How much of each cell of an n x n grid over the 100-unit box the vector mark covers. */
 function coverage(n: number): Float64Array {
@@ -93,6 +94,31 @@ describe('the mark as cells', () => {
       });
     });
   }
+
+  it('stands on whole device pixels in any box, edge to edge', () => {
+    for (const [size, scale] of [[36, 1], [36, 1.25], [36, 1.5], [64, 2], [20, 2.75]] as const) {
+      const ranks = cellsByRankAt(MARK_16, size, scale);
+      expect(ranks).toHaveLength(16);
+      const xs = new Set<number>();
+      for (const d of ranks) for (const v of d.match(/[\d.]+/g) ?? []) xs.add(+v);
+      for (const v of xs) expect(Math.abs(v * scale - Math.round(v * scale)), `${size} @${scale}: ${v}`).toBeLessThan(1e-3);
+      expect(Math.max(...xs)).toBeLessThanOrEqual(size);
+    }
+  });
+
+  it('is the same mark in the scripts and on the website as in the app', () => {
+    // The icon scripts and the website draw the mark from copies of these paths.
+    const scripts = readFileSync('scripts/mark-paths.mjs', 'utf8');
+    const site = readFileSync('apps/landing/src/icons.ts', 'utf8');
+    for (const path of [MARK_HEAD_PATH, MARK_EARS_PATH, MARK_CODE_PATH]) {
+      expect(scripts).toContain(path);
+      expect(site).toContain(path);
+    }
+    expect(scripts).toContain(markAntennaePath(MARK_WEIGHT));
+    expect(scripts).toContain(markAntennaePath(MARK_WEIGHT_SMALL));
+    // The website's 16 x 16 cells are the app's.
+    for (const row of MARK_16) expect(site).toContain(`'${row}'`);
+  });
 
   it('is the ordered dither: every rank once in each tile', () => {
     expect([...BAYER4.flat()].sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i));
