@@ -52,7 +52,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 120,
+    "frames": 117,
     "about": "Enabling project memory in the Context tab of a Claude Code chat: the click, then the RelateDB store opens and the panel comes alive (saved count, RelateDB version, search, Add memory).",
     "regions": {
       "button": [
@@ -76,7 +76,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 142,
+    "frames": 128,
     "about": "Claude Code marks total and currency in checkout.ts and saves an architectural decision through its project memory tool while the Context tab is open: the steps land in the chat and the decision arrives in the Project memory list.",
     "regions": {
       "chat": [
@@ -152,7 +152,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 131,
+    "frames": 132,
     "about": "A search typed into project memory (\"discount\"): RelateDB returns the memories that match, the rounding rule Codex saved first.",
     "regions": {
       "field": [
@@ -256,7 +256,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 111,
+    "frames": 114,
     "about": "Building the codebase graph of the checkout project from the Context tab: discovery, analysis and publication progress, then files, symbols and relationships counted.",
     "regions": {
       "panel": [
@@ -314,7 +314,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 164,
+    "frames": 171,
     "about": "The code graph explorer: \"discountFor\" typed into the symbol search, the function opened (signature, linked memory), then its incoming impact traced to depth 3.",
     "regions": {
       "explorer": [
@@ -394,7 +394,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 83,
+    "frames": 84,
     "about": "Codex continues the task in the same chat after the switch: the message goes with the handover package, the panel records the delivered receipt, and Codex's reply lands (a test for the v1 discount, run for real).",
     "regions": {
       "chat": [
@@ -464,7 +464,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 152,
+    "frames": 150,
     "about": "In a later Claude Code chat, a search of engineering experience for \"discount\" finds the failure Codex hit and fixed, and opens it.",
     "regions": {
       "field": [
