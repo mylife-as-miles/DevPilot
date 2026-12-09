@@ -168,7 +168,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 69,
+    "frames": 70,
     "about": "Before and after: the Demo agent (as Claude Code) restyled a real local page; Devpilot captured it headless before the first edit and after the turn, outlined what changed, and the slider compares them.",
     "regions": {
       "focus": [
