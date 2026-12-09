@@ -81,7 +81,7 @@ Review comments on diffs: comment on lines in the Changes tab or an edit step, t
 
 ![Settings, Appearance](docs/appearance.png)
 
-The screenshots show the Demo agent in upstream Sable, using a sample project and accounts.
+The screenshots use sample projects and accounts to illustrate the workflows.
 
 ## Install
 
@@ -202,7 +202,5 @@ Read [CLAUDE.md](CLAUDE.md) first: the architecture notes, the working rules and
 Devpilot is an independent project and is not affiliated with or endorsed by Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI. The Claude and Codex marks shown next to each agent come from [`@lobehub/icons-static-svg`](https://github.com/lobehub/lobe-icons) (MIT) and are used only to identify those products. OpenCode is an independent open-source project; its mark in Devpilot is plain geometry, used only to identify it.
 
 ## License
-
-Devpilot is based on [Sable](https://github.com/Leonxlnx/sable).
 
 [MIT](LICENSE)
