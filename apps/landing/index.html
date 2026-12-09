@@ -89,6 +89,26 @@
         </div>
       </section>
 
+      <section id="project-memory" aria-labelledby="memory-title">
+        <div class="wrap memory-layout">
+          <div>
+            <h2 class="h2" id="memory-title">Why did we build it this way?</h2>
+            <p class="lede">Turn on project memory and Devpilot keeps a local knowledge graph on your computer. It connects decisions to the tasks, files and sessions they came from.</p>
+            <p class="lede">Say Claude Code records why checkout must return both total and currency. When you ask Codex to add discounts in a fresh chat, it can find that decision through the checkout file, even after you restart Devpilot.</p>
+          </div>
+          <figure class="memory-example">
+            <figcaption>How a checkout decision is found</figcaption>
+            <ol class="memory-path">
+              <li><small>File</small><code>checkout.ts</code></li>
+              <li><small>Task that touched this file</small>Update the checkout response</li>
+              <li><small>Decision recorded during the task</small>Keep total and currency for older clients</li>
+              <li><small>Source of the decision</small>The original Claude Code session</li>
+            </ol>
+            <p>Open <strong>Context → Project memory</strong> to inspect the evidence, correct a decision or delete it.</p>
+          </figure>
+        </div>
+      </section>
+
       <!-- 3 · Cards you drag -->
       <section class="cards" id="features" aria-labelledby="cards-title">
         <div class="wrap cards-head">
@@ -345,6 +365,7 @@
         <div class="footer-col">
           <p class="mono">Product</p>
           <a href="#tour">Features</a>
+          <a href="#project-memory">Project memory</a>
           <a href="#changelog">Changelog</a>
           <a href="#download">Download</a>
         </div>
