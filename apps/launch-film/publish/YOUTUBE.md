@@ -51,7 +51,7 @@ About this video: agent turns are scripted, with Devpilot's Demo agent and stand
 
 Devpilot is an independent project and is not affiliated with or endorsed by Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.
 
-Music and sound made for this film.
+Music and sound made for this film: in code, with Stable Audio 3.0 Small run locally (Stability AI Community License) and earshot's coded sounds (MIT).
 ```
 
 Optional, at the very end of the description, if the author wants viewers who come from YouTube to find the entry
@@ -86,6 +86,6 @@ source, developer tools, Electron, TypeScript, Context Connected
 ## Checks before publishing
 
 - The repository and release links work, and the repository is public (it was on 9 Dec 2026).
-- "Music and sound made for this film" is true for the final mix (`audio/` makes it; no outside track).
+- "Music and sound made for this film" is true for the final mix (`audio/` makes it; no outside track), and its credit line matches `audio/CREDITS.md`.
 - Captions uploaded and their times checked against the render at a few points.
 - Category Science and Technology; not made for kids; no paid promotion.
