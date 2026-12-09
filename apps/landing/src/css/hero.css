@@ -1,0 +1,521 @@
+/* The hero and the intro film laid over it. */
+
+.hero {
+  position: relative;
+  min-height: max(100svh, 700px);
+  overflow: clip;
+  isolation: isolate;
+}
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: #efe9e2;
+}
+.hero-bg canvas {
+  position: absolute;
+  left: 0;
+  top: -6%;
+  width: 100%;
+  height: 112%;
+  will-change: transform;
+}
+.hero-dots,
+.hero-reveal {
+  image-rendering: pixelated;
+  opacity: 0;
+}
+.hero[data-stage='film'] .hero-paint {
+  opacity: 0;
+}
+.hero-bg::after {
+  /* the bottom melts into the paper the next section stands on */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14%;
+  background: linear-gradient(to bottom, rgba(244, 244, 241, 0), var(--paper));
+  pointer-events: none;
+}
+
+.hero-inner {
+  position: relative;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: calc(clamp(120px, 21vh, 220px)) var(--gutter) 0;
+  text-align: center;
+  will-change: transform;
+}
+.hero-title {
+  margin: 0;
+  font-size: clamp(46px, 8vw, 118px);
+  line-height: 0.94;
+  letter-spacing: -0.058em;
+  font-weight: 660;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.hero-title .hl {
+  display: block;
+}
+.hero-title .hl + .hl {
+  color: rgba(20, 20, 20, 0.42);
+}
+.hero-sub {
+  margin: 26px auto 0;
+  max-width: 600px;
+  font-size: clamp(17px, 1.6vw, 20px);
+  line-height: 1.5;
+  letter-spacing: -0.015em;
+  color: var(--ink-2);
+  text-wrap: balance;
+}
+.hero-sub > span {
+  display: inline;
+}
+.agent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: -0.28em;
+  height: 1.55em;
+  padding: 0 0.35em;
+  margin: 0 0.1em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 20, 20, 0.07),
+    0 2px 6px -2px rgba(20, 20, 20, 0.15);
+}
+.agent-pill .i {
+  width: 1.05em;
+  height: 1.05em;
+  margin: 0 0.06em;
+  transition: transform 0.4s var(--spring);
+}
+.agent-pill .i:nth-child(1) {
+  color: #d97757;
+}
+.agent-pill:hover .i:nth-child(1) {
+  transform: rotate(-30deg);
+}
+.agent-pill:hover .i:nth-child(2) {
+  transform: translateY(-2px) rotate(20deg);
+  transition-delay: 40ms;
+}
+.agent-pill:hover .i:nth-child(3) {
+  transform: translateY(-2px);
+  transition-delay: 80ms;
+}
+.hero .cta-row {
+  justify-content: center;
+}
+
+/* ── the intro: an agent composer, three agents, their cursors, the placeholders ── */
+
+.intro {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  display: none;
+}
+.hero[data-stage='film'] .intro {
+  display: block;
+}
+.intro-skip {
+  pointer-events: auto;
+  position: absolute;
+  right: 20px;
+  bottom: 22px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 540;
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, 0.7);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px rgba(20, 20, 20, 0.08);
+  transition: background-color 0.15s ease;
+}
+.intro-skip:hover {
+  background: #fff;
+}
+.intro-skip kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(20, 20, 20, 0.06);
+  color: var(--mute);
+}
+
+.ic {
+  /* the intro composer */
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: min(560px, calc(100% - 40px));
+  margin-left: calc(min(560px, calc(100% - 40px)) / -2);
+  height: 118px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  backdrop-filter: blur(20px) saturate(1.3);
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 20, 20, 0.07),
+    var(--shadow-float);
+  padding: 18px 20px;
+  transform-origin: 50% 100%;
+}
+.ic-text {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ic-text .ph {
+  color: var(--mute-2);
+}
+.ic-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  vertical-align: -0.18em;
+  margin-left: 1px;
+  background: var(--ink);
+  animation: caret 1s steps(2, jump-none) infinite;
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+.ic-bar {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--ink-2);
+  background: rgba(20, 20, 20, 0.04);
+}
+.ic-chip .i {
+  width: 14px;
+  height: 14px;
+}
+.ic-chip .i.claude {
+  color: #d97757;
+}
+.ic-send {
+  margin-left: auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--ivory);
+  display: grid;
+  place-items: center;
+}
+.ic-send .i {
+  width: 18px;
+  height: 18px;
+}
+.ic-status {
+  position: absolute;
+  left: 20px;
+  top: 18px;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  opacity: 0;
+}
+
+/* words that shine while something works */
+.shine {
+  background: linear-gradient(90deg, var(--mute) 0%, var(--mute) 40%, var(--ink) 50%, var(--mute) 60%, var(--mute) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shine 1.8s linear infinite;
+}
+@keyframes shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+.dark .shine {
+  background-image: linear-gradient(90deg, var(--ivory-3) 0%, var(--ivory-3) 40%, var(--ivory) 50%, var(--ivory-3) 60%, var(--ivory-3) 100%);
+}
+
+.ia {
+  /* an agent card in the intro */
+  position: absolute;
+  width: 250px;
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 20, 20, 0.07),
+    var(--shadow-float);
+  font-size: 13px;
+}
+.ia-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ia-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: #fff;
+}
+.ia-mark .i {
+  width: 14px;
+  height: 14px;
+}
+.ia-mark.claude {
+  background: #d97757;
+}
+.ia-mark.opencode {
+  background: #3b3b39;
+}
+.ia-head small {
+  margin-left: auto;
+  font-weight: 450;
+  color: var(--mute);
+  font-size: 12px;
+}
+.ia-line {
+  margin-top: 9px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ia-bar {
+  margin-top: 10px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(20, 20, 20, 0.07);
+  overflow: hidden;
+}
+.ia-bar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+  transform-origin: left;
+  transform: scaleX(var(--p, 0));
+}
+.ia-subs {
+  display: flex;
+  gap: 4px;
+  margin-top: 10px;
+}
+.ia-subs i {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: rgba(20, 20, 20, 0.06);
+  position: relative;
+}
+.ia-subs i::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: var(--on, 0.18);
+  transition: opacity 0.2s ease;
+}
+
+.iw {
+  /* wires from the composer to each agent */
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.iw path {
+  fill: none;
+  stroke: rgba(20, 20, 20, 0.28);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 5;
+}
+
+.icur {
+  /* an agent's cursor */
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+.icur svg {
+  width: 20px;
+  height: 22px;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+}
+.icur-tag {
+  position: absolute;
+  left: 15px;
+  top: 19px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px 0 5px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: var(--ivory);
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+  box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.4);
+}
+.icur-tag .i {
+  width: 13px;
+  height: 13px;
+}
+.icur.claude .icur-tag {
+  background: #c96442;
+}
+.icur.codex .icur-tag {
+  background: #141414;
+}
+.icur.opencode .icur-tag {
+  background: #4a4a47;
+}
+
+.ph-box {
+  /* a dithered placeholder an agent lays where a part of the page will be */
+  position: absolute;
+  border-radius: 10px;
+  background-color: rgba(20, 20, 20, 0.04);
+  background-image: radial-gradient(rgba(20, 20, 20, 0.34) 0.9px, transparent 1.2px);
+  background-size: 5px 5px;
+  box-shadow: inset 0 0 0 1px rgba(20, 20, 20, 0.1);
+}
+.ph-box.sel {
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 20, 20, 0.1),
+    0 0 0 1.5px var(--ink);
+}
+.ph-box .ph-tag {
+  position: absolute;
+  left: -1.5px;
+  top: -24px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px 6px 6px 0;
+  background: var(--ink);
+  color: var(--ivory);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.ph-box .ph-h {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px var(--ink);
+  opacity: var(--hs, 0);
+}
+.ph-h.tl {
+  left: -4px;
+  top: -4px;
+}
+.ph-h.tr {
+  right: -4px;
+  top: -4px;
+}
+.ph-h.bl {
+  left: -4px;
+  bottom: -4px;
+}
+.ph-h.br {
+  right: -4px;
+  bottom: -4px;
+}
+.ph-box.sky {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.7);
+  border-radius: 0;
+}
+.ph-box.sky .ph-tag {
+  left: 12px;
+  top: 12px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+}
+
+@media (max-width: 720px) {
+  .hero-inner {
+    padding-top: 118px;
+  }
+  .ia {
+    width: 200px;
+    font-size: 12px;
+  }
+  .btn-dl,
+  .btn-dark {
+    height: 56px;
+  }
+}
+
+/* before the film's first frame: nothing of what it builds is on screen */
+html[data-intro] .hero [data-film],
+html[data-intro] .nav,
+html[data-intro] .hero-paint {
+  opacity: 0;
+  animation: intro-fallback 0.6s ease 5s forwards;
+}
+html[data-intro] .hero-bg,
+.hero[data-stage='film'] .hero-bg {
+  background: var(--paper);
+}
+@keyframes intro-fallback {
+  to {
+    opacity: 1;
+  }
+}
+.ph-box.below .ph-tag {
+  top: auto;
+  bottom: -24px;
+  border-radius: 0 6px 6px 6px;
+}

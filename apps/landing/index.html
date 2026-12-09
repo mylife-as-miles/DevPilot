@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Devpilot: one calm place for your coding agents</title>
+    <meta name="description" content="Devpilot is a free, open source desktop app that runs the Claude Code, Codex and OpenCode CLIs you already have, side by side, and shows what they do." />
+    <meta name="theme-color" content="#f4f4f1" />
+    <meta property="og:title" content="Devpilot: one calm place for your coding agents" />
+    <meta property="og:description" content="Run the Claude Code, Codex and OpenCode agents you already pay for, in one desktop app that shows what they do. Free and open source." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // Before the first paint: hide what the intro film will build, so it never shows twice.
+      try {
+        var q = location.search;
+        var film = /[?&]film\b/.test(q);
+        var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (film || (!calm && !/[?&]nointro\b/.test(q) && (/[?&]intro\b/.test(q) || !sessionStorage.getItem('dp-intro'))))
+          document.documentElement.setAttribute('data-intro', '');
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#tour">Skip to content</a>
+
+    <!-- The navigation pill -->
+    <header class="nav" data-film="nav">
+      <nav class="nav-pill" aria-label="Main">
+        <a class="nav-mark" href="#top" aria-label="Devpilot home"><span data-mark></span></a>
+        <div class="nav-links">
+          <a href="#tour">Features</a>
+          <a href="#changelog">Changelog</a>
+          <a href="#download">Download</a>
+        </div>
+        <div class="nav-end">
+          <a class="nav-link-quiet" data-dl="repo" href="https://github.com/mylife-as-miles/DevPilot" target="_blank" rel="noopener"><span class="i" data-icon="github"></span><span>GitHub</span></a>
+          <a class="nav-cta" data-dl="auto" href="#download"><span class="i" data-os-icon></span><span>Download</span></a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <!-- 1 · Hero, with the intro film laid over it -->
+      <section class="hero" id="top" aria-labelledby="hero-title">
+        <div class="hero-bg" aria-hidden="true">
+          <canvas class="hero-paint"></canvas>
+          <canvas class="hero-dots"></canvas>
+          <canvas class="hero-reveal"></canvas>
+        </div>
+        <div class="hero-inner">
+          <h1 class="hero-title" id="hero-title"><span class="hl" data-film="h1a">Your coding agents,</span> <span class="hl" data-film="h1b">in one calm place.</span></h1>
+          <p class="hero-sub">
+            <span data-film="sub1">Run the
+              <span class="agent-pill" aria-label="Claude Code, Codex and OpenCode">
+                <span class="i" data-icon="claude"></span><span class="i" data-icon="codex"></span><span class="i" data-icon="opencode"></span>
+              </span>
+              agents you already pay for,</span>
+            <span data-film="sub2">side by side, in one desktop app that shows what they do.</span>
+          </p>
+          <div class="cta-row" data-film="ctas">
+            <a class="btn-dl" data-dl="auto" href="#download" data-film="cta1">
+              <span class="i btn-os" data-os-icon></span>
+              <span class="btn-lines"><b>Download for <span data-os-label>Windows</span></b><small>Preview <span data-version>0.2.72</span> · Free</small></span>
+            </a>
+            <a class="btn-dark" href="https://github.com/mylife-as-miles/DevPilot" target="_blank" rel="noopener" data-film="cta2">
+              <span class="btn-lines"><b>Star on GitHub</b><small><i class="dot-live"></i>MIT · Open source</small></span>
+            </a>
+          </div>
+        </div>
+        <div class="intro" aria-hidden="true"></div>
+      </section>
+
+      <!-- 2 · The tour: a window that changes as you scroll -->
+      <section class="tour" id="tour" aria-label="A tour of Devpilot">
+        <div class="tour-stick">
+          <div class="tour-stage">
+            <div class="tour-window" data-spot></div>
+          </div>
+          <ol class="tour-steps">
+            <li class="on"><button type="button">A conversation you can actually follow</button></li>
+            <li><button type="button">Claude Code and Codex in one chat</button></li>
+            <li><button type="button">Answers that draw charts and tools</button></li>
+            <li><button type="button">Walk away. Your phone keeps you in the loop.</button></li>
+            <li><button type="button">Every account, every limit, in view</button></li>
+            <li><button type="button">Your backdrop, your colours, your styles</button></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- 3 · Cards you drag -->
+      <section class="cards" id="features" aria-labelledby="cards-title">
+        <div class="wrap cards-head">
+          <h2 class="h2 two-tone" id="cards-title">Everything the CLIs can do, <span>finally in view.</span></h2>
+          <div class="arrows">
+            <button class="arrow" type="button" data-dir="-1" aria-label="Previous"><span class="i" data-icon="arrowLeft"></span></button>
+            <button class="arrow" type="button" data-dir="1" aria-label="Next"><span class="i" data-icon="arrowRight"></span></button>
+          </div>
+        </div>
+        <div class="cards-track" tabindex="0" aria-label="Features"></div>
+      </section>
+
+      <!-- 4 · Dark: the fleet -->
+      <section class="dark fleet" id="fleet" aria-labelledby="fleet-title">
+        <canvas class="edge edge-top" aria-hidden="true"></canvas>
+        <canvas class="fleet-ground" aria-hidden="true"></canvas>
+        <div class="wrap fleet-head">
+          <h2 class="h2 center" id="fleet-title">Sub-agents work on.<br /><span class="dim">You're pinged when it matters.</span></h2>
+        </div>
+        <div class="fleet-stage" aria-hidden="true"></div>
+        <p class="fleet-cap center">Hours of work come back as one card: what finished, what changed, what waits on you.</p>
+        <canvas class="edge edge-bottom" aria-hidden="true"></canvas>
+      </section>
+
+      <!-- 5 · Set up -->
+      <section class="setup" id="setup" aria-labelledby="setup-title">
+        <div class="wrap">
+          <h2 class="h2 center two-tone" id="setup-title">Set up in a minute.<br /><span>Runs on the plans you already have.</span></h2>
+          <p class="lede center">No account, no credits, no markup. Devpilot runs the Claude Code, Codex and OpenCode you have signed in.</p>
+          <div class="steps3">
+            <article class="step3">
+              <div class="step3-art" data-scene="noon" data-seed="4"><div class="step3-ui ui-agents"></div></div>
+              <h3><span class="n">1</span>Sign in to your agents</h3>
+              <p>The CLIs you already use, signed in once. Devpilot never opens a file that holds a sign-in.</p>
+            </article>
+            <article class="step3">
+              <div class="step3-art" data-scene="dusk" data-seed="9"><div class="step3-ui ui-folder"></div></div>
+              <h3><span class="n">2</span>Open a folder</h3>
+              <p>Pick a project. A second chat in the same repository gets its own worktree, so they never collide.</p>
+            </article>
+            <article class="step3">
+              <div class="step3-art" data-scene="amber" data-seed="3"><div class="step3-ui ui-send"></div></div>
+              <h3><span class="n">3</span>Send, then walk away</h3>
+              <p>Your agents do the work. Devpilot shows it, and your phone says when a turn is done or needs you.</p>
+            </article>
+          </div>
+          <div class="cta-row center">
+            <a class="btn-dl" data-dl="auto" href="#download">
+              <span class="i btn-os" data-os-icon></span>
+              <span class="btn-lines"><b>Download for <span data-os-label>Windows</span></b><small>Preview <span data-version>0.2.72</span> · Free</small></span>
+            </a>
+            <a class="btn-dark" href="https://github.com/mylife-as-miles/DevPilot" target="_blank" rel="noopener">
+              <span class="btn-lines"><b>Star on GitHub</b><small><i class="dot-live"></i>MIT · Open source</small></span>
+            </a>
+          </div>
+          <p class="foot center">Windows and Linux today. macOS is experimental.</p>
+        </div>
+      </section>
+
+      <!-- 6 · Speed -->
+      <section class="speed" id="speed" aria-labelledby="speed-title">
+        <div class="wrap">
+          <h2 class="h2 two-tone" id="speed-title">Built for chats<br /><span>that run all night.</span></h2>
+          <div class="speed-panel">
+            <article class="stat">
+              <p class="chip-label"><span class="i" data-icon="stack"></span>Memory, holding a 1.3 GB chat</p>
+              <div class="stat-big"><b class="num" data-count="160">160</b><span>MB<br /><small>to keep it open</small></span></div>
+              <p class="stat-note">Version 0.2.28 grew to 3.8 GB on the same chat and closed. Since 0.2.30 old steps stay on disk until you open them.</p>
+              <div class="bars">
+                <div class="bar-row"><span class="bar-name"><span class="i" data-mark></span>Devpilot today</span><span class="sbar"><i class="sfill dith" style="--w: 4.2%"></i></span><span class="bar-val num">160 MB</span></div>
+                <div class="bar-row quiet"><span class="bar-name">0.2.28</span><span class="sbar"><i class="sfill hatch" style="--w: 100%"></i></span><span class="bar-val num">3.8 GB</span></div>
+              </div>
+              <div class="checks">
+                <p class="checks-head"><span>Built in</span><span class="i" data-mark></span></p>
+                <ul>
+                  <li><span>Claude Code, Codex and OpenCode in one window</span><span class="i ok" data-icon="check"></span></li>
+                  <li><span>Several accounts per agent, limits in view</span><span class="i ok" data-icon="check"></span></li>
+                  <li><span>Moves a chat to the next account at a limit</span><span class="i ok" data-icon="check"></span></li>
+                  <li><span>Phone app over your own network</span><span class="i ok" data-icon="check"></span></li>
+                  <li><span>Charts and small tools in answers</span><span class="i ok" data-icon="check"></span></li>
+                  <li><span>Project memory shared across agents</span><span class="i ok" data-icon="check"></span></li>
+                </ul>
+              </div>
+            </article>
+            <article class="stat">
+              <p class="chip-label"><span class="i" data-icon="bolt"></span>Switching chats, warm</p>
+              <div class="stat-big"><b class="num" data-count="207">207</b><span>ms<br /><small>click to conversation</small></span></div>
+              <p class="stat-note">Measured in the packaged app with 40 fixture chats, the median of a click after the pointer rested on the row.</p>
+              <div class="bars">
+                <div class="bar-row"><span class="bar-name"><span class="i" data-mark></span>0.2.72</span><span class="sbar"><i class="sfill dith" style="--w: 68.5%"></i></span><span class="bar-val num">207 ms</span></div>
+                <div class="bar-row quiet"><span class="bar-name">0.2.71</span><span class="sbar"><i class="sfill hatch" style="--w: 73.2%"></i></span><span class="bar-val num">221 ms</span></div>
+                <div class="bar-row quiet"><span class="bar-name">Before</span><span class="sbar"><i class="sfill hatch" style="--w: 100%"></i></span><span class="bar-val num">302 ms</span></div>
+              </div>
+              <div class="mini-stats">
+                <div><b class="num">27 ms</b><span>to the first answer of a 200 MB chat, from 393</span></div>
+                <div><b class="num">2.5 s</b><span>to read a 1.3 GB chat from disk, from 5.8</span></div>
+              </div>
+              <p class="legend"><span class="sw dith"></span>Devpilot now <span class="sw hatch"></span>Earlier versions</p>
+            </article>
+          </div>
+          <p class="foot">Figures from the release notes, measured on fixtures shaped like long chats.</p>
+        </div>
+      </section>
+
+      <!-- 7 · Changelog marquee -->
+      <section class="changelog" id="changelog" aria-labelledby="log-title">
+        <div class="wrap">
+          <h2 class="h2 center two-tone" id="log-title">Shipped in the open. <span>A release every few days.</span></h2>
+        </div>
+        <div class="marquee" data-row="0"></div>
+        <div class="marquee reverse" data-row="1"></div>
+      </section>
+
+      <!-- 8 · Download -->
+      <section class="download" id="download" aria-labelledby="dl-title">
+        <div class="wrap">
+          <h2 class="h2" id="dl-title">$0. No account.<br />No markup.</h2>
+          <p class="lede">Bring the agents you already pay for.</p>
+          <p class="works"><span class="stackmarks"><span class="i" data-icon="claude"></span><span class="i" data-icon="codex"></span><span class="i" data-icon="opencode"></span></span>Works with <b>Claude Code, Codex and OpenCode</b></p>
+          <div class="dl-panel">
+            <div class="seg" role="tablist" aria-label="Windows build">
+              <button role="tab" aria-selected="true" data-kind="installer">Installer</button>
+              <button role="tab" aria-selected="false" data-kind="portable">Portable</button>
+              <i class="seg-pill" aria-hidden="true"></i>
+            </div>
+            <div class="plans">
+              <article class="plan">
+                <p class="plan-tag"><i class="dot-live"></i>Preview <span data-version>0.2.72</span></p>
+                <div class="plan-art" data-scene="noon" data-seed="12"><span class="plan-os i" data-icon="windows"></span></div>
+                <h3>Windows</h3>
+                <p class="plan-sub">x64 · <span class="win-kind">one-click installer</span></p>
+                <p class="plan-price"><b class="num" data-size="win">252 MB</b></p>
+                <ul class="plan-list win-list">
+                  <li><span class="i" data-icon="check"></span>Installs in one click, no admin rights</li>
+                  <li><span class="i" data-icon="check"></span>Updates itself in the background</li>
+                  <li><span class="i" data-icon="check"></span>Keeps the PC awake while agents work</li>
+                </ul>
+                <a class="btn-plan primary" data-dl="win" href="#"><span class="i" data-icon="download"></span><span class="win-btn">Download .exe</span></a>
+                <p class="plan-fine">Unsigned preview. Checksums on the release page.</p>
+              </article>
+              <article class="plan">
+                <p class="plan-tag"><i class="dot-live"></i>Preview <span data-version>0.2.72</span></p>
+                <div class="plan-art" data-scene="mist" data-seed="21"><span class="plan-os i" data-icon="linux"></span></div>
+                <h3>Linux</h3>
+                <p class="plan-sub">x64 · AppImage</p>
+                <p class="plan-price"><b class="num" data-size="linux">295 MB</b></p>
+                <ul class="plan-list">
+                  <li><span class="i" data-icon="check"></span>One file, runs on most distributions</li>
+                  <li><span class="i" data-icon="check"></span>The same app, built from the same source</li>
+                  <li><span class="i" data-icon="check"></span>Runs the agents you have installed</li>
+                </ul>
+                <a class="btn-plan" data-dl="linux" href="#"><span class="i" data-icon="download"></span><span>Download .AppImage</span></a>
+                <p class="plan-fine">Make it executable, then run it.</p>
+              </article>
+              <article class="plan">
+                <p class="plan-tag soon">Experimental</p>
+                <div class="plan-art" data-scene="indigo" data-seed="33"><span class="plan-os i" data-icon="apple"></span></div>
+                <h3>macOS</h3>
+                <p class="plan-sub">Apple silicon and Intel</p>
+                <p class="plan-price"><b>Soon</b></p>
+                <ul class="plan-list">
+                  <li><span class="i" data-icon="check"></span>Built from source by CI on every release</li>
+                  <li><span class="i" data-icon="check"></span>Ad-hoc signed, not yet in a preview</li>
+                  <li><span class="i" data-icon="check"></span>Follow the releases for the first files</li>
+                </ul>
+                <a class="btn-plan" data-dl="page" href="https://github.com/mylife-as-miles/DevPilot/releases" target="_blank" rel="noopener"><span class="i" data-icon="arrowUpRight"></span><span>Watch releases</span></a>
+                <p class="plan-fine">Or build it: <code>pnpm desktop:dist:mac</code></p>
+              </article>
+            </div>
+            <div class="unlocked">
+              <h3 class="h3 center">Everything is included.</h3>
+              <p class="center sub">No tiers and no trial. This is what's in the app on day one.</p>
+              <div class="tiles"></div>
+              <p class="mono fine center">Your agents run on your own plans.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9 · Open source banner -->
+      <section class="open" aria-labelledby="open-title">
+        <div class="wrap">
+          <div class="open-card">
+            <div class="open-art" data-scene="dawn" data-seed="5"></div>
+            <div class="open-text">
+              <p class="mono kick">Open source</p>
+              <h3 id="open-title">Read every line. Change any of it.</h3>
+              <p>Devpilot is MIT licensed. File an issue, send a pull request, or ask an agent to restyle it with <code>/customize</code>.</p>
+            </div>
+            <a class="btn-pill" href="https://github.com/mylife-as-miles/DevPilot" target="_blank" rel="noopener">Open GitHub <span class="i" data-icon="arrowUpRight"></span></a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10 · Dark: the phone -->
+      <section class="dark phone-sec" id="phone" aria-labelledby="phone-title">
+        <canvas class="edge edge-top" aria-hidden="true"></canvas>
+        <canvas class="phone-paint" aria-hidden="true"></canvas>
+        <div class="wrap phone-grid">
+          <div class="phone-text">
+            <h2 class="h2" id="phone-title">Your whole desk,<br />in your pocket.</h2>
+            <p>The Android app pairs by QR code and talks to your computer directly, at home or over Tailscale. Nothing goes through a server of ours.</p>
+            <a class="btn-pill light" href="https://github.com/mylife-as-miles/DevPilot#what-is-different" target="_blank" rel="noopener"><span class="i" data-icon="phone"></span>How the phone app works</a>
+          </div>
+          <div class="phone-holder" aria-hidden="true"></div>
+        </div>
+        <canvas class="edge edge-bottom" aria-hidden="true"></canvas>
+      </section>
+
+      <!-- 11 · Questions -->
+      <section class="faq" id="faq" aria-labelledby="faq-title">
+        <div class="wrap faq-grid">
+          <div class="faq-side">
+            <h2 class="h2" id="faq-title">Questions,<br />answered.</h2>
+            <p>Something else on your mind? <a href="https://github.com/mylife-as-miles/DevPilot/issues" target="_blank" rel="noopener">Open an issue</a> on GitHub.</p>
+          </div>
+          <div class="faq-list"></div>
+        </div>
+      </section>
+
+      <!-- 12 · The last word -->
+      <section class="dark final" id="get" aria-labelledby="final-title">
+        <canvas class="edge edge-top" aria-hidden="true"></canvas>
+        <canvas class="final-clouds" aria-hidden="true"></canvas>
+        <div class="wrap final-inner">
+          <h2 class="h2 center" id="final-title">Give your agents<br />one calm place.</h2>
+          <p class="center">Free and open source. It runs the agents you already pay for.</p>
+          <div class="cta-row center">
+            <a class="btn-dl" data-dl="auto" href="#download">
+              <span class="i btn-os" data-os-icon></span>
+              <span class="btn-lines"><b>Download for <span data-os-label>Windows</span></b><small>Preview <span data-version>0.2.72</span> · Free</small></span>
+            </a>
+            <a class="btn-dark outline" href="https://github.com/mylife-as-miles/DevPilot" target="_blank" rel="noopener">
+              <span class="btn-lines"><b>Star on GitHub</b><small><i class="dot-live"></i>MIT · Open source</small></span>
+            </a>
+          </div>
+          <p class="center foot">Windows and Linux today. macOS is experimental.</p>
+        </div>
+        <canvas class="edge edge-bottom" aria-hidden="true"></canvas>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer-grid">
+        <div class="footer-brand">
+          <a class="footer-logo" href="#top"><span class="tile" data-mark></span>Devpilot</a>
+          <p>One calm place for your coding agents.</p>
+          <div class="socials">
+            <a href="https://github.com/mylife-as-miles/DevPilot" target="_blank" rel="noopener" aria-label="GitHub"><span class="i" data-icon="github"></span></a>
+            <a href="https://github.com/mylife-as-miles/DevPilot/releases" target="_blank" rel="noopener" aria-label="Releases"><span class="i" data-icon="download"></span></a>
+            <a href="https://github.com/mylife-as-miles/DevPilot/issues" target="_blank" rel="noopener" aria-label="Issues"><span class="i" data-icon="chat"></span></a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <p class="mono">Product</p>
+          <a href="#tour">Features</a>
+          <a href="#changelog">Changelog</a>
+          <a href="#download">Download</a>
+        </div>
+        <div class="footer-col">
+          <p class="mono">Project</p>
+          <a href="https://github.com/mylife-as-miles/DevPilot" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/mylife-as-miles/DevPilot/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/mylife-as-miles/DevPilot/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+        </div>
+        <div class="footer-col">
+          <p class="mono">Guides</p>
+          <a href="https://github.com/mylife-as-miles/DevPilot/blob/main/docs/intelligence/DEMO.md" target="_blank" rel="noopener">Project memory</a>
+          <a href="https://github.com/mylife-as-miles/DevPilot/blob/main/docs/intelligence/CODEBASE.md" target="_blank" rel="noopener">Codebase graph</a>
+          <a href="https://github.com/mylife-as-miles/DevPilot/blob/main/docs/intelligence/HANDOVER.md" target="_blank" rel="noopener">Handover</a>
+        </div>
+      </div>
+      <p class="wrap footer-legal">Devpilot is an independent project and is not affiliated with or endorsed by Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI. The marks shown next to each agent identify those products.</p>
+      <div class="wrap footer-base mono">
+        <span>© 2026 Devpilot contributors. MIT licensed. Based on <a href="https://github.com/Leonxlnx/sable" target="_blank" rel="noopener">Sable</a>.</span>
+        <span>Devpilot <span data-version="full">0.2.72 Preview 1</span></span>
+      </div>
+    </footer>
+
+    <!-- Fixed: the release toast and the download key -->
+    <aside class="toast" aria-live="polite"></aside>
+    <a class="float-dl" data-dl="auto" href="#download" aria-label="Download Devpilot"><span class="i" data-os-icon></span><span>Download</span></a>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
