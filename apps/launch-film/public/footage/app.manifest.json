@@ -67,7 +67,7 @@
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher's menu with each account's 5-hour and weekly use, the pointed-at account's limits beside it.",
+    "about": "Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher's menu with each account's 5-hour and weekly use, the pointed-at account's limits beside it. Blanked before the capture: that account's third window, a week for a single Claude model family.",
     "regions": {
       "focus": [
         14,
@@ -168,7 +168,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 67,
+    "frames": 69,
     "about": "Before and after: the Demo agent (as Claude Code) restyled a real local page; Devpilot captured it headless before the first edit and after the turn, outlined what changed, and the slider compares them.",
     "regions": {
       "focus": [
@@ -755,7 +755,7 @@
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "Limits in view: Settings › Usage, every account's 5-hour and weekly windows with their use and resets (made-up Demo accounts under the Claude Code and Codex marks). The Activity card below reads empty: the Demo writes no transcripts to count.",
+    "about": "Limits in view: Settings › Usage, every account's 5-hour and weekly windows with their use and resets (made-up Demo accounts under the Claude Code and Codex marks). The Activity card below reads empty: the Demo writes no transcripts to count. Blanked before the capture: the column of one account's week for a single Claude model family (its header and its one figure).",
     "regions": {
       "focus": [
         508,

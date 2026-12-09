@@ -48,8 +48,9 @@ const vector = (size, viewport, box, dy, color, small) => {
  * the splash mark (108 dp; the mark's box 48 units wide, where the app's launch mark, 64 px, takes over).
  */
 export function iconVectors(res) {
-  // The mark spans 85.2 of its 100 units across: 20 dp of the notification icon's 24, its middle (48.2) on the icon's.
-  w(path.join(res, 'drawable', 'ic_stat_sable.xml'), vector(24, 24, 23.47, (50 - 48.2) * 0.2347, '#FFFFFFFF', true));
+  // The mark spans 85.2 of its 100 units across: 20 dp of the notification icon's 24, its middle (47.8 at the
+  // small weight: from the antenna balls' tops, 8.4, to the head's foot, 87.2) on the icon's.
+  w(path.join(res, 'drawable', 'ic_stat_sable.xml'), vector(24, 24, 23.47, (50 - 47.8) * 0.2347, '#FFFFFFFF', true));
   w(path.join(res, 'drawable', 'splash_mark.xml'), vector(108, 108, 48, 0, IVORY, false));
 }
 

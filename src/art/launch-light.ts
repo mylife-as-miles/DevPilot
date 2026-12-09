@@ -318,7 +318,9 @@ export class LaunchPiece {
             if (h > v) v = h;
           }
         }
-        if (R >= 0) {
+        // The crest's light starts past the robot's well: the page's mark stands over the middle by
+        // then, and its visor would show cells lit through it for a frame or two.
+        if (R >= 0 && d >= WELL) {
           const sd = d - R;
           if (sd < 2.5 && sd > -tailC) {
             let h: number;

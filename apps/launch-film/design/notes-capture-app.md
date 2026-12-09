@@ -68,6 +68,13 @@ while things move) and resampled to 30 fps by time: frame N is the newest painte
   own transcripts, which the Demo does not write. `app-m-usage`'s `focus` is the Limits card only.
 - **Accounts.** The extra accounts are the Demo's made-up people (labelled "Work" and "Side project" here) with the
   Demo's made-up limits; the default one's plan word reads "Demo".
+- **Blanked: one Claude model family's week.** The Demo's "near" account (Side project) has a third window named for
+  a Claude model family ("Weekly · Opus"; the Usage table's column of that name). No version, but it is a Claude model
+  name, so before `app-m-accounts` and `app-m-usage` the script hides that window's row in the limits beside the menu,
+  and that column's header and its one figure in the table (`blankModelNames` in `app-montage.ts`; hidden, nothing
+  written in its place; each manifest entry says so). Every montage still is checked for the four family names before
+  it is taken (`checkModelNames`), and none is in any other shot. Plan words ("Max", "Pro") are left as the Demo
+  gives them.
 - **Sub-agents across agents.** `app-m-subagents` is the Demo's `crew`: four agents, one of them handed to the other
   agent with `delegate_to_codex`. Its Codex child is labelled with the Demo's made-up model "GPT-6.2 Astra".
 - **Tracked work** uses the Demo's single `tracked` job (a real sleeping Node process that writes a log), not the
@@ -98,5 +105,47 @@ while things move) and resampled to 30 fps by time: frame N is the newest painte
 - **The mark.** The app's mark was being changed while this footage was made (the robot mark, `src/art/`, in the
   working tree from about 22:05). Every group was run again after that, so every shot shows the robot mark in the
   sidebar and on home. If the mark changes again, run all five groups again (about eight minutes in all).
-
 ## Shots
+
+Every entry in `public/footage/app.manifest.json`, at 1440x900 CSS px and scale 2 (stills 2880x1800 PNG,
+sequences 2880x1800 JPEG q90 at 30 fps). "About" is the manifest's own line. Extra shots beyond SHOTS.md:
+`app-turn-early` (the first 8 s of the same turn, for a cut that wants the start), and an "-end" or "-still"
+beside a few montage shots (the same feature a few seconds later, or a sequence's still).
+
+| Name | Kind | Frames | Regions | What it shows |
+|---|---|---|---|---|
+| `app-home` | still | 1 | `composer`, `sidebar`, `send`, `mark` | Home: the dither field, the composer on relay-api, the sidebar with a project of two folders and a few chats (Demo agent as Claude Code and Codex). |
+| `app-type` | seq | 77 | `composer` | Typing "Refactor session expiry and test it" into the composer on home (Demo agent as Claude Code, relay-api). |
+| `app-send` | seq | 114 | `composer`, `send` | The send: the signal leaves the key, home hands over to the chat, the live line says Thinking. |
+| `app-turn` | seq | 240 | `timeline`, `live`, `worked`, `answer` | The last 6.5 s of a live turn (Demo agent as Claude Code refactoring session expiry) and its end: the live line, checkpoints, everything gathering into the Worked line and the answer. |
+| `app-turn-early` | seq | 240 | `timeline`, `live` | The first 8 s of the same turn after the send: thinking, the reply under the message, the first checkpoint, the first checkpoint closing. |
+| `app-done` | still | 1 | `worked`, `answer`, `acts` | The finished turn: "Worked 17s · 9 steps" with 2 files +42 -12, the answer, the acts row with Check with Codex. |
+| `app-models` | still | 1 | `panel`, `phrase` | The composer's model panel: effort slider, speeds, both agents' models (the Demo's: Demo Large, Deep, Fast, Mini under Claude Code; Demo Deep, Fast under Codex). |
+| `app-rail` | still | 1 | `rail`, `diff` | The side panel on Changes: the two files the turn changed in relay-api, src/auth/middleware.ts open on its diff. |
+| `app-m-accounts` | still | 1 | `focus`, `menu`, `trigger` | Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher's menu with each account's 5-hour and weekly use, the pointed-at account's limits beside it. Blanked before the capture: that account's third window, a week for a single Claude model family. |
+| `app-m-away` | still | 1 | `focus`, `composer` | While you were away: home after the last sign of presence was moved 7h 20m back (the ledger's clock only; every row is what really happened in the chats since). Turns finished, files changed, a chat waiting on you in amber, one failed, one still working. |
+| `app-m-browser` | still | 1 | `focus`, `rail`, `page` | The Browser tab beside the chat: relay-web's status page from its own dev server (localhost), opened from the Terminal tab's address. |
+| `app-m-check` | still | 1 | `focus`, `findings` | Check with Codex: the other agent (Demo as Codex) reviewed the turn's changes read-only; its findings under the turn, ready for the composer. |
+| `app-m-compare` | seq | 69 | `focus` | Before and after: the Demo agent (as Claude Code) restyled a real local page; Devpilot captured it headless before the first edit and after the turn, outlined what changed, and the slider compares them. |
+| `app-m-compare-still` | still | 1 | `focus` | Before / after at rest, the handle just past the old heading: the old page (blue) on its left, the new heading and accent (orange) on its right, the five changed areas outlined. |
+| `app-m-customize` | seq | 90 | `focus`, `sidebar`, `stage` | Customize the look: Settings › Customize as the person's own stylesheet (a warmer ink, written to ~/.sable/custom/styles.css) is saved; the app takes it at once, no reload, and the dialog closes onto the restyled window. focus is the dialog (first 1.6 s), then the whole window. |
+| `app-m-customize-end` | still | 1 | `focus`, `sidebar`, `stage` | The window in the person's own warmer ink (Settings › Customize, ~/.sable/custom/styles.css). |
+| `app-m-lanes` | still | 1 | `focus`, `lane`, `mark`, `rail` | Lanes: a second chat in relay-api while another works there got a worktree on a branch of its own (the lane mark in the header); the Changes tab forecasts its landing and offers Land (Demo agents as Claude Code and Codex). |
+| `app-m-navigator` | still | 1 | `focus`, `rail`, `index` | The navigator of a long chat: the rail at the conversation's right edge and its index of every prompt (Ctrl+G), the one in view marked. |
+| `app-m-phone` | still | 1 | `focus`, `qr` | Phone remote (fallback: the phone app's web build cannot be built here): Settings › Phone with phone access on and the one-time pairing code. |
+| `app-m-pulls` | still | 1 | `focus` | Pull requests: after the agent's work was committed from the Changes tab on a branch of its own, "Create pull request" shows exactly what happens: where git pushes origin, the commit and the commits it brings, title, body, draft. Nothing was pushed (the origin is a made-up address). |
+| `app-m-race` | still | 1 | `focus` | Race: one task (/race) given to Claude Code and Codex (the Demo agent standing in for both), each in a lane of its own, side by side while they work. |
+| `app-m-race-end` | still | 1 | `focus` | The race at its end: both answers side by side, "Keep this one" under each (lands that lane, discards the other). |
+| `app-m-review` | still | 1 | `diff`, `bar`, `comments`, `focus` | Review comments: two comments on lines of the diff in the Changes tab, gathered in the review bar above the composer, to go as one message. |
+| `app-m-spare` | still | 1 | `focus`, `strip`, `tray`, `composer` | /spare: a message held in the queue with its hand mark until an account has weekly quota that would otherwise expire unused (Demo agent as Claude Code). |
+| `app-m-steer` | still | 1 | `focus`, `tray`, `steered`, `steerLine`, `composer` | Queued or steered: while a turn runs (Demo agent as Claude Code), Enter queued "Then add a test for the admin guard" in the tray, Ctrl+Enter steered "Keep the old body for one release", which waits at the turn's end ("Steered · at the next step"). |
+| `app-m-stopall` | seq | 90 | `focus`, `palette`, `strip`, `sidebar` | "Stop all chats" in the palette: the first Enter arms it ("Stop N chats"), the second stops every chat that works; each stopped chat gets its pause mark in the sidebar and a Stopped strip with Resume (Demo agents as Claude Code and Codex). |
+| `app-m-stopall-end` | still | 1 | `focus`, `strip`, `sidebar` | After "Stop all chats": the Stopped strip with Resume and "Resume all" above the composer, the pause marks on the stopped chats' rows. |
+| `app-m-subagents` | still | 1 | `focus`, `rail`, `timeline` | Sub-agents across agents: the Demo agent (as Claude Code) runs four agents at once, one delegated to Codex with delegate_to_codex; the Agents tab lists who works now, each with its model and time. |
+| `app-m-terminal` | still | 1 | `focus`, `rail` | Terminal and scripts: the Terminal tab runs relay-web's package.json scripts (npm test, then npm run dev); the local address the dev server prints offers Open in the Browser tab. |
+| `app-m-tracked` | still | 1 | `focus`, `rail`, `tail`, `row` | Tracked work: the agent (Demo as Codex) started a detached job and handed it to Devpilot with track_work; the job is a real process. Its row, the chat's working line and the Agents tab say what runs now and its last log line. |
+| `app-m-triage` | still | 1 | `focus`, `card` | The triage deck: every permission and question waiting across chats (Demo agent as Claude Code and Codex) as one stack of cards, answered by key. |
+| `app-m-until` | still | 1 | `focus`, `strip`, `composer`, `timeline`, `check`, `live` | /until it passes: the check (node check.mjs, a real script in the chat's own folder) ran after the turn and failed; its failure went back to the agent (Demo as Claude Code), which works on round 2; the strip above the composer says what it loops on. |
+| `app-m-until-end` | still | 1 | `focus`, `composer`, `timeline`, `checks`, `end` | The /until loop at its end: failed in round 1 and 2, the agent fixed what each failure named, passed in round 3 ("Green after 3 rounds"). |
+| `app-m-usage` | still | 1 | `focus`, `dialog` | Limits in view: Settings › Usage, every account's 5-hour and weekly windows with their use and resets (made-up Demo accounts under the Claude Code and Codex marks). The Activity card below reads empty: the Demo writes no transcripts to count. Blanked before the capture: the column of one account's week for a single Claude model family (its header and its one figure). |
+| `app-m-widget` | still | 1 | `focus` | A widget in an answer: the Demo agent (as Codex) charts p95 latency by route; the chart is the widget the agent drew, live in its sandboxed frame. |

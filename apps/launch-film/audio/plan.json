@@ -437,8 +437,8 @@
     "duck": "pad"
   },
   "produce_beat": {
-    "about": "clap, hats and percussion written in code, played again by Stable Audio 3.0 Small Music as init audio at a low noise level (onsets stayed within 3 ms median, 9 ms at the 90th percentile in a test); the kick, bass and pulse stay code, on the grid to the sample",
-    "enabled": true,
+    "about": "clap, hats and percussion written in code, played again by Stable Audio 3.0 Small Music as init audio at a low noise level. Off: the brief asks for drums in code on the exact grid. Measured on the whole film: the code hits stay put (97% within 10 ms, median 2.7 ms), but it adds about 200 ghost hits of its own, a quarter of them off the 16th grid, and earshot's realness of the mix rose only from 0.34 to 0.38. The chunks for the current score are made: true plays them",
+    "enabled": false,
     "layers": [
       "clap",
       "hats",

@@ -29,13 +29,13 @@
         917,
         191,
         498,
-        259
+        258
       ],
       "memory": [
         917,
-        472,
+        471,
         498,
-        428
+        429
       ],
       "chat": [
         284,
@@ -343,17 +343,17 @@
         917,
         98,
         498,
-        676
+        675
       ],
       "task": [
         917,
-        132,
+        131,
         498,
-        219
+        218
       ],
       "checkpoint": [
         917,
-        358,
+        357,
         498,
         392
       ],
@@ -375,9 +375,9 @@
     "regions": {
       "preview": [
         925,
-        152,
+        153,
         482,
-        517
+        518
       ],
       "panel": [
         917,
@@ -400,7 +400,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 84,
+    "frames": 83,
     "about": "Codex continues the task in the same chat after the switch: the message goes with the handover package, the panel records the delivered receipt, and Codex's reply lands (a test for the v1 discount, run for real).",
     "regions": {
       "chat": [
