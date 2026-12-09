@@ -1,0 +1,24 @@
+{
+  "name": "@devpilot/launch-film",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Devpilot's launch film for the Relate by Neo4j Hackathon: motion graphics in code over real captures of the app.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "render": "node scripts/render.mjs"
+  },
+  "dependencies": {
+    "@devpilot/cines": "workspace:*"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geist-mono": "^5.3.0",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@types/node": "^22.10.0",
+    "playwright-core": "^1.65.1",
+    "typescript": "^5.7.0",
+    "vite": "^8.3.8"
+  }
+}

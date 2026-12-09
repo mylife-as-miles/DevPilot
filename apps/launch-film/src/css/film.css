@@ -1,0 +1,69 @@
+/* The film's stage: a fixed 1920x1080 design space, scaled to fit the window (render: exactly 1920x1080).
+   Tokens are the app's and the website's own: ink surfaces, ivory text, paper for the light scenes; colour
+   only in the dither field and the agent marks. */
+:root {
+  --ink: #0c0c0e;
+  --ink-2: #141417;
+  --ink-3: #1b1b1f;
+  --sheet: #0c0c0e;
+  --shell: #141417;
+  --ivory: #f2f1ee;
+  --ivory-2: #aeada9;
+  --ivory-3: #7a7975;
+  --paper: #f4f4f1;
+  --paper-2: #ecebe6;
+  --paper-ink: #141414;
+  --paper-mute: #8b8a84;
+  --line: rgb(255 255 255 / 0.08);
+  --rim: rgb(255 255 255 / 0.094);
+  --amber: #f0b44c;
+  --red: #ef6f5e;
+  --green: #6fcf8e;
+  --claude: #d97757;
+  --codex: #ececec;
+  --font: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
+  --mono: 'Geist Mono Variable', ui-monospace, Menlo, Consolas, monospace;
+  --r-lg: 12px;
+  --r-xl: 14px;
+  --r-float: 16px;
+  --r-pane: 20px;
+  --shadow-window: 0 1px 0 rgb(0 0 0 / 0.45), 0 30px 80px -20px rgb(0 0 0 / 0.75), 0 80px 160px -40px rgb(0 0 0 / 0.6);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { font-family: var(--font); color: var(--ivory); -webkit-font-smoothing: antialiased; font-feature-settings: 'cv11', 'ss01'; }
+
+/* the frame: 1920x1080, centred and scaled by main.ts (--fit) */
+.stage {
+  position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px;
+  transform: translate(-50%, -50%) scale(var(--fit, 1)); transform-origin: 50% 50%;
+  overflow: hidden; background: var(--ink); contain: strict;
+}
+html[data-film] .stage { left: 0; top: 0; transform: none; }
+
+/* one container per section; main.ts shows only those whose window holds t */
+.sec { position: absolute; inset: 0; overflow: hidden; }
+.sec[hidden] { display: none; }
+.layer { position: absolute; inset: 0; }
+
+/* captions: the motion-recreation voice, in Devpilot's type: small, bold, tight, sentence case */
+.cap { position: absolute; font-weight: 620; font-size: 34px; line-height: 1.15; letter-spacing: -0.02em; white-space: nowrap; }
+.cap.big { font-size: 64px; font-weight: 640; letter-spacing: -0.035em; }
+.cap.huge { font-size: 112px; font-weight: 650; letter-spacing: -0.045em; }
+.cap .w { display: inline-block; will-change: transform, opacity; }
+.on-paper { color: var(--paper-ink); }
+
+/* a window of the app: a real capture in a calm frame */
+.win {
+  position: absolute; border-radius: var(--r-xl); overflow: hidden; background: var(--shell);
+  box-shadow: var(--shadow-window), 0 0 0 1px var(--rim);
+  transform-style: preserve-3d; backface-visibility: hidden;
+}
+.win > img, .clip > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.clip { position: absolute; overflow: hidden; }
+
+/* the scrub bar, live mode only */
+.scrub { position: fixed; left: 16px; right: 16px; bottom: 12px; display: flex; gap: 12px; align-items: center; font: 12px/1 var(--mono); color: #888; z-index: 10; }
+.scrub input { flex: 1; }
+html[data-film] .scrub { display: none; }

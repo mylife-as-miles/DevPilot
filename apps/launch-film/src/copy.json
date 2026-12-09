@@ -1,0 +1,199 @@
+{
+  "about": "Every word on screen, by id. Owned by the copy agent: it may change text (sources in design/FACTS.md), never ids; scenes lay lines out so a line can grow or shrink by a third. Sentence case, short, plain, no exclamation marks, no em dashes; the rhythm of motion-recreation's captions (a question, a short answer). Draft lines are marked draft: true until checked.",
+  "lines": {
+    "open.1": {
+      "text": "Your agents learned a lot yesterday.",
+      "draft": true
+    },
+    "open.2": {
+      "text": "A new chat starts without it.",
+      "draft": true
+    },
+    "open.3a": {
+      "text": "The decision.",
+      "draft": true
+    },
+    "open.3b": {
+      "text": "The file it touched.",
+      "draft": true
+    },
+    "open.3c": {
+      "text": "The test that failed on Tuesday.",
+      "draft": true
+    },
+    "open.4": {
+      "text": "Scattered.",
+      "draft": true
+    },
+    "open.5": {
+      "text": "Unless they can see how it relates.",
+      "draft": true
+    },
+    "title.1": {
+      "text": "Devpilot",
+      "draft": false
+    },
+    "title.2": {
+      "text": "Context, connected. On Relate by Neo4j.",
+      "draft": true
+    },
+    "app.1": {
+      "text": "One calm place for Claude Code and Codex.",
+      "draft": true
+    },
+    "app.2": {
+      "text": "Your agents do the work.",
+      "draft": false,
+      "source": "README: Your agents do the work; Devpilot shows it."
+    },
+    "app.3": {
+      "text": "Devpilot shows it.",
+      "draft": false,
+      "source": "README"
+    },
+    "relate.1": {
+      "text": "Now they share one graph.",
+      "draft": true
+    },
+    "relate.2": {
+      "text": "RelateDB, embedded. On your machine.",
+      "draft": true
+    },
+    "memory.1": {
+      "text": "Claude Code records a decision.",
+      "draft": true
+    },
+    "memory.2": {
+      "text": "Linked to the file, the task and the evidence.",
+      "draft": true
+    },
+    "memory.3": {
+      "text": "After a restart, Codex finds it.",
+      "draft": true
+    },
+    "codebase.1": {
+      "text": "Your code, as a graph.",
+      "draft": true
+    },
+    "codebase.2": {
+      "text": "Declarations, imports, calls, tests and history.",
+      "draft": true
+    },
+    "codebase.3": {
+      "text": "Follow a call to the test it affects.",
+      "draft": true
+    },
+    "handover.1": {
+      "text": "Switch agents mid-task.",
+      "draft": true
+    },
+    "handover.2": {
+      "text": "The objective, the checks and the open work go along.",
+      "draft": true
+    },
+    "handover.3": {
+      "text": "An unfinished handover survives a restart.",
+      "draft": true
+    },
+    "failures.1": {
+      "text": "A failure, seen once.",
+      "draft": true
+    },
+    "failures.2": {
+      "text": "And the check that later passed.",
+      "draft": true
+    },
+    "failures.3": {
+      "text": "Found before the next agent investigates again.",
+      "draft": true
+    },
+    "graph.1": {
+      "text": "One graph. Every agent. Every account.",
+      "draft": true
+    },
+    "montage.race": {
+      "text": "Race two agents",
+      "draft": true
+    },
+    "montage.widget": {
+      "text": "Answers with an interface",
+      "draft": true
+    },
+    "montage.check": {
+      "text": "Check with Codex",
+      "draft": true
+    },
+    "montage.subagents": {
+      "text": "Sub-agents across agents",
+      "draft": true
+    },
+    "montage.phone": {
+      "text": "Your phone as a remote",
+      "draft": true
+    },
+    "montage.accounts": {
+      "text": "Every account, limits in view",
+      "draft": true
+    },
+    "montage.usage": {
+      "text": "Usage you can read",
+      "draft": true
+    },
+    "montage.review": {
+      "text": "Review comments",
+      "draft": true
+    },
+    "montage.triage": {
+      "text": "Everything waiting, in one deck",
+      "draft": true
+    },
+    "montage.until": {
+      "text": "Keep going until it passes",
+      "draft": true
+    },
+    "montage.compare": {
+      "text": "Before and after",
+      "draft": true
+    },
+    "montage.lanes": {
+      "text": "Lanes",
+      "draft": true
+    },
+    "montage.pulls": {
+      "text": "Pull requests",
+      "draft": true
+    },
+    "montage.browser": {
+      "text": "A browser beside the chat",
+      "draft": true
+    },
+    "montage.terminal": {
+      "text": "Terminal and scripts",
+      "draft": true
+    },
+    "montage.navigator": {
+      "text": "Long chats, navigated",
+      "draft": true
+    },
+    "montage.customize": {
+      "text": "Make it yours",
+      "draft": true
+    },
+    "end.1": {
+      "text": "Devpilot",
+      "draft": false
+    },
+    "end.2": {
+      "text": "Built on Relate by Neo4j.",
+      "draft": true
+    },
+    "end.3": {
+      "text": "github.com/mylife-as-miles/DevPilot",
+      "draft": true
+    },
+    "end.notice": {
+      "text": "Recorded with Devpilot's Demo agent on sample projects. The RelateDB stores and searches are real.",
+      "draft": true
+    }
+  }
+}

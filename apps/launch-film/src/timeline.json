@@ -1,0 +1,87 @@
+{
+  "about": "The film's one clock. Times in seconds on a 120 BPM grid (a bar is 2 s, a beat 0.5 s). Scenes read their section from here; the score is written to the same grid. Change a section's times only with the director.",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "bpm": 120,
+  "dur": 116,
+  "sections": [
+    {
+      "id": "open",
+      "t0": 0,
+      "t1": 14,
+      "owner": "scenes-story",
+      "about": "Cold open in the motion-recreation caption voice. Paper and grain. A question, a short answer. The things an agent learns (a decision, a file, a failed test, a handover, an account) appear as scattered labelled dots, unconnected; then they join with lines into a graph and the graph folds into the Devpilot pixel mark."
+    },
+    {
+      "id": "title",
+      "t0": 14,
+      "t1": 22,
+      "owner": "scenes-story",
+      "about": "The mark builds in dither cells on ink; Devpilot; the line that names Relate by Neo4j and the theme Context, Connected. First musical drop on 14.0."
+    },
+    {
+      "id": "app",
+      "t0": 22,
+      "t1": 40,
+      "owner": "scenes-story",
+      "about": "The real app: home, a prompt sent, a live turn folding into checkpoints, the side panel; Claude Code and Codex in one place. Window frames in 3D space, camera moves, cursor."
+    },
+    {
+      "id": "relate",
+      "t0": 40,
+      "t1": 44,
+      "owner": "scenes-relate",
+      "about": "Bridge into the core: one graph, local, inside the app. RelateDB named on screen."
+    },
+    {
+      "id": "memory",
+      "t0": 44,
+      "t1": 54,
+      "owner": "scenes-relate",
+      "about": "Project memory: Claude Code records a decision linked to checkout.ts; after a restart a fresh Codex conversation receives it. Real Context → Project memory panel, graph overlay of the nodes and edges involved."
+    },
+    {
+      "id": "codebase",
+      "t0": 54,
+      "t1": 64,
+      "owner": "scenes-relate",
+      "about": "Codebase graph: declarations, imports, calls, related tests, Git history and memories in the same graph. Follow a call to the test it affects."
+    },
+    {
+      "id": "handover",
+      "t0": 64,
+      "t1": 74,
+      "owner": "scenes-relate",
+      "about": "Intelligent handover: switch agents mid-task; the objective, observed verification, pending work and related decisions go to the next agent; unfinished transfers survive a restart."
+    },
+    {
+      "id": "failures",
+      "t0": 74,
+      "t1": 84,
+      "owner": "scenes-relate",
+      "about": "Engineering experience: an observed test or build failure, the later comparable verification that resolved it, found before the next agent repeats the investigation."
+    },
+    {
+      "id": "graph",
+      "t0": 84,
+      "t1": 90,
+      "owner": "scenes-relate",
+      "about": "Pull back: the four features are one graph shared by every agent and account. The biggest graph picture of the film."
+    },
+    {
+      "id": "montage",
+      "t0": 90,
+      "t1": 108,
+      "owner": "scenes-story",
+      "about": "Everything else, fast, on the beat: a ring of pixel icons (motion-recreation's orbit) and one real capture per feature, about a second each."
+    },
+    {
+      "id": "end",
+      "t0": 108,
+      "t1": 116,
+      "owner": "scenes-story",
+      "about": "End card: the mark, Devpilot, built on Relate by Neo4j, the GitHub address, the honest notice about the Demo agent and sample data. Music resolves by 115."
+    }
+  ]
+}
