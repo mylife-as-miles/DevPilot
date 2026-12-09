@@ -256,7 +256,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 111,
+    "frames": 113,
     "about": "Building the codebase graph of the checkout project from the Context tab: discovery, analysis and publication progress, then files, symbols and relationships counted.",
     "regions": {
       "panel": [
@@ -291,7 +291,7 @@
         917,
         108,
         498,
-        26
+        100
       ],
       "impact": [
         917,
@@ -320,8 +320,8 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 114,
-    "about": "The code graph explorer: the discountFor symbol opened from a search, then its incoming impact traced through checkout and the API route to the tests that cover it.",
+    "frames": 180,
+    "about": "The code graph explorer: \"discountFor\" typed into the symbol search, the function opened (signature, linked memory), then its incoming impact traced to depth 3.",
     "regions": {
       "explorer": [
         917,

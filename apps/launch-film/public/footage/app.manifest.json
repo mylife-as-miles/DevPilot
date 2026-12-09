@@ -140,8 +140,8 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 84,
-    "about": "Customize the look: Settings › Customize as the person's own stylesheet (a warmer ink, written to ~/.sable/custom/styles.css) is saved; the app takes it at once, no reload.",
+    "frames": 90,
+    "about": "Customize the look: Settings › Customize as the person's own stylesheet (a warmer ink, written to ~/.sable/custom/styles.css) is saved; the app takes it at once, no reload, and the dialog closes onto the restyled window. focus is the dialog (first 1.6 s), then the whole window.",
     "regions": {
       "focus": [
         260,
@@ -153,6 +153,40 @@
         8,
         8,
         268,
+        884
+      ],
+      "stage": [
+        284,
+        8,
+        1148,
+        884
+      ]
+    }
+  },
+  {
+    "name": "app-m-customize-end",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The window in the person's own warmer ink (Settings › Customize, ~/.sable/custom/styles.css).",
+    "regions": {
+      "focus": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "sidebar": [
+        8,
+        8,
+        268,
+        884
+      ],
+      "stage": [
+        284,
+        8,
+        1148,
         884
       ]
     }

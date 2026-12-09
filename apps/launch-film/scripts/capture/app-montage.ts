@@ -9,7 +9,8 @@
  * Groups: desk, work, lanes, web (each on its own profile and port).
  */
 import { SCALE, activeId, allowAll, evalJs, look, openChat, sampleProjects, seedChat, seedSidebar, setHome, startChat, until, waitIdle } from './app-lib';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { H, Recorder, W, freshProfile, openBrowser, record, regions, sheet, sleep, startApp, still, union, type Rect, type Running, type Shooter } from './rig';
 
@@ -28,6 +29,20 @@ async function setup(name: string, port: number, o: { seed?: boolean } = {}): Pr
 }
 
 const settle = (ms = 900) => sleep(ms);
+
+/** The side panel's width (the person's own drag, kept in localStorage). */
+const setRail = (page: Shooter['page'], w: number) => evalJs(page, `localStorage.setItem('sable.rail.w', '${w}'); document.querySelector('.app')?.style.setProperty('--rail-w', '${w}px');`);
+
+/** Ends whatever still runs from a folder of this profile (a dev server the Terminal tab started). */
+function killFrom(dir: string) {
+  for (const pid of readdirSync('/proc').filter((d) => /^\d+$/.test(d))) {
+    try {
+      if (readlinkSync(`/proc/${pid}/cwd`).startsWith(dir)) process.kill(Number(pid), 'SIGTERM');
+    } catch {
+      /* gone, or not ours */
+    }
+  }
+}
 
 /** One still with its regions; `focus` is required. */
 async function stillShot(c: Ctx, name: string, about: string, map: Record<string, string | Rect>) {
@@ -218,9 +233,7 @@ async function desk() {
 async function work() {
   const c = await setup('work', 5285);
   const { app, page, dirs } = c;
-  const railWide = async (w = 440) => {
-    await evalJs(page, `localStorage.setItem('sable.rail.w', '${w}'); document.querySelector('.app')?.style.setProperty('--rail-w', '${w}px');`);
-  };
+  const railWide = (w = 440) => setRail(page, w);
   try {
     await setHome(page, dirs.api, 'claude', 'bypassPermissions');
     await sleep(1500);
@@ -233,16 +246,23 @@ async function work() {
     console.log(`  away: base holds ${Object.keys(ledger0.base).length} chats`);
 
     // app-m-subagents: four agents at once, one of them delegated to the other agent (Codex).
+    // A chat left waiting on the person, and one that ends in an error, for the away report (started early, so they are done by then).
+    await startChat(app.app, { provider: 'claude', cwd: dirs.web, title: 'Release notes', text: 'Refactor the release notes script and run it', mode: 'default' });
+    await startChat(app.app, { provider: 'codex', cwd: dirs.docs, title: 'Link checker', text: 'Run the link checker and fail hard on errors' });
+
+    app.setSpeed(3);
     const crewId = await startChat(app.app, { provider: 'claude', cwd: dirs.api, title: 'Auth errors, four ways', text: 'Delegate the auth review to a crew, Codex included' });
     await openChat(page, crewId);
     await railWide(460);
     await evalJs(page, `sable.actions.showRailTab('agents');`);
-    await sleep(4200);
+    await until(page, `document.querySelectorAll('aside.app-rail .agx-card').length >= 4`, 30_000);
+    await sleep(1800);
     await look(page, 'subagents', 'body', 16);
     {
       const r = await regions(page, { rail: 'aside.app-rail', delegate: '.session .agent:has([class*=agent-task])', timeline: '.session .tl-content' }, true);
       await stillShot(c, 'app-m-subagents', 'Sub-agents across agents: the Demo agent (as Claude Code) runs four agents at once, one delegated to Codex with delegate_to_codex; the Agents tab lists who works now, each with its model and time.', { focus: union(r.timeline, r.rail), ...r });
     }
+    app.setSpeed(1);
     await waitIdle(app.app, crewId, 120_000).catch(() => console.warn('  crew did not rest'));
 
     // app-m-tracked: a detached job the agent started and handed to Devpilot to watch (track_work).
@@ -272,19 +292,13 @@ async function work() {
     await sleep(900);
     await look(page, 'steer', '.session', 14);
     {
-      const r = await regions(page, { tray: '.dock .cq', steered: '.session .tg:last-of-type .user[data-steer], .session .user-card[data-steer]', composer: '.dock .cmp-card' }, true);
-      const tl = await regions(page, { end: '.session .tl-content' }, true);
-      const steerCard = r.steered ?? null;
-      await stillShot(c, 'app-m-steer', 'Queued or steered: while a turn runs (Demo agent as Claude Code), Enter queued "Then add a test for the admin guard" in the tray, Ctrl+Enter steered "Keep the old body for one release", which waits at the turn\'s end.', {
-        focus: union(r.tray, r.composer, steerCard ?? [r.composer![0], Math.max(0, r.composer![1] - 160), r.composer![2], 160]),
+      const r = await regions(page, { tray: '.dock .cq', steered: '.session .user:has(.steer-wait) .user-card', steerLine: '.session .steer-wait-text', composer: '.dock .cmp-card' }, true);
+      await stillShot(c, 'app-m-steer', 'Queued or steered: while a turn runs (Demo agent as Claude Code), Enter queued "Then add a test for the admin guard" in the tray, Ctrl+Enter steered "Keep the old body for one release", which waits at the turn\'s end ("Steered · at the next step").', {
+        focus: union(r.tray, r.composer, r.steered, r.steerLine),
         ...r,
-        ...(tl.end ? {} : {}),
       });
     }
 
-    // A chat left waiting on the person, and one that ends in an error, for the away report.
-    await startChat(app.app, { provider: 'claude', cwd: dirs.web, title: 'Release notes', text: 'Refactor the release notes script and run it', mode: 'default' });
-    await startChat(app.app, { provider: 'codex', cwd: dirs.docs, title: 'Link checker', text: 'Run the link checker and fail hard on errors' });
     await app.app.call('session.send', { sessionId: (await evalJs(page, `return Object.values(sable.store.getState().sessions).find(s => /Auth flow/.test(s.title))?.id;`)) as string, text: 'Add the refresh flow to the markdown showcase' });
     await sleep(9000);
 
@@ -310,6 +324,7 @@ async function work() {
     await stillShot(c, 'app-m-away', 'While you were away: home after the last sign of presence was moved 7h 20m back (the ledger\'s clock only; every row is what really happened in the chats since). Turns finished, files changed, a chat waiting on you in amber, one failed, one still working.', { focus: '.away', composer: '.home .cmp-card' });
 
     // app-m-stopall: three chats working; the palette's Stop all chats, armed, then confirmed; the strip with Resume.
+    app.setSpeed(4);
     const busy = [
       await startChat(app.app, { provider: 'claude', cwd: dirs.api, title: 'Marathon refactor', text: 'Run the marathon refactor' }),
       await startChat(app.app, { provider: 'codex', cwd: dirs.web, title: 'Stress the client', text: 'Run a long stress pass on the client' }),
@@ -331,7 +346,8 @@ async function work() {
     await sleep(2200);
     await rec.stop();
     await look(page, 'stopall', 'body', 16);
-    const n = rec.cut('app-m-stopall', { from: armAt - 1200, to: armAt + 3000, maxS: 3 });
+    const n = rec.cut('app-m-stopall', { from: armAt - 700, to: armAt + 2300, maxS: 3 });
+    app.setSpeed(1);
     const r = await regions(page, { strip: '.dock .us-slot', sidebar: 'aside.app-side .side-list' }, true);
     await record({ name: 'app-m-stopall', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: n, about: '"Stop all chats" in the palette: the first Enter arms it ("Stop N chats"), the second stops every chat that works; each stopped chat gets its pause mark in the sidebar and a Stopped strip with Resume (Demo agents as Claude Code and Codex).', regions: { focus: union(pal.palette, r.strip), ...pal, ...r } });
     await still(page, 'app-m-stopall-end');
@@ -343,9 +359,202 @@ async function work() {
   }
 }
 
+// ───────────────────────────── lanes: lanes, race, pulls, terminal, browser ─────────────────────────────
+
+async function lanes() {
+  const c = await setup('lanes', 5286);
+  const { app, page, dirs } = c;
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-C', cwd, ...a], { stdio: 'ignore' });
+  try {
+    await setHome(page, dirs.api, 'claude', 'bypassPermissions');
+    await evalJs(page, `const s = sable.store.getState(); s.setUi({ homeMode: { ...s.ui.homeMode, claude: 'bypassPermissions', codex: 'bypassPermissions' } });`);
+    await sleep(1200);
+
+    // app-m-lanes: a second chat in a folder where another works gets a worktree on a branch of its own.
+    const marathon = await startChat(app.app, { provider: 'codex', cwd: dirs.api, title: 'Marathon refactor', text: 'Run the marathon refactor' });
+    await sleep(2500);
+    const laneChat = await startChat(app.app, { provider: 'claude', cwd: dirs.api, title: 'Session expiry', text: 'Refactor session expiry and test it' });
+    await waitIdle(app.app, laneChat, 120_000);
+    await openChat(page, laneChat);
+    await setRail(page, 520);
+    await evalJs(page, `sable.actions.showRailTab('changes');`);
+    await sleep(2200);
+    await look(page, 'lanes', 'body', 16);
+    {
+      const r = await regions(page, { lane: 'aside.app-rail .lane-box', mark: '.lane-mark', rail: 'aside.app-rail' }, true);
+      await stillShot(c, 'app-m-lanes', 'Lanes: a second chat in relay-api while another works there got a worktree on a branch of its own (the lane mark in the header); the Changes tab forecasts its landing and offers Land (Demo agents as Claude Code and Codex).', { focus: union(r.lane, r.mark), ...r });
+    }
+    await app.app.call('session.interrupt', { sessionId: marathon }).catch(() => {});
+    await waitIdle(app.app, marathon, 30_000).catch(() => {});
+
+    // app-m-race: one task to both agents, each in a lane, side by side.
+    await setHome(page, dirs.api, 'claude');
+    await evalJs(page, `sable.store.getState().setUi({ railOpen: false });`).catch(() => {});
+    await sleep(1200);
+    const field = page.locator('.home textarea.cmp-input:not(.cmp-mirror)').first();
+    await field.click();
+    await page.keyboard.type('/race Refactor session expiry and test it', { delay: 20 });
+    await sleep(300);
+    await page.keyboard.press('Enter');
+    await until(page, `document.querySelector('.race')`, 15_000);
+    await sleep(7000);
+    await look(page, 'race', 'body', 14);
+    await stillShot(c, 'app-m-race', 'Race: one task (/race) given to Claude Code and Codex (the Demo agent standing in for both), each in a lane of its own, side by side while they work.', { focus: '.race' });
+    const raceIds = (await evalJs(page, `return Object.values(sable.store.getState().sessions).filter(s => s.race).map(s => s.id);`)) as string[];
+    for (const id of raceIds) await waitIdle(app.app, id, 120_000).catch(() => {});
+    await sleep(2500);
+    await stillShot(c, 'app-m-race-end', 'The race at its end: both answers side by side, "Keep this one" under each (lands that lane, discards the other).', { focus: '.race' });
+
+    // app-m-pulls: a branch of the person's with the agent's work committed from the Changes tab, then Create pull request.
+    git(dirs.web, 'checkout', '-q', '-b', 'session-expiry');
+    git(dirs.web, 'remote', 'add', 'origin', 'https://git.example.com/relay/relay-web.git');
+    const pr = await startChat(app.app, { provider: 'claude', cwd: dirs.web, title: 'Session expiry for the client', text: 'Refactor session expiry and test it' });
+    await waitIdle(app.app, pr, 120_000);
+    await openChat(page, pr);
+    await setRail(page, 460);
+    await evalJs(page, `sable.actions.showRailTab('changes');`);
+    await sleep(1500);
+    await page.fill('aside.app-rail .ch-commit-field', 'Move session expiry into SessionStore');
+    await sleep(300);
+    await page.click('aside.app-rail button:has-text("Commit all")');
+    await until(page, `[...document.querySelectorAll('aside.app-rail button')].some(b => /Create pull request/.test(b.textContent || ''))`, 15_000);
+    await sleep(800);
+    await page.click('aside.app-rail button:has-text("Create pull request")');
+    await until(page, `document.querySelector('[role=dialog]')`, 8000);
+    await sleep(1500);
+    await look(page, 'pulls', '[role=dialog]', 12);
+    await stillShot(c, 'app-m-pulls', 'Pull requests: after the agent\'s work was committed from the Changes tab on a branch of its own, "Create pull request" shows exactly what happens: where git pushes origin, the commit and the commits it brings, title, body, draft. Nothing was pushed (the origin is a made-up address).', { focus: '[role=dialog]' });
+    await page.keyboard.press('Escape');
+    await sleep(600);
+
+    // app-m-terminal: the Terminal tab runs package.json scripts; the dev server's address offers Open.
+    await evalJs(page, `sable.actions.showRailTab('terminal');`);
+    await sleep(1200);
+    await page.click('aside.app-rail .tm-run-btn');
+    await sleep(700);
+    await page.click('.tm-script:has-text("test")');
+    await sleep(3500);
+    await page.click('aside.app-rail .tm-run-btn');
+    await sleep(700);
+    await look(page, 'terminal-menu', 'body', 14);
+    await page.click('.tm-script:has-text("dev")');
+    await sleep(3000);
+    await look(page, 'terminal', 'aside.app-rail', 14);
+    {
+      const r = await regions(page, { rail: 'aside.app-rail' }, true);
+      await stillShot(c, 'app-m-terminal', 'Terminal and scripts: the Terminal tab runs relay-web\'s package.json scripts (npm test, then npm run dev); the local address the dev server prints offers Open in the Browser tab.', { focus: r.rail!, ...r });
+    }
+
+    // app-m-browser: that page in the Browser tab beside the chat.
+    const opened = await page.locator('aside.app-rail button:has-text("Open")').first().click().then(() => true, () => false);
+    if (!opened) await evalJs(page, `sable.store.getState().setUi({ browserUrl: 'http://localhost:${4319}/' }); sable.actions.showRailTab('browser');`);
+    await sleep(3500);
+    await look(page, 'browser', 'aside.app-rail', 14);
+    {
+      const r = await regions(page, { rail: 'aside.app-rail', page: 'aside.app-rail iframe' }, true);
+      await stillShot(c, 'app-m-browser', 'The Browser tab beside the chat: relay-web\'s status page from its own dev server (localhost), opened from the Terminal tab\'s address.', { focus: r.rail!, ...r });
+    }
+  } finally {
+    console.log('errors', c.shot.errors.slice(0, 8));
+    await c.shot.browser.close();
+    await app.close();
+    killFrom(dirs.web);
+  }
+}
+
+// ───────────────────────────── web: until, compare ─────────────────────────────
+
+async function web() {
+  const c = await setup('web', 5287);
+  const { app, page, dirs } = c;
+  try {
+    // app-m-until: a project whose check fails; /until runs it after each turn and sends the failure back until it passes.
+    await evalJs(page, `const s = sable.store.getState(); s.setUi({ homeChat: true, homeProvider: 'claude', activeSessionId: null, homeMode: { ...s.ui.homeMode, claude: 'bypassPermissions' } });`);
+    await sleep(1200);
+    const field = () => page.locator('textarea.cmp-input:not(.cmp-mirror)').first();
+    await field().click();
+    await page.keyboard.type('Set up a small project to loop on until green', { delay: 14 });
+    await page.keyboard.press('Enter');
+    let id = '';
+    for (let i = 0; i < 50 && !id; i++) {
+      id = await activeId(page).catch(() => '');
+      if (!id) await sleep(100);
+    }
+    await waitIdle(app.app, id, 60_000);
+    const cmd = (await evalJs(page, `const d = sable.store.getState().data[${JSON.stringify(id)}]; const t = [...d.items.values ? d.items.values() : Object.values(d.items)].filter(i => i.type === 'text').map(i => i.text).join(' '); return (t.match(/\\/until ([^\\x60]+)\\x60/) || [])[1] || 'node check.mjs';`)) as string;
+    console.log(`  until: ${cmd}`);
+    await sleep(800);
+    await field().click();
+    await page.keyboard.type(`/until ${cmd}`, { delay: 14 });
+    await page.keyboard.press('Enter');
+    await until(page, `document.querySelector('.dock .us-slot .us')`, 15_000);
+    // The second round: the check's failure sent back, the agent fixing what it named.
+    await until(page, `[...document.querySelectorAll('.session .user-text')].filter(e => /failed/.test(e.textContent || '')).length >= 1`, 60_000);
+    await sleep(3500);
+    await look(page, 'until', '.session', 14);
+    {
+      const r = await regions(page, { strip: '.dock .us-slot', composer: '.dock .cmp-card', timeline: '.session .tl-content' }, true);
+      await stillShot(c, 'app-m-until', '/until it passes: the check (node check.mjs, a real script in the chat\'s own folder) runs after each turn and its failure goes back to the agent (Demo as Claude Code), round after round; the strip above the composer counts them.', { focus: union(r.strip, r.composer, r.timeline), ...r });
+    }
+    await until(page, `/passed|green|passes/i.test(document.querySelector('.dock .us-slot')?.textContent || '') || !document.querySelector('.dock .us-slot .us')`, 120_000);
+    await sleep(1500);
+    await look(page, 'until-end', '.session', 14);
+    {
+      const r = await regions(page, { strip: '.dock .us-slot', composer: '.dock .cmp-card', timeline: '.session .tl-content' }, true);
+      await stillShot(c, 'app-m-until-end', 'The /until loop at its end: the check passed.', { focus: union(r.strip, r.composer, r.timeline), ...r });
+    }
+
+    // app-m-compare: a turn that edits a local page; Devpilot captured it before and after.
+    await setHome(page, dirs.docs, 'claude', 'bypassPermissions');
+    await sleep(1000);
+    await field().click();
+    await page.keyboard.type('Restyle the status page and show me before/after', { delay: 14 });
+    await page.keyboard.press('Enter');
+    id = '';
+    for (let i = 0; i < 50 && !id; i++) {
+      id = await activeId(page).catch(() => '');
+      if (!id) await sleep(100);
+    }
+    await waitIdle(app.app, id, 90_000);
+    const chip = await until(page, `[...document.querySelectorAll('.session button')].some(b => /Before \\/ after/.test(b.textContent || ''))`, 30_000);
+    await sleep(1000);
+    if (chip) {
+      await page.click('.session button:has-text("Before / after")');
+      await until(page, `document.querySelector('[role=dialog]')`, 8000);
+      await sleep(1800);
+      await look(page, 'compare', '[role=dialog]', 12);
+      const box = await regions(page, { dialog: '[role=dialog]' }, true);
+      const d = box.dialog!;
+      // Drag the compare slider across: before on one side, after on the other.
+      const rec = new Recorder(page);
+      await rec.start();
+      await sleep(300);
+      const t0 = Date.now();
+      const y = d[1] + d[3] / 2;
+      await page.mouse.move(d[0] + d[2] * 0.5, y);
+      await page.mouse.down();
+      for (let i = 0; i <= 40; i++) {
+        await page.mouse.move(d[0] + d[2] * (0.5 - 0.3 * Math.sin((i / 40) * Math.PI)), y);
+        await sleep(30);
+      }
+      await page.mouse.up();
+      await sleep(400);
+      await rec.stop();
+      const n = rec.cut('app-m-compare', { from: t0, maxS: 3 });
+      await record({ name: 'app-m-compare', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: n, about: 'Before and after: the Demo agent (as Claude Code) restyled a real local page; Devpilot captured it headless before the first edit and after the turn, outlined what changed, and the slider compares them.', regions: { focus: d } });
+      await still(page, 'app-m-compare-still');
+      await record({ name: 'app-m-compare-still', kind: 'still', w: W, h: H, scale: SCALE, about: 'Before / after, the dialog at rest.', regions: { focus: d } });
+    } else console.warn('  compare: no Before / after chip');
+  } finally {
+    console.log('errors', c.shot.errors.slice(0, 8));
+    await c.shot.browser.close();
+    await app.close();
+  }
+}
+
 // ───────────────────────────── main ─────────────────────────────
 
-const groups: Record<string, () => Promise<void>> = { desk, work };
+const groups: Record<string, () => Promise<void>> = { desk, work, lanes, web };
 const want = process.argv.slice(2);
 for (const g of want.length ? want : Object.keys(groups)) {
   const t = Date.now();
@@ -353,7 +562,7 @@ for (const g of want.length ? want : Object.keys(groups)) {
   await groups[g]();
   console.log(`[${g}] ${Math.round((Date.now() - t) / 1000)} s`);
 }
-for (const n of ['app-m-widget', 'app-m-navigator', 'app-m-triage', 'app-m-spare', 'app-m-accounts', 'app-m-usage', 'app-m-customize', 'app-m-customize-end', 'app-m-phone', 'app-m-subagents', 'app-m-tracked', 'app-m-steer', 'app-m-away', 'app-m-stopall', 'app-m-stopall-end']) {
+for (const n of ['app-m-widget', 'app-m-navigator', 'app-m-triage', 'app-m-spare', 'app-m-accounts', 'app-m-usage', 'app-m-customize', 'app-m-customize-end', 'app-m-phone', 'app-m-subagents', 'app-m-tracked', 'app-m-steer', 'app-m-away', 'app-m-stopall', 'app-m-stopall-end', 'app-m-lanes', 'app-m-race', 'app-m-race-end', 'app-m-pulls', 'app-m-terminal', 'app-m-browser', 'app-m-until', 'app-m-until-end', 'app-m-compare', 'app-m-compare-still']) {
   try {
     sheet(n);
   } catch {

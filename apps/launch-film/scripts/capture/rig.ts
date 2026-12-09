@@ -61,6 +61,9 @@ export function scrubEnv(p: Profile) {
     const link = path.join(bin, tool);
     if (!existsSync(link)) symlinkSync(process.execPath, link);
   }
+  // npm for the Terminal tab's Run (package.json scripts only; nothing is installed).
+  const npm = path.join(path.dirname(process.execPath), 'npm');
+  if (existsSync(npm) && !existsSync(path.join(bin, 'npm'))) symlinkSync(npm, path.join(bin, 'npm'));
   process.env.PATH = [bin, '/usr/local/sbin', '/usr/sbin', '/usr/bin', '/sbin', '/bin'].join(':');
   Object.assign(process.env, {
     HOME: p.home,

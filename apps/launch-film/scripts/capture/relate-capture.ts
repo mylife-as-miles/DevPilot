@@ -788,7 +788,7 @@ async function main() {
       await scrollRail(page, details, 4);
       await rest(page);
       if (want('relate-codebase-explore')) {
-        await still(page, 'relate-codebase-explore', 'The code graph explorer on the discountFor symbol: its declaration and signature, and the incoming impact paths (callers through checkout and the API route) and related tests, from static analysis stored in RelateDB.', {
+        await still(page, 'relate-codebase-explore', 'The code graph explorer on the discountFor symbol: its declaration and signature, the rule Codex linked to it in project memory, and its incoming impact paths (called by discount, referenced by checkout in src/checkout.ts), from static analysis stored in RelateDB.', {
           explorer: await box(panel), symbol: union(await box(details.locator('.pm-head').first()), await box(details.locator('.cg-signature'))),
           impact: await box(details.getByRole('region', { name: 'Relationship paths' })), tests: await box(details.getByRole('region', { name: 'Related tests' })),
           rail: await railBox(page),

@@ -3,7 +3,7 @@
  * through it, and the moments the sections hang their captions and captures on.
  *
  * It is one world because Devpilot's is: project memory, the codebase graph, handover and engineering experience
- * live in one local RelateDB store per project, anchored on shared File, Commit, Session and Agent nodes. Each
+ * live in one local Relate store per project, anchored on shared File, Commit, Session and Agent nodes. Each
  * feature grows its own neighbourhood around `checkout.ts` and the Project; the finale pulls back and shows them as
  * the one graph they always were.
  *
@@ -121,7 +121,7 @@ sync(41.2, 'build', 'checkout.ts and its neighbours bloom round the Project');
 const M = T.memory;
 ping('file', M.path - 0.2, { reach: 8 });
 sync(M.path - 0.2, 'impact', 'checkout.ts pings: the path starts at the file');
-node('t1', M.path + 0.3, 'Update the checkout response', 'Task that touched this file', { size: 4, side: 'above', keep: true });
+node('t1', M.path + 0.3, 'Update the checkout response', 'Task that touched this file', { size: 4, side: 'below', keep: true });
 edge('file', 't1', M.path, { dur: 0.5, label: 'modified', bend: 0.12 });
 sync(M.path, 'hairline', 'File to the task that touched it');
 node('m1', M.path + 1.0, 'Keep total and currency for older clients', 'Decision recorded during the task', { size: 5, dur: 0.5, keep: true, side: 'above' });
@@ -356,6 +356,32 @@ sync(T.handover.restart, 'drop', 'Restart: everything blinks but the handover, w
 /** Nodes and edges that keep their light through the handover's restart: the transfer survives it. */
 const STEADY = new Set(['cp', 'hand', 'w', 'codex', 'claude', 's3', 'chk']);
 
+// ── focus: each section is about its own neighbourhood; the rest of the graph stays, a third as bright, unlabelled ──
+const ALWAYS = new Set(['claude', 'codex', 'project']);
+const FOCUS: [number, Set<string> | null][] = [
+  [T.relate.at, null],
+  [T.memory.at, new Set(['file', 't1', 'm1', 's1', 'term1', 'term2', 'term3', 's2', 'v1'])],
+  [T.codebase.at, new Set(['file', 'dsc', 'q', 'ad', 'h', 'rt', 'tct', 'tdt', 'c0', 'm2'])],
+  [T.handover.at, new Set(['s3', 'w', 'td1', 'td2', 'chk', 'cp', 'hand', 'v1', 'm1'])],
+  [T.failures.at, new Set(['s2', 'o1', 'ep', 'a1', 'o2', 's6', 'tdt'])],
+  [T.graph.at, null],
+];
+/** 0..1: how much a node is what the moment is about (blended over half a second at each section's start). */
+export function focus(id: string, t: number) {
+  if (ALWAYS.has(id)) return 1;
+  let f = 0;
+  for (let i = 0; i < FOCUS.length; i++) {
+    const [at, set] = FOCUS[i];
+    const next = FOCUS[i + 1]?.[0] ?? Infinity;
+    const w = (i === 0 ? 1 : seg(t, at - 0.15, at + 0.35)) - (next === Infinity ? 0 : seg(t, next - 0.15, next + 0.35));
+    if (w > 0) f += w * (!set || set.has(id) ? 1 : 0);
+  }
+  return f;
+}
+/** In the finale only the agents, the Project and the file keep their names: the rest is the graph itself. */
+const FINALE_NAMES = new Set(['claude', 'codex', 'project', 'file']);
+const NAMES_OUT = T.graph.at + 0.35;
+
 // ── the camera: [x, y, zoom, ox, oy] in global seconds ─────────────────────────────────────────────────────────────
 type CamKey = Key<[number, number, number, number, number]>;
 const CAM: CamKey[] = [
@@ -430,13 +456,15 @@ export function nodeAt(id: string, t: number): [number, number] {
 export function buildWorld(g: Graph) {
   for (const n of NODES) {
     const steady = STEADY.has(n.id);
-    g.node(steady ? { ...n, lit: n.lit ?? [[0, 1]] } : n);
+    const named = n.label && !FINALE_NAMES.has(n.id) ? { labelOut: NAMES_OUT } : {};
+    g.node({ ...n, ...named, ...(steady ? { lit: n.lit ?? [[0, 1]] } : {}) });
   }
   for (const e of EDGES) g.edge(e);
   for (const r of ROUTES) g.route(r);
   for (const p of PINGS) g.ping(p);
   g.master = master;
   g.steady = STEADY;
+  g.focus = focus;
   return g;
 }
 

@@ -181,6 +181,8 @@ def place_fx(events, plan, pal, music, N, seed=5):
             x, meta = files[name], pal[name]
         align = k.get('align', 'onset')
         start = e['t'] + float(k.get('offset_ms', 0)) / 1000 - (meta['peak_s'] if align == 'peak' else meta['onset_s'])
+        if start < 0:   # a sound that would begin before the film begins at its onset instead, never cut into
+            start = max(0.0, e['t'] - meta['onset_s'])
         band = meta.get('band') or FX.band_of(x)
         own = meta.get('band_l50') if meta.get('band_l50') is not None else FX.band_level(x, band)
         bed = bed_level(music, e['t'], band)
@@ -276,6 +278,8 @@ def master(x, plan):
     ms = plan['master']
     N = S.n(ms['dur'])
     x = x[:N].copy()
+    a = S.n(0.003)
+    x[:a] *= np.linspace(0, 1, a)[:, None]   # the film starts from silence, never on a step
     f0, f1 = ms['fade_out']
     i0, i1 = S.n(f0), S.n(f1)
     x[i0:i1] *= (0.5 + 0.5 * np.cos(np.linspace(0, np.pi, i1 - i0)))[:, None]

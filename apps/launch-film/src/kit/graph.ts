@@ -27,7 +27,11 @@
  * the target when it arrives. `query` edges are dotted (a lookup, not a stored relationship). An optional `label`
  * (plain words, lowercase: "modified") sits at the middle in the dim tone.
  *
+ * Focus: `g.focus = (id, t) => 0..1` dims what a moment is not about: a node out of focus keeps its cells at a third
+ * and loses its label, an edge takes the dimmer of its two ends. Unset, everything is in focus.
+ *
  * Determinism: no clock but t, no random but seeded hashes; build all specs once, then `draw(t, cam)` per frame.
+ * `g.collect = true` makes each paint record the label and node boxes it drew in `g.boxes` (for layout checks).
  */
 import { bayer8, clamp, hashStr, key, seg, type Key } from '@devpilot/cines';
 
@@ -57,6 +61,8 @@ export interface NodeSpec {
   sub?: string;
   /** when the label shows, if not with the build */
   labelAt?: number;
+  /** when the label fades (0.4 s), the node staying */
+  labelOut?: number;
   /** cells per side (4; agents 6) */
   size?: number;
   /** px per cell (6) */
@@ -316,6 +322,17 @@ interface Node extends NodeSpec {
   seed: number;
 }
 
+/** A label or a node's square as last painted, stage px (with `collect`). */
+export interface LabelBox {
+  id: string;
+  kind: 'node' | 'label' | 'edge';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  a: number;
+}
+
 export class Graph {
   readonly canvas: HTMLCanvasElement;
   readonly ctx: CanvasRenderingContext2D;
@@ -330,6 +347,11 @@ export class Graph {
   labelZoom = 0.72;
   /** nodes that ignore `master` (and edges between two of them): what survives a restart */
   steady = new Set<string>();
+  /** 0..1 per node at t: what the moment is about (1) and what it is not (0); null: everything */
+  focus: ((id: string, t: number) => number) | null = null;
+  /** record what each paint draws in `boxes` (layout checks only) */
+  collect = false;
+  boxes: LabelBox[] = [];
 
   constructor(canvas: HTMLCanvasElement, opts: { theme?: Theme } = {}) {
     this.canvas = canvas;
@@ -389,6 +411,10 @@ export class Graph {
     return seg(t, n.at, n.at + (n.dur ?? 0.42));
   }
 
+  private fo(id: string, t: number) {
+    return this.focus ? clamp(this.focus(id, t), 0, 1) : 1;
+  }
+
   private lit(keys: Keys | undefined, t: number, steady = false) {
     return (keys ? clamp(key(t, keys), 0, 1) : 1) * (steady ? 1 : this.master(t));
   }
@@ -437,13 +463,15 @@ export class Graph {
     const W = this.canvas.width;
     const H = this.canvas.height;
     const labelFade = seg(cam.zoom, this.labelZoom - 0.12, this.labelZoom);
+    const boxes: LabelBox[] | null = this.collect ? (this.boxes = []) : null;
 
     // ── edges: the settled hairline up to the head, the head and its tail, the label
     g.lineCap = 'round';
     for (const e of this.edges) {
       if (t < e.at) continue;
       const steady = this.steady.has(e.from) && this.steady.has(e.to);
-      const lit = this.lit(e.lit, t, steady) * (e.out != null ? 1 - seg(t, e.out, e.out + 0.3) : 1);
+      const ef = Math.min(this.fo(e.from, t), this.fo(e.to, t));
+      const lit = this.lit(e.lit, t, steady) * (e.out != null ? 1 - seg(t, e.out, e.out + 0.3) : 1) * (0.3 + 0.7 * ef);
       if (lit <= 0.002) continue;
       const p = this.edgePoly(e, t, cam);
       if (!p) continue;
@@ -459,7 +487,7 @@ export class Graph {
       else strokeSpan(g, p, 0, Math.min(h, p.total));
       if (h < p.total + 140) drawTrace(g, p, h, { hot: P.hot }, lit);
       if (e.label) {
-        const la = seg(h, p.total * 0.55, p.total * 0.9) * lit * labelFade;
+        const la = seg(h, p.total * 0.55, p.total * 0.9) * lit * labelFade * ef;
         if (la > 0.01) {
           const [mx, my] = at(p, p.total / 2);
           g.font = `450 15px ${FONT}`;
@@ -467,6 +495,10 @@ export class Graph {
           g.textBaseline = 'middle';
           g.fillStyle = rgba(P.sub, la);
           g.fillText(e.label, mx, my - 11);
+          if (boxes) {
+            const w = g.measureText(e.label).width;
+            boxes.push({ id: `${e.from}>${e.to}`, kind: 'edge', x: mx - w / 2, y: my - 19, w, h: 16, a: la });
+          }
         }
       }
     }
@@ -501,7 +533,8 @@ export class Graph {
     const labels: (() => void)[] = [];
     for (const n of this.nodes.values()) {
       if (t < n.at) continue;
-      const lit = this.lit(n.lit, t, this.steady.has(n.id));
+      const nf = this.fo(n.id, t);
+      const lit = this.lit(n.lit, t, this.steady.has(n.id)) * (0.34 + 0.66 * nf);
       if (lit <= 0.002) continue;
       const outU = n.out != null ? seg(t, n.out, n.out + 0.35) : 0;
       if (outU >= 1) continue;
@@ -532,9 +565,11 @@ export class Graph {
           g.fillRect(x0 + i * cell, y0 + j * cell, cell - gap, cell - gap);
         }
       }
+      if (boxes && u > 0 && outU < 1) boxes.push({ id: n.id, kind: 'node', x: x0, y: y0, w: total, h: total, a: lit });
       if (n.label) {
         const la0 = n.labelAt ?? n.at + (n.dur ?? 0.42) * 0.5;
-        const la = seg(t, la0, la0 + 0.3, 'outCubic') * lit * (1 - outU) * (n.keep ? 1 : labelFade);
+        const lo = n.labelOut != null ? 1 - seg(t, n.labelOut, n.labelOut + 0.4) : 1;
+        const la = seg(t, la0, la0 + 0.3, 'outCubic') * lit * (1 - outU) * (n.keep ? 1 : labelFade) * nf * lo;
         if (la > 0.01) labels.push(() => this.label(g, n, x0, y0, total, la, P));
       }
     }
@@ -595,10 +630,18 @@ export class Graph {
     g.font = main;
     g.fillStyle = rgba(P.label, a);
     g.fillText(n.label!, lx, ly);
+    let w = this.collect ? g.measureText(n.label!).width : 0;
     if (n.sub) {
       g.font = subF;
       g.fillStyle = rgba(P.sub, a);
       g.fillText(n.sub, lx, sy);
+      if (this.collect) w = Math.max(w, g.measureText(n.sub).width);
+    }
+    if (this.collect) {
+      const x = g.textAlign === 'left' ? lx : g.textAlign === 'right' ? lx - w : lx - w / 2;
+      const top = ly - px * 0.55;
+      const bottom = n.sub ? sy + 9 : ly + px * 0.55;
+      this.boxes.push({ id: n.id, kind: 'label', x, y: top, w, h: bottom - top, a });
     }
   }
 }

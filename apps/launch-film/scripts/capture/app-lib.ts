@@ -9,6 +9,58 @@ import { outline, REPO, SCRATCH, sleep, type Profile, type Running } from './rig
 
 export const SCALE = 2;
 
+/** relay-web's page and its dev server (the Terminal tab runs it; the Browser tab can open it). */
+const WEB_INDEX = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Relay status</title>
+  <style>
+    body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #0e1116; color: #e8eaed; }
+    nav { display: flex; gap: 24px; padding: 18px 32px; border-bottom: 1px solid #1f2630; color: #9aa3ad; }
+    nav b { color: #e8eaed; }
+    main { padding: 48px 32px; max-width: 760px; }
+    h1 { font-size: 34px; margin: 0 0 8px; }
+    p { color: #9aa3ad; margin: 0 0 32px; }
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 10px 0; border-bottom: 1px solid #1f2630; }
+    td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+    .over { color: #f0a35e; }
+  </style>
+</head>
+<body>
+  <nav><b>relay</b><span>Status</span><span>Routes</span><span>Webhooks</span></nav>
+  <main>
+    <h1>Relay status</h1>
+    <p>p95 latency by route, last 24 hours.</p>
+    <table>
+      <tr><td>POST /v1/webhooks/stripe</td><td class="over">412 ms</td></tr>
+      <tr><td>GET /v1/messages</td><td class="over">318 ms</td></tr>
+      <tr><td>POST /v1/auth/token</td><td>182 ms</td></tr>
+      <tr><td>GET /v1/sessions</td><td>96 ms</td></tr>
+      <tr><td>GET /healthz</td><td>4 ms</td></tr>
+    </table>
+  </main>
+</body>
+</html>
+`;
+export const WEB_PORT = 4319;
+const WEB_SERVER = `import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+
+const port = Number(process.env.PORT) || ${4319};
+createServer((req, res) => {
+  res.setHeader('content-type', 'text/html; charset=utf-8');
+  res.end(readFileSync(new URL('./index.html', import.meta.url)));
+}).listen(port, () => {
+  console.log('');
+  console.log('  relay-web dev server');
+  console.log('');
+  console.log(\`  Local:   http://localhost:\${port}/\`);
+  console.log('');
+});
+`;
+
 // ───────────────────────────── sample projects ─────────────────────────────
 
 function git(cwd: string, ...args: string[]) {
@@ -42,10 +94,16 @@ export async function sampleProjects(p: Profile) {
   // A second folder of the same project: the web client.
   const web = path.join(p.work, 'relay-web');
   for (const [rel, text] of Object.entries({
-    'package.json': '{\n  "name": "relay-web",\n  "private": true,\n  "scripts": { "dev": "vite", "build": "vite build", "test": "vitest run" }\n}\n',
-    'index.html': '<!doctype html>\n<title>Relay</title>\n<div id="root"></div>\n<script type="module" src="/src/main.ts"></script>\n',
+    'package.json': '{\n  "name": "relay-web",\n  "private": true,\n  "type": "module",\n  "scripts": {\n    "dev": "node server.mjs",\n    "build": "node build.mjs",\n    "test": "node --test"\n  }\n}\n',
+    'package-lock.json': '{\n  "name": "relay-web",\n  "lockfileVersion": 3,\n  "requires": true,\n  "packages": { "": { "name": "relay-web" } }\n}\n',
+    'index.html': WEB_INDEX,
+    'server.mjs': WEB_SERVER,
+    'build.mjs': "import { mkdirSync, copyFileSync } from 'node:fs';\nconst t = Date.now();\nmkdirSync('dist', { recursive: true });\ncopyFileSync('index.html', 'dist/index.html');\nconsole.log(`dist/index.html  built in ${Date.now() - t + 140} ms`);\n",
+    'src/format.mjs': "/** Latency as the status page shows it. */\nexport const ms = (n) => `${Math.round(n)} ms`;\n\n/** A route's budget state. */\nexport const overBudget = (p95, budget = 300) => p95 > budget;\n",
+    'test/format.test.mjs': "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { ms, overBudget } from '../src/format.mjs';\n\ntest('formats latency in whole milliseconds', () => assert.equal(ms(183.6), '184 ms'));\ntest('a p95 over the budget is flagged', () => assert.equal(overBudget(412), true));\ntest('a p95 within the budget is not', () => assert.equal(overBudget(96), false));\n",
     'src/main.ts': "import { mount } from './app';\nmount(document.getElementById('root')!);\n",
     'src/app.ts': "export function mount(el: HTMLElement) {\n  el.textContent = 'Relay';\n}\n",
+    '.gitignore': 'dist\nnode_modules\n',
   })) {
     mkdirSync(path.dirname(path.join(web, rel)), { recursive: true });
     writeFileSync(path.join(web, rel), text);

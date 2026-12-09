@@ -31,6 +31,13 @@ const WIN: Key<Rect>[] = [
 ];
 const CELL = 12;
 
+declare global {
+  interface Window {
+    /** the ink graph of the part, for layout checks (`collect`, `boxes`) */
+    RELATE_GRAPH?: Graph;
+  }
+}
+
 export async function build(s: SceneCtx) {
   s.pad.post = END - s.t1;
   await graphFonts();
@@ -46,6 +53,7 @@ export async function build(s: SceneCtx) {
   ink.append(field);
   const g = buildWorld(new Graph(stageCanvas(ink, 1920, 1080, 'rel-graph'), { theme: 'ink' }));
   const shade = el('div', 'rel-shade', ink);
+  window.RELATE_GRAPH = g;
 
   // the field: low and calm while the graph works, a blink with each restart, the light up on the pull back
   const fieldKeys: Key[] = [[40, 0.2], [44, 0.16], [83.8, 0.16], [84.2, 0.62, 'outCubic'], [86.5, 0.42], [90, 0.36]];
