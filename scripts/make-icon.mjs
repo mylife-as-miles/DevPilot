@@ -1,4 +1,4 @@
-// Renders the Sable mark (src/art/Logo.tsx, public/favicon.svg) as the desktop app icon:
+// Renders the Devpilot mark (src/art/Logo.tsx, brand/devpilot-icon.svg) as the desktop app icon:
 // build/icon.ico (16, 20, 24, 32, 40, 48, 64, 96, 128, 256 px, PNG-compressed entries) and
 // build/icon.png (512 px), plus the macOS icon: build/icon.icns (16 to 1024 px, with the 2x sizes)
 // and build/icon-mac.png (1024 px, the Dock icon of `electron .`). A Mac icon is not full bleed: the
@@ -6,12 +6,16 @@
 // Dock at the same size as every other app. Each size is drawn at its own pixel size in headless Edge (or Chrome)
 // through playwright-core, the same way scripts/shot.mjs launches it.
 //
-// The mark is a 4 x 4 field of square cells: a solid block whose last corner dissolves into
-// ordered dither (two cells out, the corner cell holding on by a point). Every size is hinted by
-// hand: the cell is a whole number of pixels, so no edge ever falls on half a pixel. The plate is
-// flat ink (one hairline from 48 px up, so it holds its edge on a dark taskbar).
+// The mark is the robot's head of brand/README.md (the same numbers as src/art/mark-shape.ts): at
+// 32 px and below its small weight (heavier antennae, a bolder `</>`), as brand/devpilot-icon-small.svg.
+// It stands on the plate where the brand icon puts it (76% of the plate, 84% for the small weight).
+// Every size is hinted lightly: the head's outline lands on whole pixels (its width and height a
+// whole number of pixels, the scale per axis within a few percent of the brand's, the head centred
+// on the plate), so the head's sides and the visor's rim stay sharp; the 16 px icon is drawn in
+// pixels (PIXEL_16). The plate is flat ink (one hairline from 48 px up, so it holds its edge on a
+// dark taskbar).
 //
-//   node scripts/make-icon.mjs [--previews]   (previews go to scratch/icon/)
+//   node scripts/make-icon.mjs [--previews[=<dir>]]   (previews go to scratch/icon/ by default)
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,34 +25,103 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'build');
 const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 
-/** The mark's outline in cell units (same as MARK_PATH in src/art/Logo.tsx). */
-const MARK_PATH = 'M0 0H4V2H3V3H2V4H0Z M3 3H4V4H3Z';
-
-/**
- * Cell size in pixels per icon size: the glyph spans about 55% of the canvas (a little less on
- * the big tiles, where a solid block reads heavier), more at the smallest sizes so the cells
- * stay readable. Every value keeps the glyph centred on whole pixels.
- */
-const CELL = { 16: 3, 20: 3, 24: 4, 32: 5, 40: 6, 48: 7, 64: 9, 96: 13, 128: 17, 256: 35, 512: 69 };
+/** The mark's paths in its 100-unit box (src/art/mark-shape.ts: MARK_HEAD_PATH, the ears, the antennae, MARK_CODE_PATH). */
+const HEAD = 'M35.7 25.8H64.3A20 20 0 0 1 84.3 45.8V67.2A20 20 0 0 1 64.3 87.2H35.7A20 20 0 0 1 15.7 67.2V45.8A20 20 0 0 1 35.7 25.8ZM38.7 37.1H61.3A16.4 16.4 0 0 1 77.7 53.5V54.4A16.4 16.4 0 0 1 61.3 70.8H38.7A16.4 16.4 0 0 1 22.3 54.4V53.5A16.4 16.4 0 0 1 38.7 37.1Z';
+const EARS = 'M14.2 40.6H10.8A3.4 3.4 0 0 0 7.4 44V62.5A3.4 3.4 0 0 0 10.8 65.9H14.2ZM85.8 40.6H89.2A3.4 3.4 0 0 1 92.6 44V62.5A3.4 3.4 0 0 1 89.2 65.9H85.8Z';
+const CODE = 'M39.9 47 32.3 53.4 39.9 59.8M53.8 46.3 47 61.4M60.1 47 67.7 53.4 60.1 59.8';
+const WEIGHT = {
+  regular: { antennae: 'M25.3 16H27.7V28H25.3ZM22.1 13.6A4.4 4.4 0 1 1 30.9 13.6A4.4 4.4 0 1 1 22.1 13.6ZM72.3 16H74.7V28H72.3ZM69.1 13.6A4.4 4.4 0 1 1 77.9 13.6A4.4 4.4 0 1 1 69.1 13.6Z', stroke: 3.6, share: 0.76, dy: 1 },
+  small: { antennae: 'M24.7 16H28.3V28H24.7ZM21.3 13.6A5.2 5.2 0 1 1 31.7 13.6A5.2 5.2 0 1 1 21.3 13.6ZM71.7 16H75.3V28H71.7ZM68.3 13.6A5.2 5.2 0 1 1 78.7 13.6A5.2 5.2 0 1 1 68.3 13.6Z', stroke: 5, share: 0.84, dy: 1 },
+};
+/** The head's box in the mark's units: the outline the hinting puts on whole pixels. */
+const HEAD_BOX = { x: 15.7, y: 25.8, w: 68.6, h: 61.4 };
 
 const INK = '#0c0c0e';
 const IVORY = '#f2f1ee';
 
+/**
+ * The 16 px icon is drawn in pixels: at that size the vector's antennae are a grey hair and its `</>`
+ * a smudge. The head and visor where the hinted vector puts them, the ears against the head, round
+ * antenna tips of 2 x 2, and the visor's code reduced to its two brackets (the slash has no room
+ * between them at this size).
+ */
+const PIXEL_16 = [
+  '................',
+  '................',
+  '...##......##...',
+  '...##......##...',
+  '....#......#....',
+  '....########....',
+  '...##########...',
+  '..###......###..',
+  '..##..#..#..##..',
+  '..##.#....#.##..',
+  '..##..#..#..##..',
+  '...##########...',
+  '...##########...',
+  '....########....',
+  '................',
+  '................',
+];
+
+/** A pixel mark as one path of unit squares. */
+function pixels(rows) {
+  let d = '';
+  rows.forEach((row, y) => [...row].forEach((c, x) => c === '#' && (d += `M${x} ${y}h1v1h-1z`)));
+  return `<path fill="${IVORY}" shape-rendering="crispEdges" d="${d}"/>`;
+}
+
+/**
+ * The mark on a square plate at (`px`, `py`), `side` pixels wide, in pixels: the brand icon's share of
+ * the plate, the small weight at 32 px and below, hinted so the head's outline is on whole pixels.
+ */
+function mark(size, px, py, side, exact = false) {
+  const w = size <= 32 ? WEIGHT.small : WEIGHT.regular;
+  const k = (side * w.share) / 100;
+  // The brand icon centres the mark's box on the plate, one unit low (the antennae weigh less than the chin).
+  const cx = px + side / 2;
+  const top = py + side / 2 - 50 * k + (side * w.dy) / 100 + HEAD_BOX.y * k;
+  let sx = k;
+  let sy = k;
+  let headTop = top;
+  if (!exact) {
+    // A whole number of pixels each way (even across, so the centred head lands on whole pixels),
+    // the pair that keeps the mark's proportions and size best.
+    let best = null;
+    const across = Math.floor((HEAD_BOX.w * k) / 2) * 2;
+    const down = Math.floor(HEAD_BOX.h * k);
+    for (const W of [across, across + 2]) {
+      for (const H of [down, down + 1]) {
+        if (W <= 0 || H <= 0) continue;
+        const ax = W / HEAD_BOX.w;
+        const ay = H / HEAD_BOX.h;
+        const cost = 4 * Math.abs(Math.log(ax / ay)) + Math.abs(Math.log(Math.sqrt(ax * ay) / k));
+        if (!best || cost < best.cost) best = { ax, ay, cost };
+      }
+    }
+    sx = best.ax;
+    sy = best.ay;
+    headTop = Math.round(top + ((k - sy) * HEAD_BOX.h) / 2);
+  }
+  const ox = cx - 50 * sx;
+  const oy = headTop - HEAD_BOX.y * sy;
+  return `<g transform="translate(${+ox.toFixed(4)} ${+oy.toFixed(4)}) scale(${+sx.toFixed(5)} ${+sy.toFixed(5)})" fill="${IVORY}">
+    <path d="${w.antennae}${EARS}"/>
+    <path fill-rule="evenodd" d="${HEAD}"/>
+    <path d="${CODE}" fill="none" stroke="${IVORY}" stroke-width="${w.stroke}" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>`;
+}
+
 function svg(size) {
-  const cell = CELL[size];
   // Large icons sit a hair inside their canvas, as Windows icons do; small ones use every pixel.
   const inset = size >= 32 ? Math.round(size / 32) : 0;
   const side = size - inset * 2;
   const radius = size <= 16 ? 3.5 : +(side * 0.225).toFixed(2);
-  // The block's weight sits up and left of its box (the missing cells are bottom right): from
-  // 64 px up the glyph moves a whole pixel or two toward that corner so it looks centred.
-  const nudge = size >= 64 ? Math.round(cell * 0.07) : 0;
-  const at = (size - cell * 4) / 2 + nudge;
   const hair = size >= 48 ? Math.max(1, Math.round(size / 128)) : 0;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
   <rect x="${inset}" y="${inset}" width="${side}" height="${side}" rx="${radius}" fill="${INK}"/>
   ${hair ? `<rect x="${inset + hair / 2}" y="${inset + hair / 2}" width="${side - hair}" height="${side - hair}" rx="${radius - hair / 2}" fill="none" stroke="#fff" stroke-opacity="0.1" stroke-width="${hair}"/>` : ''}
-  <path transform="translate(${at} ${at}) scale(${cell})" fill="${IVORY}" d="${MARK_PATH}" shape-rendering="crispEdges"/>
+  ${size === 16 ? pixels(PIXEL_16) : mark(size, inset, inset, side)}
 </svg>`;
 }
 
@@ -60,18 +133,13 @@ function macSvg(size) {
   const plate = size * (824 / 1024);
   const at0 = (size - plate) / 2;
   const radius = plate * 0.2237;
-  // The mark spans 62% of the plate; whole pixels at small sizes so the cells stay sharp.
-  const exact = (plate * 0.62) / 4;
-  const cell = size <= 256 ? Math.max(1, Math.round(exact)) : exact;
-  const nudge = size >= 64 ? Math.round(cell * 0.07) : 0;
-  const at = (size - cell * 4) / 2 + nudge;
   const hair = size >= 64 ? Math.max(1, Math.round(size / 256)) : 0;
   const shadow = size >= 32 ? `<filter id="s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="${(size * 0.011).toFixed(2)}" stdDeviation="${(size * 0.012).toFixed(2)}" flood-color="#000" flood-opacity="0.42"/></filter>` : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
   ${shadow ? `<defs>${shadow}</defs>` : ''}
   <rect x="${at0}" y="${at0}" width="${plate}" height="${plate}" rx="${radius}" fill="${INK}"${shadow ? ' filter="url(#s)"' : ''}/>
   ${hair ? `<rect x="${at0 + hair / 2}" y="${at0 + hair / 2}" width="${plate - hair}" height="${plate - hair}" rx="${radius - hair / 2}" fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="${hair}"/>` : ''}
-  <path transform="translate(${at} ${at}) scale(${cell})" fill="${IVORY}" d="${MARK_PATH}" shape-rendering="crispEdges"/>
+  ${mark(size, at0, at0, plate, size > 256)}
 </svg>`;
 }
 
@@ -156,14 +224,11 @@ try {
   for (const size of new Set(ICNS.map(([, n]) => n))) mac.set(size, await renderMac(size));
   writeFileSync(path.join(out, 'icon.icns'), icns(mac));
   writeFileSync(path.join(out, 'icon-mac.png'), mac.get(1024));
-  if (process.argv.includes('--previews')) {
-    const dir = path.join(root, 'scratch', 'icon');
+  const previews = process.argv.find((a) => a === '--previews' || a.startsWith('--previews='));
+  if (previews) {
+    const dir = previews.includes('=') ? path.resolve(previews.slice(previews.indexOf('=') + 1)) : path.join(root, 'scratch', 'icon');
     mkdirSync(dir, { recursive: true });
     for (const [size, png] of mac) writeFileSync(path.join(dir, `mac-${size}.png`), png);
-  }
-  if (process.argv.includes('--previews')) {
-    const dir = path.join(root, 'scratch', 'icon');
-    mkdirSync(dir, { recursive: true });
     for (const { size, png } of images) writeFileSync(path.join(dir, `app-${size}.png`), png);
   }
   console.log(`Wrote build/icon.ico (${ICO_SIZES.join(', ')} px), build/icon.png (512 px), build/icon.icns and build/icon-mac.png (1024 px)`);

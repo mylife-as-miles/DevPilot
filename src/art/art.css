@@ -171,9 +171,10 @@
 
 /* ── tiles (working indicator) ── */
 
-/* The Sable mark's own cells on its 4x4 grid (Logo.tsx places them). While working, a pass of light
-   runs through them in ordered-dither order, the way the mark builds at launch: each cell lights,
-   holds a beat and settles back. Ivory only; colour stays in the field. */
+/* One tile of the app's 4x4 ordered dither (Logo.tsx places its sixteen cells, BAYER4 their ranks).
+   While working, a pass of light runs through them in dither order, the order the mark builds in at
+   launch and on home: each cell lights, holds a beat and settles back. Ivory only; colour stays in
+   the field. */
 .tiles {
   display: inline-grid;
   grid-template-columns: repeat(4, 1fr);

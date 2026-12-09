@@ -52,6 +52,7 @@ async function stillShot(c: Ctx, name: string, about: string, map: Record<string
   if (!r.focus) console.warn(`  ${name}: no focus region`);
   // Never mid-cross: a live line's old title lies over the new one for 140 ms when it changes.
   const crossing = `document.querySelector('.work-title-old')`;
+  await checkModelNames(c.page, name);
   for (let i = 0; i < 4; i++) {
     await until(c.page, `!${crossing}`, 3000);
     await still(c.page, name);
@@ -59,6 +60,31 @@ async function stillShot(c: Ctx, name: string, about: string, map: Record<string
   }
   await record({ name, kind: 'still', w: W, h: H, scale: SCALE, about, regions: r });
   return r;
+}
+
+/**
+ * The Demo's "near" account has a week of its own for one Claude model family ("Weekly · Opus", the
+ * Usage table's "Opus" column). No Claude model names on screen: that window's row and column are hidden
+ * (blanked, not replaced), and the manifest entry says so.
+ */
+const CLAUDE_NAMES = /\b(Opus|Sonnet|Haiku|Fable)\b/;
+async function blankModelNames(page: Shooter['page']) {
+  await evalJs(page, `
+    const re = ${CLAUDE_NAMES};
+    for (const w of document.querySelectorAll('.ulw')) if (re.test(w.querySelector('.ulw-label')?.textContent || '')) w.style.display = 'none';
+    for (const h of document.querySelectorAll('.ulx-col')) {
+      if (!re.test(h.textContent || '')) continue;
+      const x = h.getBoundingClientRect().left;
+      h.style.visibility = 'hidden';
+      for (const cell of document.querySelectorAll('.ulx-row .ulx-cell')) if (Math.abs(cell.getBoundingClientRect().left - x) < 3) cell.style.visibility = 'hidden';
+    }`);
+  await sleep(150);
+}
+
+/** Warns when a Claude model family name is still in view. */
+async function checkModelNames(page: Shooter['page'], name: string) {
+  const hit = (await evalJs(page, `return (document.body.innerText.match(${CLAUDE_NAMES}) || [])[0] || '';`)) as string;
+  if (hit) console.warn(`  ${name}: "${hit}" is on screen`);
 }
 
 // ───────────────────────────── desk: widget, navigator, triage, spare, accounts, usage, customize, phone ─────────────────────────────
@@ -175,8 +201,9 @@ async function desk() {
     await until(page, `[...document.querySelectorAll('.ulx-account')].length >= 4 && ![...document.querySelectorAll('.ulx-account')].some(e => /not read/.test(e.getAttribute('aria-label') || ''))`, 8000);
     await sleep(2500);
     await page.mouse.move(1300, 850);
+    await blankModelNames(page);
     await look(page, 'usage', '[role=dialog]', 10);
-    await stillShot(c, 'app-m-usage', 'Limits in view: Settings › Usage, every account\'s 5-hour and weekly windows with their use and resets (made-up Demo accounts under the Claude Code and Codex marks). The Activity card below reads empty: the Demo writes no transcripts to count.', { focus: '.ulx.card', dialog: '[role=dialog]' });
+    await stillShot(c, 'app-m-usage', 'Limits in view: Settings › Usage, every account\'s 5-hour and weekly windows with their use and resets (made-up Demo accounts under the Claude Code and Codex marks). The Activity card below reads empty: the Demo writes no transcripts to count. Blanked before the capture: the column of one account\'s week for a single Claude model family (its header and its one figure).', { focus: '.ulx.card', dialog: '[role=dialog]' });
     await page.keyboard.press('Escape');
     await sleep(700);
 
@@ -185,11 +212,12 @@ async function desk() {
     await sleep(900);
     await page.hover('.acs-row:has-text("Side project")').catch(() => {});
     await sleep(900);
+    await blankModelNames(page);
     await look(page, 'accounts', 'body', 14);
     {
       const r = await regions(page, { menu: '.pop.acs-pop', trigger: 'button.acs-trigger' }, true);
       const beside = await regions(page, { limits: '.pop:not(.acs-pop)' }, true);
-      await stillShot(c, 'app-m-accounts', 'Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher\'s menu with each account\'s 5-hour and weekly use, the pointed-at account\'s limits beside it.', { focus: union(r.menu, r.trigger, beside.limits), ...r, ...beside });
+      await stillShot(c, 'app-m-accounts', 'Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher\'s menu with each account\'s 5-hour and weekly use, the pointed-at account\'s limits beside it. Blanked before the capture: that account\'s third window, a week for a single Claude model family.', { focus: union(r.menu, r.trigger, beside.limits), ...r, ...beside });
     }
     await page.keyboard.press('Escape');
     await sleep(500);
@@ -533,7 +561,18 @@ async function web() {
       if (!id) await sleep(100);
     }
     await waitIdle(app.app, id, 90_000);
-    const chip = await until(page, `[...document.querySelectorAll('.session button')].some(b => /Before \\/ after/.test(b.textContent || ''))`, 30_000);
+    const hasChip = `[...document.querySelectorAll('.session button')].some(b => /Before \\/ after/.test(b.textContent || ''))`;
+    let chip = await until(page, hasChip, 30_000);
+    if (!chip) {
+      // A loaded machine can miss the first capture (the page must be read before the first edit): once more.
+      await look(page, 'compare-miss', 'body', 12);
+      await field().click();
+      await page.keyboard.type('Restyle it once more and show me before/after', { delay: 14 });
+      await page.keyboard.press('Enter');
+      await sleep(1500);
+      await waitIdle(app.app, id, 90_000);
+      chip = await until(page, hasChip, 30_000);
+    }
     await sleep(1000);
     if (chip) {
       await page.click('.session button:has-text("Before / after")');

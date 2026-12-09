@@ -433,6 +433,23 @@
     "steps": 8,
     "chunk": 16.0,
     "overlap": 1.0,
+    "mix": 1.0,
+    "duck": "pad"
+  },
+  "produce_beat": {
+    "about": "clap, hats and percussion written in code, played again by Stable Audio 3.0 Small Music as init audio at a low noise level (onsets stayed within 3 ms median, 9 ms at the 90th percentile in a test); the kick, bass and pulse stay code, on the grid to the sample",
+    "enabled": true,
+    "layers": [
+      "clap",
+      "hats",
+      "perc"
+    ],
+    "prompt": "crisp tight electronic drums, snappy claps, shuffling hi-hats and shakers, polished modern electronic music production, wide stereo, 120 BPM",
+    "noise": 0.3,
+    "seed": 702,
+    "steps": 8,
+    "chunk": 16.0,
+    "overlap": 1.0,
     "mix": 1.0
   }
 }

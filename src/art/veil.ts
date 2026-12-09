@@ -1,12 +1,12 @@
 /**
  * The dither dissolve: a surface covers and uncovers itself through the app's ordered dither,
- * the way the mark builds in the launch intro (sparse, then a checker, then solid).
+ * the way the mark builds in the launch intro and on home (sparse, then a checker, then solid).
  *
  * Four layers in the surface colour sit over the content, each holding one quarter of a 4x4 Bayer
- * tile (the same order as MARK_CELLS), so together they step from a sparse scatter to solid. Each
- * layer is painted once when it is created; after that only its opacity changes, so the whole
- * dissolve runs on the compositor and nothing under it is laid out or repainted, however busy the
- * main thread is (a view mounting underneath, for one). No masks, no filters.
+ * tile (BAYER4 in mark-cells.ts, the order the mark builds in), so together they step from a sparse
+ * scatter to solid. Each layer is painted once when it is created; after that only its opacity
+ * changes, so the whole dissolve runs on the compositor and nothing under it is laid out or
+ * repainted, however busy the main thread is (a view mounting underneath, for one). No masks, no filters.
  *
  * - `swap`: covers what is there, holds solid for a frame while the caller swaps the content, and
  *   uncovers the new content (`VEIL_SWAP` ms, the content swap at `VEIL_SWAP_AT` of it).

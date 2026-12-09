@@ -202,27 +202,31 @@ def place_fx(events, plan, pal, music, N, seed=5):
 
 # ── the music bus ──
 
-PRODUCE = {'state': 'off'}
+PRODUCE = {}
 
 
-def produced_layer(sc, plan):
-    """(stems to leave out, the layer that takes their place) from produce.py's chunks; ((), None) when produce is off
-    or a chunk of the current score is missing, which PRODUCE says"""
-    spec = plan.get('produce') or {}
-    if not spec.get('enabled'):
-        PRODUCE.update(state='off')
-        return (), None
+def produced_layers(sc, plan):
+    """(stems to leave out, {group: layer}) from produce.py's chunks, per group (plan `produce`, `produce_beat`);
+    a group that is off or misses a chunk of the current score plays its code layers, which PRODUCE says"""
     import produce as PR
-    x = PR.layer_input(sc, plan)
-    rows = PR.plan_chunks(x, spec)
-    y, lags = PR.assemble(x, spec, rows)
-    if y is None:
-        missing = sum(1 for r in rows if r['seg'] is not None and not os.path.exists(PR.path_of(r['key'])))
-        PRODUCE.update(state=f'{missing} of {len(rows)} chunks missing: the code layers play (run produce.py make)')
-        return (), None
-    mx = float(spec.get('mix', 1.0))
-    PRODUCE.update(state='on', chunks=len(rows), lags_ms=lags, mix=mx)
-    return tuple(spec['layers']), mx * y + (1 - mx) * x
+    skip, out = [], {}
+    for grp in PR.GROUPS:
+        spec = plan.get(grp) or {}
+        if not spec.get('enabled'):
+            continue
+        x = PR.layer_input(sc, plan, grp)
+        rows = PR.plan_chunks(x, spec)
+        y, lags = PR.assemble(x, spec, rows)
+        if y is None:
+            missing = sum(1 for r in rows if r['seg'] is not None and not os.path.exists(PR.path_of(r['key'])))
+            PRODUCE[grp] = {'state': f'{missing} of {len(rows)} chunks missing: the code layers play '
+                                     f'(run produce.py make --group {grp})'}
+            continue
+        mx = float(spec.get('mix', 1.0))
+        PRODUCE[grp] = {'state': 'on', 'chunks': len(rows), 'lags_ms': lags, 'mix': mx}
+        skip += spec['layers']
+        out[grp] = mx * y + (1 - mx) * x
+    return tuple(skip), out
 
 
 def music_bus(sc, plan):
@@ -231,14 +235,13 @@ def music_bus(sc, plan):
     dry = {}
     room_in = np.zeros((N, 2))
     duck = m['duck']
-    skip, harm = produced_layer(sc, plan)
-    if harm is not None:
-        d = duck['depth'].get('pad')
+    skip, made = produced_layers(sc, plan)
+    for grp, y in made.items():
+        d = duck['depth'].get(plan[grp].get('duck', ''))
         if d and sc.kicks:
-            harm = harm * SC.duck_env(N, sc.kicks, d, duck['release'])[:, None]
-        dry['harm'] = harm
-        layers = plan['produce']['layers']
-        room_in += harm * float(np.mean([m['sends'].get(k, 0) for k in layers]))
+            y = y * SC.duck_env(N, sc.kicks, d, duck['release'])[:, None]
+        dry[{'produce': 'harm', 'produce_beat': 'beat'}[grp]] = y
+        room_in += y * float(np.mean([m['sends'].get(k, 0) for k in plan[grp]['layers']]))
     for k, x in sc.st.items():
         if not np.any(x) or k in skip:
             continue
@@ -397,7 +400,7 @@ def main():
                           'tail_silent': bool(not np.any(tail)), 'tail_s': len(tail) / SR},
         'ffmpeg_ebur128': meas, 'master_passes': rep['passes'],
         'score': {'kicks': len(sc.kicks), 'hits': sc.hits, 'stops': sc.stops,
-                  'takes': {k: v[1] for k, v in sc.takes.items()}, 'produced': dict(PRODUCE)},
+                  'takes': {k: v[1] for k, v in sc.takes.items()}, 'produced': {k: dict(v) for k, v in PRODUCE.items()}},
         'sync': {'events': len(events), 'placed': len(rows), 'dropped': len(dropped), 'notes': notes},
         'effects': rows, 'dropped': [{k: d.get(k) for k in ('t', 'kind', 'src', 'why', 'about')} for d in dropped],
         'seconds': round(time.time() - t_start, 1),
@@ -421,8 +424,8 @@ def main():
           f"effects {len(rows)} placed, {len(dropped)} dropped of {len(events)}; {report['seconds']} s")
     for nline in notes:
         print('  ' + nline)
-    if PRODUCE['state'] != 'off':
-        print(f"  produced layer: {PRODUCE['state']}")
+    for grp, v in PRODUCE.items():
+        print(f"  {grp}: {v['state']}")
 
 
 if __name__ == '__main__':

@@ -7,7 +7,7 @@ every chunk of the current score has been made; otherwise it uses the code layer
     flock <heavy.lock> $PY audio/tools/produce.py make [--threads 3]   # the chunks that are missing (minutes)
     $PY audio/tools/produce.py status                                 # what is there for the current score
 
-plan.json `produce`: layers (stems taken), prompt, noise (init_noise_level: 0 keeps the input, 1 ignores it), seed,
+plan.json `produce` (the harmony) and `produce_beat` (clap, hats and percussion; --group produce_beat): layers (stems taken), prompt, noise (init_noise_level: 0 keeps the input, 1 ignores it), seed,
 steps, chunk (s, a whole number of bars), overlap (s), mix (share of the produced layer; the rest stays the code
 layer). A chunk is named by the hash of its input and those settings, in audio/gen/produce/, so a change of the score,
 the timeline or the settings asks for new chunks and old ones are simply not used.
@@ -163,9 +163,12 @@ def assemble(x, spec, rows):
     return out, lags
 
 
-def layer_input(sc, plan):
-    """the code layers produce.py takes, at their gains, before the sidechain (as mix.py builds them)"""
-    m, spec = plan['music'], plan['produce']
+GROUPS = ('produce', 'produce_beat')
+
+
+def layer_input(sc, plan, group='produce'):
+    """the code layers a group takes, at their gains, before the sidechain (as mix.py builds them)"""
+    m, spec = plan['music'], plan[group]
     x = np.zeros((sc.N, 2))
     for k in spec['layers']:
         y = sc.st.get(k)
@@ -185,14 +188,15 @@ def main():
     ap.add_argument('cmd', choices=['make', 'status'])
     ap.add_argument('--threads', type=int, default=3)
     ap.add_argument('--max', type=int, default=99, help='make at most this many chunks this run')
+    ap.add_argument('--group', default='produce', choices=GROUPS)
     a = ap.parse_args()
     import mix as MX
     import score as SC
     plan = json.load(open(os.path.join(AUDIO, 'plan.json')))
     events, _ = MX.read_sync(plan)
     sc, _ = SC.render(plan, events)
-    spec = plan['produce']
-    rows = plan_chunks(layer_input(sc, plan), spec)
+    spec = plan[a.group]
+    rows = plan_chunks(layer_input(sc, plan, a.group), spec)
     todo = [r for r in rows if r['seg'] is not None and not os.path.exists(path_of(r['key']))]
     print(f'{len(rows)} chunks, {len(todo)} missing')
     if a.cmd == 'make':
