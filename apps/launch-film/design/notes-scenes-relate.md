@@ -43,6 +43,10 @@ bright and unlabelled (`focus`); a label within 48 px of the frame's edge, or un
 fades rather than show cut (`Graph.occluders`, `labelMargin`; cards and captions register themselves in
 `relate-occlude.ts`).
 
+A card shows a window of the capture shaped like its box: a box wider than the rail shows the chat column beside the
+rail. So a rail view (the impact list, the continuation preview) gets a tall box (`[1230, 150, 630, 640]`), and a
+link's region is one that stays inside the card's window (a static view, or the region the view rests on).
+
 Labels are the captures' own (chat titles, symbols, the checkpoint's words, the failure's words, from
 `scripts/capture/relate-capture.ts` and `relate-fixture.ts`), except the memory path, which is the website's figure.
 Subs are the schema's labels or the panel's words. If a capture changes a title, change it in `relate-world.ts` only.

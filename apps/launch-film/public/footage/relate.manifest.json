@@ -279,7 +279,7 @@
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "The code graph explorer on the discountFor symbol: its declaration and signature, and the incoming impact paths (callers through checkout and the API route) and related tests, from static analysis stored in RelateDB.",
+    "about": "The code graph explorer on the discountFor symbol: its declaration and signature, the rule Codex linked to it in project memory, and its incoming impact paths (called by discount, referenced by checkout in src/checkout.ts), from static analysis stored in RelateDB.",
     "regions": {
       "explorer": [
         917,

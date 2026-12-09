@@ -101,7 +101,7 @@
         478,
         568,
         760,
-        160
+        190
       ],
       "composer": [
         478,
@@ -168,7 +168,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 79,
+    "frames": 90,
     "about": "Before and after: the Demo agent (as Claude Code) restyled a real local page; Devpilot captured it headless before the first edit and after the turn, outlined what changed, and the slider compares them.",
     "regions": {
       "focus": [
@@ -185,7 +185,7 @@
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "Before / after, the dialog at rest.",
+    "about": "Before / after at rest, the handle at a third: the new heading and accent on its right, the old page on its left, the five changed areas outlined.",
     "regions": {
       "focus": [
         160,
@@ -459,19 +459,31 @@
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "Queued or steered: while a turn runs (Demo agent as Claude Code), Enter queued \"Then add a test for the admin guard\" in the tray, Ctrl+Enter steered \"Keep the old body for one release\", which waits at the turn's end.",
+    "about": "Queued or steered: while a turn runs (Demo agent as Claude Code), Enter queued \"Then add a test for the admin guard\" in the tray, Ctrl+Enter steered \"Keep the old body for one release\", which waits at the turn's end (\"Steered · at the next step\").",
     "regions": {
       "focus": [
         478,
-        623,
+        212,
         760,
-        250
+        661
       ],
       "tray": [
         478,
         719,
         760,
         84
+      ],
+      "steered": [
+        984,
+        212,
+        254,
+        43
+      ],
+      "steerLine": [
+        1089,
+        258,
+        149,
+        22
       ],
       "composer": [
         478,
@@ -494,14 +506,20 @@
       "focus": [
         400,
         117,
-        640,
-        444
+        838,
+        686
       ],
       "palette": [
         400,
         117,
         640,
         444
+      ],
+      "strip": [
+        478,
+        745,
+        760,
+        58
       ],
       "sidebar": [
         8,
@@ -522,8 +540,14 @@
       "focus": [
         8,
         97,
-        268,
+        1230,
         755
+      ],
+      "strip": [
+        478,
+        745,
+        760,
+        58
       ],
       "sidebar": [
         8,
@@ -645,13 +669,19 @@
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "/until it passes: the check (node check.mjs, a real script in the chat's own folder) runs after each turn and its failure goes back to the agent (Demo as Claude Code), round after round; the strip above the composer counts them.",
+    "about": "/until it passes: the check (node check.mjs, a real script in the chat's own folder) ran after the turn and failed; its failure went back to the agent (Demo as Claude Code), which works on round 2; the strip above the composer says what it loops on.",
     "regions": {
       "focus": [
-        295,
-        53,
-        1126,
-        820
+        478,
+        296,
+        760,
+        507
+      ],
+      "strip": [
+        478,
+        745,
+        760,
+        58
       ],
       "composer": [
         478,
@@ -664,6 +694,18 @@
         53,
         1126,
         808
+      ],
+      "check": [
+        478,
+        296,
+        760,
+        25
+      ],
+      "live": [
+        478,
+        402,
+        760,
+        28
       ]
     }
   },
@@ -673,13 +715,13 @@
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "The /until loop at its end: the check passed.",
+    "about": "The /until loop at its end: failed in round 1 and 2, the agent fixed what each failure named, passed in round 3 (\"Green after 3 rounds\").",
     "regions": {
       "focus": [
         295,
         53,
         1126,
-        820
+        808
       ],
       "composer": [
         478,
@@ -692,6 +734,18 @@
         53,
         1126,
         808
+      ],
+      "checks": [
+        478,
+        296,
+        760,
+        25
+      ],
+      "end": [
+        478,
+        618,
+        760,
+        53
       ]
     }
   },

@@ -250,7 +250,8 @@ async function launch() {
   if (!CHROME) throw new Error('no Chromium found');
   const browser = await chromium.launch({
     executablePath: CHROME, headless: true,
-    args: ['--hide-scrollbars', '--force-color-profile=srgb', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
+    // The emulated scale alone gives screenshots at 2x but screencast frames in CSS pixels; forcing it too gives both.
+    args: ['--hide-scrollbars', '--force-color-profile=srgb', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', `--force-device-scale-factor=${SCALE}`],
   });
   const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: SCALE, colorScheme: 'dark', locale: 'en-US', timezoneId: 'America/Los_Angeles' });
   await context.addInitScript((w) => {
@@ -754,20 +755,20 @@ async function main() {
         const wait = (ms: number) => page.waitForTimeout(film ? ms : 120);
         await search.click();
         await wait(150);
-        await search.pressSequentially('discountFor', { delay: film ? 55 : 10 });
+        await search.pressSequentially('discountFor', { delay: film ? 45 : 10 });
         await match.waitFor();
-        await wait(400);
+        await wait(300);
         await match.click();
         await details.waitFor();
         await details.locator('.cg-signature').waitFor();
-        await wait(250);
+        await wait(200);
         await scrollRail(page, details, 4, film);
         await details.locator('summary', { hasText: 'Explore impact' }).click();
-        await wait(300);
+        await wait(250);
         await details.locator('label', { hasText: 'Direction' }).locator('select').selectOption('incoming');
-        await wait(200);
+        await wait(150);
         await details.locator('label', { hasText: 'Depth' }).locator('select').selectOption('3');
-        await wait(200);
+        await wait(150);
         await details.getByRole('button', { name: 'Find impact' }).click();
         await details.getByRole('region', { name: 'Relationship paths' }).waitFor();
         await wait(350);
@@ -777,7 +778,6 @@ async function main() {
         await rest(page);
         const { count } = await sequence(page, 'relate-codebase-impact', '', async () => {
           await runImpact(true);
-          await page.mouse.move(REST[0], REST[1], { steps: 6 });
         }, { lead: 300, tail: 600, max: 6 });
         addSeq('relate-codebase-impact', 'The code graph explorer: "discountFor" typed into the symbol search, the function opened (signature, linked memory), then its incoming impact traced to depth 3.', count, {
           explorer: await box(panel),

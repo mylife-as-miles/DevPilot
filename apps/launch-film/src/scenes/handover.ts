@@ -17,6 +17,8 @@ import { T } from '../kit/relate-world';
 
 const Hn = T.handover;
 const BOX: [number, number, number, number] = [1000, 150, 860, 640];
+/** the continuation preview is a tall column: a window of its own shape */
+const TALL: [number, number, number, number] = [1230, 150, 630, 640];
 const CHECK = 66.9;
 
 export function build(s: SceneCtx) {
@@ -39,10 +41,10 @@ export function build(s: SceneCtx) {
     at: Hn.card,
     out: Hn.cardOut,
     cut: 'in',
-    box: [[Hn.card, BOX]],
-    view: [[Hn.card, [925, 100, 482, 230]], [Hn.card + 1.1, [925, 100, 482, 230]], [Hn.card + 1.6, [925, 290, 482, 300], 'settle']],
+    box: [[Hn.card, TALL]],
+    view: [[Hn.card, 'preview']],
   });
-  L.add({ node: 'codex', card: preview, region: [925, 100, 482, 40], at: Hn.card + 0.4, out: Hn.cardOut });
+  L.add({ node: 'codex', card: preview, region: 'preview', at: Hn.card + 0.4, out: Hn.cardOut });
   sync(Hn.card, 'cut', 'Hard cut: what Codex receives with its next message (objective, memories, code references)');
 
   const at1 = s.t0 + 0.15;

@@ -172,6 +172,8 @@ def layer_input(sc, plan):
         if y is None or not np.any(y):
             continue
         y = y * S.db(m['gains'].get(k, 0))
+        if k == 'arp':
+            y = y + 0.32 * S.pingpong(y, 0.375, fb=0.4, taps=5, lp=3200)
         if m.get('chorus', {}).get(k):
             y = S.chorus(y, m['chorus'][k])
         x += y

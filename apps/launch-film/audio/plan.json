@@ -419,13 +419,16 @@
     "stop_grace": 0.05
   },
   "produce": {
-    "about": "the pads and keys written in code played again by Stable Audio 3.0 Small Music as init audio (audio/tools/produce.py); off, or a missing chunk, means the code layers play",
-    "enabled": false,
+    "about": "the pads, keys, arp, plucks and lead written in code, played again by Stable Audio 3.0 Small Music as init audio (audio/tools/produce.py): chords, voicings and timing stay the score's, the sound becomes produced. noise 0.4 kept the chords in a test (chroma 0.97-0.99 per bar at 0.35, drifting at 0.55). Off, or a missing chunk, means the code layers play",
+    "enabled": true,
     "layers": [
       "pad",
-      "keys"
+      "keys",
+      "arp",
+      "pluck",
+      "lead"
     ],
-    "prompt": "lush warm analog synth pads and soft electric piano chords, polished modern electronic music production, wide stereo, 120 BPM, D minor",
+    "prompt": "lush warm analog synth pads, soft electric piano chords, plucked synth arpeggios and a smooth synth lead, polished modern electronic music production, wide stereo, 120 BPM, D minor",
     "noise": 0.4,
     "seed": 701,
     "steps": 8,
