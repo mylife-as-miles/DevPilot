@@ -356,6 +356,13 @@ async function box(target: Locator | Page, selector?: string): Promise<[number, 
   return [Math.round(x0), Math.round(y0), Math.round(Math.max(0, x1 - x0)), Math.round(Math.max(0, y1 - y0))];
 }
 
+/** The smallest rectangle holding both. */
+function union(a: [number, number, number, number], b: [number, number, number, number]): [number, number, number, number] {
+  const x = Math.min(a[0], b[0]);
+  const y = Math.min(a[1], b[1]);
+  return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y];
+}
+
 /** The rail's visible part: the side panel column. */
 const railBox = (page: Page) => box(page, '.app-rail');
 /** The conversation's stage beside it. */
@@ -483,7 +490,7 @@ const TITLES = {
   a: 'Keep the checkout response compatible',
   b: 'Add discount codes to checkout',
   c: 'Discounts in the mobile checkout',
-  d: 'Checkout total is a cent off',
+  d: 'A code for large orders',
 };
 
 const ALL_TESTS = ['test/checkout.test.ts', 'test/money.test.ts', 'test/discount.test.ts'];
@@ -567,7 +574,17 @@ const turnC2: Turn = async (t) => {
   await s.say('Picked up from Claude Code\'s checkpoint: the v1 discount is now covered by `test/v1.test.ts`, which checks that `total` and `currency` are unchanged. Next is the discount line on the mobile receipt.');
 };
 
-/** D: a later Claude Code chat; the failure is found by search in the panel, not by a turn. */
+/** D: a later Claude Code chat looks up what went wrong with discounts before it plans new discount work. */
+const turnD: Turn = async (t) => {
+  const { s } = t;
+  await s.think('Discount math may have failed here before. Check engineering experience for the discount files before planning.');
+  const found = await knowledge<{ episode: { id: string } }[]>(t, 'find_previous_failures', { files: ['test/discount.test.ts'] });
+  const id = found[0]?.episode.id ?? story.episode;
+  if (!id) throw new Error('no failure episode for D');
+  await knowledge(t, 'get_failure_experience', { id });
+  await s.read('src/discount.ts', readProject('src/discount.ts'));
+  await s.say('Engineering experience has one verified episode for discounts: in a Codex chat, the test "a 15% code rounds the discount to whole cents" failed with exit 1, and passed once `discountFor` rounded with `Math.round` before the discount was subtracted. `src/discount.ts` still does that, so a 10% code for orders over $100 belongs in `CODES` behind the same `discountFor`, with a test on an odd amount such as $100.05.');
+};
 
 // ─────────────────────────────── run ───────────────────────────────
 
@@ -768,7 +785,7 @@ async function main() {
       await rest(page);
       if (want('relate-codebase-explore')) {
         await still(page, 'relate-codebase-explore', 'The code graph explorer on the discountFor symbol: its declaration and signature, and the incoming impact paths (callers through checkout and the API route) and related tests, from static analysis stored in RelateDB.', {
-          explorer: await box(panel), symbol: await box(details.locator('.pm-head').first()),
+          explorer: await box(panel), symbol: union(await box(details.locator('.pm-head').first()), await box(details.locator('.cg-signature'))),
           impact: await box(details.getByRole('region', { name: 'Relationship paths' })), tests: await box(details.getByRole('region', { name: 'Related tests' })),
           rail: await railBox(page),
         });
@@ -814,7 +831,8 @@ async function main() {
     });
 
     // ── engineering experience: the failure and what fixed it, found from a later Claude Code chat ──
-    await create('claude', TITLES.d);
+    const d = await create('claude', TITLES.d);
+    await send(app, d, 'Add a 10% code for orders over $100. Check what went wrong with discounts before.', turnD);
     await group('failures', url, async (page) => {
       await openChat(page, TITLES.d);
       await openContext(page);

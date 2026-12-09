@@ -1,5 +1,33 @@
 [
   {
+    "name": "app-done",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The finished turn: \"Worked 17s · 9 steps\" with 2 files +42 -12, the answer, the acts row with Check with Codex.",
+    "regions": {
+      "worked": [
+        478,
+        168,
+        760,
+        28
+      ],
+      "answer": [
+        478,
+        200,
+        760,
+        81
+      ],
+      "acts": [
+        471,
+        293,
+        54,
+        26
+      ]
+    }
+  },
+  {
     "name": "app-home",
     "kind": "still",
     "w": 1440,
@@ -34,14 +62,36 @@
     }
   },
   {
+    "name": "app-models",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The composer's model panel: effort slider, speeds, both agents' models (the Demo's: Demo Large, Deep, Fast, Mini under Claude Code; Demo Deep, Fast under Codex).",
+    "regions": {
+      "panel": [
+        930,
+        509,
+        256,
+        322
+      ],
+      "phrase": [
+        1048,
+        839,
+        138,
+        28
+      ]
+    }
+  },
+  {
     "name": "app-send",
     "kind": "seq",
     "w": 1440,
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 106,
-    "about": "The send: the signal leaves the key and home hands over to the chat.",
+    "frames": 112,
+    "about": "The send: the signal leaves the key, home hands over to the chat, the live line says Thinking.",
     "regions": {
       "composer": [
         478,
@@ -65,21 +115,19 @@
     "scale": 2,
     "fps": 30,
     "frames": 240,
-    "about": "A live turn of the Demo agent (as Claude Code) refactoring session expiry: the live line, checkpoints folding.",
-    "regions": {
-      "timeline": [
-        285,
-        53,
-        1146,
-        808
-      ],
-      "live": [
-        470,
-        12,
-        161,
-        26
-      ]
-    }
+    "about": "The last 6.5 s of a live turn (Demo agent as Claude Code refactoring session expiry) and its end: the live line, checkpoints, everything gathering into the Worked line and the answer.",
+    "regions": {}
+  },
+  {
+    "name": "app-turn-early",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 240,
+    "about": "The first 8 s of the same turn after the send: thinking, the reply under the message, the first checkpoint, an edit permission card answered.",
+    "regions": {}
   },
   {
     "name": "app-type",
@@ -88,8 +136,8 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 120,
-    "about": "Typing \"Refactor session expiry so it is enforced in one place and tested\" into the composer on home.",
+    "frames": 78,
+    "about": "Typing \"Refactor session expiry and test it\" into the composer on home (Demo agent as Claude Code, relay-api).",
     "regions": {
       "composer": [
         478,
