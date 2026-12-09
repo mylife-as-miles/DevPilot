@@ -28,7 +28,7 @@ export const P: Record<string, [number, number]> = {
   // memory, upper left: the website's path, File -> Task -> Decision -> Source session, right to left
   t1: [-130, -220],
   m1: [-520, -330],
-  s1: [-900, -180],
+  s1: [-840, -150],
   term1: [-700, -560],
   term2: [-520, -620],
   term3: [-340, -570],
@@ -51,13 +51,13 @@ export const P: Record<string, [number, number]> = {
   td2: [-470, 760],
   chk: [-230, 640],
   cp: [-420, 320],
-  hand: [-40, 560],
+  hand: [60, 640],
   // failures, lower right round the Codex chat
   o1: [760, 470],
   ep: [500, 380],
   a1: [690, 690],
   o2: [960, 650],
-  s6: [-330, 860],
+  s6: [-600, 800],
 };
 
 // ── the moments every section is cut to (global seconds) ─────────────────────────────────────────────────────────
@@ -86,7 +86,7 @@ const dimUntil = (on: number, dim = 0.42): readonly Key[] => [[on - 0.01, dim], 
 
 // ── relate (40 to 44): one graph, both agents in it ──────────────────────────────────────────────────────────────
 const R = T.relate;
-node('project', R.at, 'checkout', 'Project', { size: 5, keep: true, side: 'below' });
+node('project', R.at, 'checkout', 'Project', { size: 5, keep: true, side: 'left' });
 sync(R.at, 'node', 'The Project node ignites at the centre (one cell, then the square)');
 node('claude', R.at + 0.25, 'Claude Code', undefined, { agent: 'claude', size: 6, shape: 'disc', font: 22, keep: true, side: 'left' });
 node('codex', R.at + 0.5, 'Codex', undefined, { agent: 'codex', size: 6, shape: 'disc', font: 22, keep: true, side: 'right' });
@@ -104,8 +104,8 @@ edge('s3', 'project', 41.15, { dur: 0.5, bend: 0.06 });
 edge('mT', 'project', 41.2, { dur: 0.55, bend: 0.08 });
 sync(40.6, 'hairline', 'Hairlines run from both agents into the graph');
 sync(41.05, 'hairline', 'Both agents join the Project: one graph');
-node('file', 41.2, 'checkout.ts', 'File', { size: 5, shape: 'ring', keep: true, side: 'right', labelAt: 41.4 });
-node('w', 41.4, 'Show discount codes in the mobile checkout', 'WorkItem', { size: 4, labelAt: 64.55, lit: dimUntil(64.5), side: 'right' });
+node('file', 41.2, 'checkout.ts', 'File', { size: 5, shape: 'ring', keep: true, side: 'right', labelAt: 43.3 });
+node('w', 41.4, 'Show discount codes in the mobile checkout', 'WorkItem', { size: 4, labelAt: 64.55, lit: dimUntil(64.5), side: 'left' });
 node('dsc', 41.45, 'discount.ts', 'File', { shape: 'ring', labelAt: 54.3, lit: dimUntil(54.2), side: 'right' });
 node('v1', 41.5, 'v1.ts', 'File', { shape: 'ring', labelAt: 46.2, lit: dimUntil(46.1), side: 'right' });
 edge('s3', 'w', 41.45, { dur: 0.35, bend: -0.12 });
@@ -240,7 +240,7 @@ edge('cp', 'v1', Hn.gather + 0.75, { dur: 0.55, label: 'references file', bend: 
 edge('cp', 'm1', Hn.gather + 0.85, { dur: 0.6, label: 'relevant memory', bend: 0.14 });
 edge('cp', 's3', Hn.gather + 0.8, { dur: 0.35, bend: 0.1 });
 sync(Hn.gather + 0.75, 'hairline', 'The checkpoint reaches the file and the decisions');
-node('hand', Hn.hand, 'Claude Code → Codex', 'Handover', { size: 4, side: 'below' });
+node('hand', Hn.hand, 'Claude Code → Codex', 'Handover', { size: 4, side: 'below', keep: true });
 edge('cp', 'hand', Hn.hand - 0.05, { dur: 0.35, label: 'uses checkpoint', bend: 0.1 });
 edge('hand', 'w', Hn.hand + 0.2, { dur: 0.4, label: 'transfers work', bend: 0.12 });
 edge('hand', 'codex', Hn.hand + 0.35, { dur: 0.7, bend: 0.18, label: 'delivered' });
@@ -261,9 +261,9 @@ node('ep', 74.75, 'A 15% code rounds the discount to whole cents', 'FailureEpiso
 edge('ep', 'o1', 74.65, { dur: 0.35, label: 'has observation', bend: 0.1 });
 edge('ep', 'project', 75.1, { dur: 0.55, bend: 0.1 });
 sync(74.75, 'node', 'FailureEpisode');
-node('a1', F.fix + 0.1, 'Round the discount with Math.round', 'ResolutionAttempt', { size: 4, side: 'below' });
+node('a1', F.fix + 0.1, 'Round the discount with Math.round', 'ResolutionAttempt', { size: 4, side: 'left' });
 edge('ep', 'a1', F.fix, { dur: 0.4, label: 'has attempt', bend: 0.12 });
-node('o2', F.fix + 0.65, 'passed · exit 0', 'Observation', { size: 4, side: 'right' });
+node('o2', F.fix + 0.65, 'passed · exit 0', 'Observation', { size: 4, side: 'below' });
 edge('a1', 'o2', F.fix + 0.6, { dur: 0.35, label: 'supported by', bend: -0.1 });
 edge('o2', 's2', F.fix + 0.9, { dur: 0.4, bend: 0.1 });
 ping('o2', F.fix + 1.1, { reach: 8 });
@@ -357,11 +357,11 @@ sync(T.handover.restart, 'drop', 'Restart: everything blinks but the handover, w
 const STEADY = new Set(['cp', 'hand', 'w', 'codex', 'claude', 's3', 'chk']);
 
 // ── focus: each section is about its own neighbourhood; the rest of the graph stays, a third as bright, unlabelled ──
-const ALWAYS = new Set(['claude', 'codex', 'project']);
+const ALWAYS = new Set(['claude', 'codex']);
 const FOCUS: [number, Set<string> | null][] = [
   [T.relate.at, null],
-  [T.memory.at, new Set(['file', 't1', 'm1', 's1', 'term1', 'term2', 'term3', 's2', 'v1'])],
-  [T.codebase.at, new Set(['file', 'dsc', 'q', 'ad', 'h', 'rt', 'tct', 'tdt', 'c0', 'm2'])],
+  [T.memory.at, new Set(['project', 'file', 't1', 'm1', 's1', 'term1', 'term2', 'term3', 's2', 'v1'])],
+  [T.codebase.at, new Set(['project', 'file', 'dsc', 'q', 'ad', 'h', 'rt', 'tct', 'tdt', 'c0', 'm2'])],
   [T.handover.at, new Set(['s3', 'w', 'td1', 'td2', 'chk', 'cp', 'hand', 'v1', 'm1'])],
   [T.failures.at, new Set(['s2', 'o1', 'ep', 'a1', 'o2', 's6', 'tdt'])],
   [T.graph.at, null],
@@ -393,26 +393,26 @@ const CAM: CamKey[] = [
   [44.0, [-350, -100, 1.0, 0, 10], 'inOutCubic'],
   // memory: the path, right to left; room for the capture on the right
   [46.0, [-345, -100, 1.02, 0, 10]],
-  [46.65, [-360, -90, 0.8, -470, 30], 'settle'],
-  [48.3, [-350, -90, 0.82, -470, 30]],
+  [46.65, [-470, -66, 0.73, -470, 30], 'settle'],
+  [48.3, [-465, -66, 0.74, -470, 30]],
   // the restart, then wide: the fresh Codex chat, the file and the path in one view
-  [49.25, [45, -20, 0.74, 0, 10], 'inOutCubic'],
-  [50.5, [60, -20, 0.76, 0, 10]],
+  [49.25, [160, -20, 0.74, 0, 70], 'inOutCubic'],
+  [50.5, [165, -20, 0.745, 0, 70]],
   // what Codex received: Codex on the right, the capture on the left
-  [51.35, [1000, 120, 0.9, 470, 0], 'settle'],
-  [52.2, [1010, 120, 0.92, 470, 0]],
+  [51.35, [1000, 120, 0.9, 560, 0], 'settle'],
+  [52.2, [1010, 120, 0.92, 560, 0]],
   // back to the source: the session, the capture of its provenance on the right
-  [52.85, [-620, -150, 0.95, -470, 20], 'inOutCubic'],
-  [53.8, [-610, -150, 0.97, -470, 20]],
+  [52.85, [-560, -150, 0.95, -470, 20], 'inOutCubic'],
+  [53.8, [-550, -150, 0.97, -470, 20]],
   // codebase: whip to the code round the file
-  [54.25, [600, -150, 1.0, -40, 30], 'inOutCubic'],
-  [57.0, [620, -160, 1.04, -40, 30]],
-  [57.9, [640, -180, 0.9, -480, 40], 'settle'],
-  [59.7, [650, -180, 0.92, -480, 40]],
-  [60.3, [640, -210, 1.0, -60, 30], 'settle'],
-  [61.4, [650, -210, 1.03, -60, 30]],
-  [61.95, [650, -210, 0.9, -480, 40], 'settle'],
-  [63.6, [660, -210, 0.92, -480, 40]],
+  [54.25, [600, -105, 0.95, -40, 30], 'inOutCubic'],
+  [57.0, [620, -110, 0.98, -40, 30]],
+  [57.9, [640, -140, 0.9, -480, 40], 'settle'],
+  [59.7, [650, -140, 0.92, -480, 40]],
+  [60.3, [640, -130, 0.95, -60, 30], 'settle'],
+  [61.4, [650, -130, 0.98, -60, 30]],
+  [61.95, [650, -150, 0.9, -380, 40], 'settle'],
+  [63.6, [660, -150, 0.92, -380, 40]],
   // handover: whip to the lower left
   [64.25, [-560, 470, 1.0, -140, -60], 'inOutCubic'],
   [66.6, [-540, 450, 1.03, -140, -60]],
@@ -421,18 +421,18 @@ const CAM: CamKey[] = [
   [68.6, [1060, 240, 0.86, -470, -30], 'inOutCubic'],
   [71.0, [1070, 240, 0.88, -470, -30]],
   // the restart: wide on the transfer that survives it
-  [71.75, [320, 330, 0.66, 0, -40], 'inOutCubic'],
-  [73.6, [340, 330, 0.68, 0, -40]],
+  [71.75, [0, 330, 0.5, 0, -40], 'inOutCubic'],
+  [73.6, [10, 330, 0.51, 0, -40]],
   // failures: whip to the lower right
-  [74.25, [740, 450, 1.0, -120, -60], 'inOutCubic'],
-  [77.3, [750, 460, 1.04, -120, -60]],
-  [78.0, [740, 470, 0.95, -520, -60], 'settle'],
-  [79.9, [750, 470, 0.97, -520, -60]],
+  [74.25, [740, 400, 1.0, -120, -60], 'inOutCubic'],
+  [77.3, [750, 410, 1.04, -120, -60]],
+  [78.0, [740, 470, 0.95, -400, -60], 'settle'],
+  [79.9, [750, 470, 0.97, -400, -60]],
   // the later chat on the left: what fixed it reaches it before it repeats the work
-  [80.7, [-160, 520, 0.72, 0, -60], 'inOutCubic'],
-  [82.2, [-180, 520, 0.74, 0, -60]],
-  [82.85, [-800, 520, 0.85, -420, -60], 'settle'],
-  [83.75, [-810, 520, 0.87, -420, -60]],
+  [80.7, [-200, 520, 0.7, 0, -60], 'inOutCubic'],
+  [82.2, [-210, 520, 0.71, 0, -60]],
+  [82.85, [-800, 520, 0.85, -300, 0], 'settle'],
+  [83.75, [-810, 520, 0.87, -300, 0]],
   // graph: the pull back on the drop, then a slow drift
   [85.6, [0, 90, 0.43, 0, -50], 'settle'],
   [90.0, [20, 90, 0.4, 0, -50], 'inOutSine'],
@@ -465,6 +465,7 @@ export function buildWorld(g: Graph) {
   g.master = master;
   g.steady = STEADY;
   g.focus = focus;
+  g.labelZoom = 0.64;
   return g;
 }
 

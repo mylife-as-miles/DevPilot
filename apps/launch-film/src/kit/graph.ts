@@ -31,6 +31,8 @@
  * and loses its label, an edge takes the dimmer of its two ends. Unset, everything is in focus.
  *
  * Determinism: no clock but t, no random but seeded hashes; build all specs once, then `draw(t, cam)` per frame.
+ * `g.occluders = (t) => [{ r: [x, y, w, h], a }]` names what lies over the graph (a capture, a caption): a label
+ * under one, or within 48 px of the frame's edge, fades rather than show cut.
  * `g.collect = true` makes each paint record the label and node boxes it drew in `g.boxes` (for layout checks).
  */
 import { bayer8, clamp, hashStr, key, seg, type Key } from '@devpilot/cines';
@@ -322,6 +324,12 @@ interface Node extends NodeSpec {
   seed: number;
 }
 
+/** Something over the graph at t: a rect on the stage and how far it is in (0..1). */
+export interface Occluder {
+  r: readonly [number, number, number, number];
+  a: number;
+}
+
 /** A label or a node's square as last painted, stage px (with `collect`). */
 export interface LabelBox {
   id: string;
@@ -349,6 +357,10 @@ export class Graph {
   steady = new Set<string>();
   /** 0..1 per node at t: what the moment is about (1) and what it is not (0); null: everything */
   focus: ((id: string, t: number) => number) | null = null;
+  /** px from the frame's edge within which a label fades out (0: never) */
+  labelMargin = 48;
+  /** what lies over the graph at t (captures, captions): labels under one fade, never show cut */
+  occluders: ((t: number) => readonly Occluder[]) | null = null;
   /** record what each paint draws in `boxes` (layout checks only) */
   collect = false;
   boxes: LabelBox[] = [];
@@ -464,6 +476,7 @@ export class Graph {
     const H = this.canvas.height;
     const labelFade = seg(cam.zoom, this.labelZoom - 0.12, this.labelZoom);
     const boxes: LabelBox[] | null = this.collect ? (this.boxes = []) : null;
+    const occ = this.occluders ? this.occluders(t) : [];
 
     // ── edges: the settled hairline up to the head, the head and its tail, the label
     g.lineCap = 'round';
@@ -491,13 +504,14 @@ export class Graph {
         if (la > 0.01) {
           const [mx, my] = at(p, p.total / 2);
           g.font = `450 15px ${FONT}`;
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          g.fillStyle = rgba(P.sub, la);
-          g.fillText(e.label, mx, my - 11);
-          if (boxes) {
-            const w = g.measureText(e.label).width;
-            boxes.push({ id: `${e.from}>${e.to}`, kind: 'edge', x: mx - w / 2, y: my - 19, w, h: 16, a: la });
+          const w = g.measureText(e.label).width;
+          const lv = la * this.clear(mx - w / 2, my - 19, w, 16, occ);
+          if (lv > 0.01) {
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillStyle = rgba(P.sub, lv);
+            g.fillText(e.label, mx, my - 11);
+            if (boxes) boxes.push({ id: `${e.from}>${e.to}`, kind: 'edge', x: mx - w / 2, y: my - 19, w, h: 16, a: lv });
           }
         }
       }
@@ -570,7 +584,7 @@ export class Graph {
         const la0 = n.labelAt ?? n.at + (n.dur ?? 0.42) * 0.5;
         const lo = n.labelOut != null ? 1 - seg(t, n.labelOut, n.labelOut + 0.4) : 1;
         const la = seg(t, la0, la0 + 0.3, 'outCubic') * lit * (1 - outU) * (n.keep ? 1 : labelFade) * nf * lo;
-        if (la > 0.01) labels.push(() => this.label(g, n, x0, y0, total, la, P));
+        if (la > 0.01) labels.push(() => this.label(g, n, x0, y0, total, la, P, occ));
       }
     }
 
@@ -600,7 +614,7 @@ export class Graph {
     for (const l of labels) l();
   }
 
-  private label(g: CanvasRenderingContext2D, n: Node, x0: number, y0: number, total: number, a: number, P: Palette) {
+  private label(g: CanvasRenderingContext2D, n: Node, x0: number, y0: number, total: number, a: number, P: Palette, occ: readonly Occluder[]) {
     const side = n.side ?? 'right';
     const px = n.font ?? 20;
     const slide = (1 - a) * 6;
@@ -611,13 +625,14 @@ export class Graph {
     let lx: number;
     let ly: number;
     let sy: number;
+    let align: CanvasTextAlign;
     if (side === 'right' || side === 'left') {
-      g.textAlign = side === 'right' ? 'left' : 'right';
+      align = side === 'right' ? 'left' : 'right';
       lx = side === 'right' ? x0 + total + 14 - slide : x0 - 14 + slide;
       ly = n.sub ? cy - 10 : cy;
       sy = cy + 13;
     } else {
-      g.textAlign = 'center';
+      align = 'center';
       lx = x0 + total / 2;
       if (side === 'below') {
         ly = y0 + total + 20 + slide;
@@ -627,22 +642,42 @@ export class Graph {
         sy = ly + 22;
       }
     }
+    // the box it takes, so a label at the frame's edge or under a capture fades instead of being cut
+    g.font = main;
+    let w = g.measureText(n.label!).width;
+    if (n.sub) {
+      g.font = subF;
+      w = Math.max(w, g.measureText(n.sub).width);
+    }
+    const x = align === 'left' ? lx : align === 'right' ? lx - w : lx - w / 2;
+    const top = ly - px * 0.55;
+    const bottom = n.sub ? sy + 9 : ly + px * 0.55;
+    a *= this.clear(x, top, w, bottom - top, occ);
+    if (a <= 0.01) return;
+    g.textAlign = align;
     g.font = main;
     g.fillStyle = rgba(P.label, a);
     g.fillText(n.label!, lx, ly);
-    let w = this.collect ? g.measureText(n.label!).width : 0;
     if (n.sub) {
       g.font = subF;
       g.fillStyle = rgba(P.sub, a);
       g.fillText(n.sub, lx, sy);
-      if (this.collect) w = Math.max(w, g.measureText(n.sub).width);
     }
-    if (this.collect) {
-      const x = g.textAlign === 'left' ? lx : g.textAlign === 'right' ? lx - w : lx - w / 2;
-      const top = ly - px * 0.55;
-      const bottom = n.sub ? sy + 9 : ly + px * 0.55;
-      this.boxes.push({ id: n.id, kind: 'label', x, y: top, w, h: bottom - top, a });
+    if (this.collect) this.boxes.push({ id: n.id, kind: 'label', x, y: top, w, h: bottom - top, a });
+  }
+
+  /** 0..1: how clear a label's box is of the frame's edge (48 px) and of what lies over the graph (24 px). */
+  private clear(x: number, y: number, w: number, h: number, occ: readonly Occluder[]) {
+    const m = Math.min(x, this.canvas.width - x - w, y, this.canvas.height - y - h);
+    let v = this.labelMargin > 0 ? clamp((m - 8) / (this.labelMargin - 8), 0, 1) : 1;
+    for (const o of occ) {
+      if (v <= 0) break;
+      if (o.a <= 0) continue;
+      const [ox, oy, ow, oh] = o.r;
+      const gap = Math.max(ox - (x + w), x - (ox + ow), oy - (y + h), y - (oy + oh));
+      v *= 1 - clamp(o.a, 0, 1) * clamp(1 - gap / 24, 0, 1);
     }
+    return v;
   }
 }
 

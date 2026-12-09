@@ -15,6 +15,7 @@ import { clamp, dissolveOrder, key, seg, type EaseLike, type Key } from '@devpil
 import { clip, type Clip } from '../clip';
 import type { SceneCtx } from '../stage';
 import { drawTrace, graphCurve, PALETTES, type Theme } from './graph';
+import { occlude } from './relate-occlude';
 
 export type Rect = [number, number, number, number];
 export type ViewKey = readonly [number, string | Rect, EaseLike?];
@@ -89,6 +90,12 @@ export function card(s: SceneCtx, spec: CardSpec, parent: HTMLElement = s.root):
     const b = cutOut ? 1 : 1 - seg(t, spec.out - 0.3, spec.out);
     return Math.min(a, b);
   };
+
+  // the graph's labels give way under the window (graph.ts `occluders`)
+  occlude((t) => {
+    const u = shown(t);
+    return u > 0 ? { r: key(t, spec.box), a: u } : null;
+  });
 
   /** the capture's placement in the window at t: scale and offset (capture px to window px) */
   const place = (t: number) => {

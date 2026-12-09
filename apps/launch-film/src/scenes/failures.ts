@@ -26,9 +26,9 @@ export function build(s: SceneCtx) {
     out: F.cardOut,
     from: [0, 0.5],
     box: [[F.card, BOX]],
-    view: [[F.card, [917, 96, 498, 180]], [F.card + 1.0, [917, 96, 498, 180]], [F.card + 1.5, [917, 190, 498, 320], 'settle']],
+    view: [[F.card, [917, 96, 498, 400]]],
   });
-  L.add({ node: 'ep', card: episode, region: [917, 96, 498, 40], at: F.card + 0.2, out: F.cardOut });
+  L.add({ node: 'ep', card: episode, region: [917, 96, 498, 400], at: F.card + 0.2, out: F.cardOut });
   sync(F.card, 'cut', 'Capture: the episode (failed, the verified attempt, passed)');
 
   const search = card(s, {

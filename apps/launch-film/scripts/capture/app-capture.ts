@@ -80,7 +80,10 @@ async function main() {
     await idle;
     const turnEnd = Date.now();
     stopAllow();
-    await sleep(2000);
+    await sleep(1200);
+    // Where the turn ends up: the Worked line and the answer (the last frames of app-turn).
+    const ended = await regions(page, { worked: '.work-head, .turn-line', answer: '.tg .md, .tg .tl-text, .tg .text' }, true);
+    await sleep(800);
     await rec.stop();
     const nType = rec.cut('app-type', { from: typeFrom - 200, to: typeTo, maxS: 4 });
     const nSend = rec.cut('app-send', { from: sendFrom, to: sendTo, maxS: 4 });
@@ -88,7 +91,7 @@ async function main() {
     const nEarly = rec.cut('app-turn-early', { from: sendTo, maxS: 8 });
     await record({ name: 'app-type', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: nType, about: `Typing "${PROMPT}" into the composer on home (Demo agent as Claude Code, relay-api).`, regions: { composer: composerTyped.composer } });
     await record({ name: 'app-send', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: nSend, about: 'The send: the signal leaves the key, home hands over to the chat, the live line says Thinking.', regions: composerTyped });
-    await record({ name: 'app-turn', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: nTurn, about: 'The last 6.5 s of a live turn (Demo agent as Claude Code refactoring session expiry) and its end: the live line, checkpoints, everything gathering into the Worked line and the answer.', regions: liveRegions });
+    await record({ name: 'app-turn', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: nTurn, about: 'The last 6.5 s of a live turn (Demo agent as Claude Code refactoring session expiry) and its end: the live line, checkpoints, everything gathering into the Worked line and the answer.', regions: { ...liveRegions, ...ended } });
     await record({ name: 'app-turn-early', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: nEarly, about: 'The first 8 s of the same turn after the send: thinking, the reply under the message, the first checkpoint, the first checkpoint closing.', regions: earlyRegions });
 
     await sleep(1500);

@@ -45,10 +45,18 @@ function killFrom(dir: string) {
 }
 
 /** One still with its regions; `focus` is required. */
-async function stillShot(c: Ctx, name: string, about: string, map: Record<string, string | Rect>) {
+async function stillShot(c: Ctx, name: string, about: string, map: Record<string, string | Rect>, o: { quick?: boolean } = {}) {
+  // Not mid-word: streamed text dissolves in at its write head (.md-caret); give it two seconds to land.
+  if (!o.quick) await until(c.page, `!document.querySelector('.session .md-caret')`, 2000);
   const r = await regions(c.page, map);
   if (!r.focus) console.warn(`  ${name}: no focus region`);
-  await still(c.page, name);
+  // Never mid-cross: a live line's old title lies over the new one for 140 ms when it changes.
+  const crossing = `document.querySelector('.work-title-old')`;
+  for (let i = 0; i < 4; i++) {
+    await until(c.page, `!${crossing}`, 3000);
+    await still(c.page, name);
+    if (!(await evalJs(c.page, `return !!${crossing};`))) break;
+  }
   await record({ name, kind: 'still', w: W, h: H, scale: SCALE, about, regions: r });
   return r;
 }
@@ -278,6 +286,7 @@ async function work() {
     }
 
     // app-m-steer: a turn that runs long; one message queued (Enter), one steered (Ctrl+Enter).
+    app.setSpeed(3); // a slower agent: the steer waits long enough to be seen before it is taken
     const steerId = await startChat(app.app, { provider: 'claude', cwd: dirs.docs, title: 'Error body audit', text: 'Audit the error bodies and send progress reports' });
     await openChat(page, steerId);
     await evalJs(page, `sable.store.getState().setUi({ railOpen: false });`).catch(() => {});
@@ -289,15 +298,18 @@ async function work() {
     await sleep(700);
     await page.keyboard.type('Keep the old body for one release', { delay: 16 });
     await page.keyboard.press('Control+Enter');
-    await sleep(900);
-    await look(page, 'steer', '.session', 14);
+    await until(page, `document.querySelector('.session .steer-wait-text')`, 4000);
+    await sleep(700);
     {
       const r = await regions(page, { tray: '.dock .cq', steered: '.session .user:has(.steer-wait) .user-card', steerLine: '.session .steer-wait-text', composer: '.dock .cmp-card' }, true);
       await stillShot(c, 'app-m-steer', 'Queued or steered: while a turn runs (Demo agent as Claude Code), Enter queued "Then add a test for the admin guard" in the tray, Ctrl+Enter steered "Keep the old body for one release", which waits at the turn\'s end ("Steered · at the next step").', {
         focus: union(r.tray, r.composer, r.steered, r.steerLine),
         ...r,
-      });
+      }, { quick: true });
+      if (!r.steerLine) console.warn('  steer: the steer was taken before the still');
     }
+    await look(page, 'steer', '.session', 14);
+    app.setSpeed(1);
 
     await app.app.call('session.send', { sessionId: (await evalJs(page, `return Object.values(sable.store.getState().sessions).find(s => /Auth flow/.test(s.title))?.id;`)) as string, text: 'Add the refresh flow to the markdown showcase' });
     await sleep(9000);
@@ -370,7 +382,9 @@ async function lanes() {
     await evalJs(page, `const s = sable.store.getState(); s.setUi({ homeMode: { ...s.ui.homeMode, claude: 'bypassPermissions', codex: 'bypassPermissions' } });`);
     await sleep(1200);
 
-    // app-m-lanes: a second chat in a folder where another works gets a worktree on a branch of its own.
+    // app-m-lanes: a second chat in a folder where another works gets a worktree on a branch of its own
+    // (automatic lanes are the person's choice in Settings, off by default: switched on here).
+    await app.app.call('app.setSettings', { patch: { autoLanes: true } });
     const marathon = await startChat(app.app, { provider: 'codex', cwd: dirs.api, title: 'Marathon refactor', text: 'Run the marathon refactor' });
     await sleep(2500);
     const laneChat = await startChat(app.app, { provider: 'claude', cwd: dirs.api, title: 'Session expiry', text: 'Refactor session expiry and test it' });
@@ -418,7 +432,9 @@ async function lanes() {
     await sleep(300);
     await page.click('aside.app-rail button:has-text("Commit all")');
     await until(page, `[...document.querySelectorAll('aside.app-rail button')].some(b => /Create pull request/.test(b.textContent || ''))`, 15_000);
-    await sleep(800);
+    // The commit's toast goes first: it would stand under the dialog.
+    await until(page, `!document.querySelector('.toast')`, 12_000);
+    await sleep(500);
     await page.click('aside.app-rail button:has-text("Create pull request")');
     await until(page, `document.querySelector('[role=dialog]')`, 8000);
     await sleep(1500);
@@ -489,19 +505,20 @@ async function web() {
     await page.keyboard.press('Enter');
     await until(page, `document.querySelector('.dock .us-slot .us')`, 15_000);
     // The second round: the check's failure sent back, the agent fixing what it named.
-    await until(page, `[...document.querySelectorAll('.session .user-text')].filter(e => /failed/.test(e.textContent || '')).length >= 1`, 60_000);
-    await sleep(3500);
+    await until(page, `document.querySelector('.session .tool.ck[data-status=error]')`, 60_000);
+    await sleep(1800);
     await look(page, 'until', '.session', 14);
     {
-      const r = await regions(page, { strip: '.dock .us-slot', composer: '.dock .cmp-card', timeline: '.session .tl-content' }, true);
-      await stillShot(c, 'app-m-until', '/until it passes: the check (node check.mjs, a real script in the chat\'s own folder) runs after each turn and its failure goes back to the agent (Demo as Claude Code), round after round; the strip above the composer counts them.', { focus: union(r.strip, r.composer, r.timeline), ...r });
+      const r = await regions(page, { strip: '.dock .us-slot', composer: '.dock .cmp-card', timeline: '.session .tl-content', check: '.session .tool.ck', live: '.tl-work[data-live] .work-head' }, true);
+      await stillShot(c, 'app-m-until', '/until it passes: the check (node check.mjs, a real script in the chat\'s own folder) ran after the turn and failed; its failure went back to the agent (Demo as Claude Code), which works on round 2; the strip above the composer says what it loops on.', { focus: union(r.check, r.live, r.strip), ...r });
     }
-    await until(page, `/passed|green|passes/i.test(document.querySelector('.dock .us-slot')?.textContent || '') || !document.querySelector('.dock .us-slot .us')`, 120_000);
-    await sleep(1500);
+    await until(page, `document.querySelector('.session .ck-end')`, 120_000);
+    await sleep(2500);
     await look(page, 'until-end', '.session', 14);
     {
       const r = await regions(page, { strip: '.dock .us-slot', composer: '.dock .cmp-card', timeline: '.session .tl-content' }, true);
-      await stillShot(c, 'app-m-until-end', 'The /until loop at its end: the check passed.', { focus: union(r.strip, r.composer, r.timeline), ...r });
+      const rows = await regions(page, { checks: '.session .tool.ck', end: '.session .ck-end' }, true);
+      await stillShot(c, 'app-m-until-end', 'The /until loop at its end: failed in round 1 and 2, the agent fixed what each failure named, passed in round 3 ("Green after 3 rounds").', { focus: union(r.timeline, rows.end), ...r, ...rows });
     }
 
     // app-m-compare: a turn that edits a local page; Devpilot captured it before and after.
@@ -526,24 +543,35 @@ async function web() {
       const box = await regions(page, { dialog: '[role=dialog]' }, true);
       const d = box.dialog!;
       // Drag the compare slider across: before on one side, after on the other.
+      const y = d[1] + d[3] / 2;
+      const at = (f: number) => d[0] + d[2] * f;
+      // From before (the handle near the right edge) to after (near the left), eased, then back to a third.
+      const drag = async (from: number, to: number, steps: number, ms: number) => {
+        await page.mouse.move(at(from), y);
+        await page.mouse.down();
+        for (let i = 1; i <= steps; i++) {
+          const k = i / steps;
+          await page.mouse.move(at(from + (to - from) * (0.5 - 0.5 * Math.cos(Math.PI * k))), y);
+          await sleep(ms);
+        }
+        await page.mouse.up();
+      };
+      await drag(0.5, 0.86, 10, 16);
+      await sleep(500);
       const rec = new Recorder(page);
       await rec.start();
       await sleep(300);
       const t0 = Date.now();
-      const y = d[1] + d[3] / 2;
-      await page.mouse.move(d[0] + d[2] * 0.5, y);
-      await page.mouse.down();
-      for (let i = 0; i <= 40; i++) {
-        await page.mouse.move(d[0] + d[2] * (0.5 - 0.3 * Math.sin((i / 40) * Math.PI)), y);
-        await sleep(30);
-      }
-      await page.mouse.up();
-      await sleep(400);
+      await sleep(250);
+      await drag(0.86, 0.14, 56, 30);
+      await sleep(350);
       await rec.stop();
       const n = rec.cut('app-m-compare', { from: t0, maxS: 3 });
       await record({ name: 'app-m-compare', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: n, about: 'Before and after: the Demo agent (as Claude Code) restyled a real local page; Devpilot captured it headless before the first edit and after the turn, outlined what changed, and the slider compares them.', regions: { focus: d } });
+      await drag(0.14, 0.4, 14, 16);
+      await sleep(700);
       await still(page, 'app-m-compare-still');
-      await record({ name: 'app-m-compare-still', kind: 'still', w: W, h: H, scale: SCALE, about: 'Before / after, the dialog at rest.', regions: { focus: d } });
+      await record({ name: 'app-m-compare-still', kind: 'still', w: W, h: H, scale: SCALE, about: 'Before / after at rest, the handle at a third: the new heading and accent on its right, the old page on its left, the five changed areas outlined.', regions: { focus: d } });
     } else console.warn('  compare: no Before / after chip');
   } finally {
     console.log('errors', c.shot.errors.slice(0, 8));

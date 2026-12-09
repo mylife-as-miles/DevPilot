@@ -5,6 +5,8 @@
  *   relateCaption(s, 'memory.1', { x: 120, y: 892, at: 44.1 });   // out defaults to the hold the words need
  */
 import { caption, say, type SceneCtx } from '../stage';
+import { seg } from '@devpilot/cines';
+import { occlude } from './relate-occlude';
 import { sync } from './relate-sync';
 
 export interface CaptionOpts {
@@ -36,6 +38,12 @@ export function relateCaption(s: SceneCtx, id: string, o: CaptionOpts) {
     });
   });
   s.film.el(c.el, { opacity: [[o.at - 0.01, 0], [o.at, 1], [out + 0.05 + n * 0.015, 1], [out + 0.06 + n * 0.015, 0]] });
+  // the graph's labels give way to the line (an estimate of its box: Inter at the class's size)
+  const cls = o.cls ?? '';
+  const px = /\bhero\b/.test(cls) ? 72 : /\bbig\b/.test(cls) ? 60 : /\bmid\b/.test(cls) ? 50 : 40;
+  const w = say(id).length * px * 0.52;
+  const r = [o.align === 'center' ? o.x - w / 2 : o.x, o.y, w, px * 1.3] as const;
+  occlude((t) => (t < o.at || t > out + 0.2 ? null : { r, a: seg(t, o.at, o.at + 0.3) * (1 - seg(t, out - 0.3, out + 0.2)) }));
   sync(o.at, 'caption', say(id));
   return { ...c, at: o.at, out };
 }

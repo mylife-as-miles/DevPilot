@@ -12,17 +12,19 @@
  *             of SCHEMA.md, shown once with its parts lit in step; the decision travels to Codex (relate-delivered);
  *             then back along the path to the source session, inspected in the app (relate-memory: its evidence).
  */
+import { seg } from '@devpilot/cines';
 import { el, type SceneCtx } from '../stage';
 import { relateCaption } from '../kit/relate-caption';
 import { card } from '../kit/relate-card';
 import { CAP, capEnd, links, relateEnd } from '../kit/relate-scene';
+import { occlude } from '../kit/relate-occlude';
 import { sync } from '../kit/relate-sync';
 import { T } from '../kit/relate-world';
 
 const M = T.memory;
 
-const RIGHT: [number, number, number, number] = [1040, 160, 820, 620];
-const LEFT: [number, number, number, number] = [60, 160, 820, 620];
+const RIGHT: [number, number, number, number] = [1150, 180, 710, 580];
+const LEFT: [number, number, number, number] = [60, 170, 700, 560];
 
 export function build(s: SceneCtx) {
   const { film } = s;
@@ -35,8 +37,8 @@ export function build(s: SceneCtx) {
     out: M.saveOut,
     from: [0, 0.5],
     box: [[M.save, RIGHT]],
-    view: [[M.save, 'panel'], [M.save + 0.55, 'list', 'settle']],
-    play: { from: 1.57 },
+    view: [[M.save, [917, 330, 498, 407]], [M.save + 0.55, 'list', 'settle']],
+    play: { from: 1.4 },
   });
   L.add({ node: 'm1', card: save, region: 'list', at: M.save + 0.25, out: M.saveOut });
   sync(M.save, 'cut', 'Capture: Claude Code saves the decision; the row arrives in Project memory');
@@ -87,6 +89,7 @@ export function build(s: SceneCtx) {
   const codeAt = M.search;
   const codeOut = M.card2 + 0.3;
   film.el(code, { opacity: [[codeAt, 0], [codeAt + 0.25, 1], [codeOut - 0.3, 1], [codeOut, 0]], y: [[codeAt, 10], [codeAt + 0.4, 0, 'settle']] });
+  occlude((t) => (t < codeAt || t > codeOut ? null : { r: [CAP.x - 10, 90, 1010, 44], a: seg(t, codeAt, codeAt + 0.25) * (1 - seg(t, codeOut - 0.3, codeOut)) }));
   sync(codeAt, 'tick', 'The Cypher of the retrieval path appears; its parts light as the lookup walks them');
 
   // captions: the question while the path draws, the answer as the app proves it, the restart's answer

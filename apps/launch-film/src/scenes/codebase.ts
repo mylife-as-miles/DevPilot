@@ -18,6 +18,8 @@ import { T } from '../kit/relate-world';
 
 const C = T.codebase;
 const BOX: [number, number, number, number] = [1000, 150, 860, 640];
+/** the explorer is a tall column: a window of its own shape, so no chat shows beside it */
+const TALL: [number, number, number, number] = [1230, 150, 630, 640];
 
 export function build(s: SceneCtx) {
   const L = links(s);
@@ -29,7 +31,7 @@ export function build(s: SceneCtx) {
     from: [0, 0.5],
     box: [[C.card, BOX]],
     view: [[C.card, 'panel']],
-    play: { from: 0.87 },
+    play: { from: 1.2 },
   });
   L.add({ node: 'dsc', card: built, region: 'panel', at: C.card + 0.2, out: C.cardOut });
   sync(C.card, 'cut', 'Capture: the codebase graph builds in the app and is counted');
@@ -40,11 +42,11 @@ export function build(s: SceneCtx) {
     out: s.t1,
     cut: 'out',
     from: [0, 0.5],
-    box: [[C.card2, BOX]],
-    view: [[C.card2, [917, 98, 498, 380]], [C.card2 + 0.9, [917, 98, 498, 380]], [C.card2 + 1.5, [917, 470, 498, 430], 'settle']],
-    play: { from: 1.5 },
+    box: [[C.card2, TALL]],
+    view: [[C.card2, [917, 250, 498, 520]]],
+    play: { from: 3.3 },
   });
-  L.add({ node: 'q', card: impact, region: [917, 98, 498, 40], at: C.card2 + 0.2, out: s.t1 });
+  L.add({ node: 'q', card: impact, region: [917, 250, 498, 520], at: C.card2 + 0.2, out: s.t1 });
   sync(C.card2, 'cut', 'Capture: the explorer traces discountFor through its callers');
 
   const at1 = s.t0 + 0.15;

@@ -73,6 +73,11 @@ export function scrubEnv(p: Profile) {
     SABLE_HOME: p.sable,
     SABLE_DEMO: '1',
     SABLE_NO_GITHUB: '1',
+    // npm asks the registry whether it is current and prints a notice in red: not in a shot.
+    NPM_CONFIG_UPDATE_NOTIFIER: 'false',
+    NPM_CONFIG_FUND: 'false',
+    NPM_CONFIG_AUDIT: 'false',
+    NO_UPDATE_NOTIFIER: '1',
     VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true',
     GIT_CONFIG_GLOBAL: path.join(p.home, '.gitconfig'),
     GIT_CONFIG_NOSYSTEM: '1',

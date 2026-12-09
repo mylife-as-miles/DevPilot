@@ -112,6 +112,34 @@
     }
   },
   {
+    "name": "app-m-browser",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The Browser tab beside the chat: relay-web's status page from its own dev server (localhost), opened from the Terminal tab's address.",
+    "regions": {
+      "focus": [
+        972,
+        8,
+        460,
+        884
+      ],
+      "rail": [
+        972,
+        8,
+        460,
+        884
+      ],
+      "page": [
+        981,
+        94,
+        450,
+        797
+      ]
+    }
+  },
+  {
     "name": "app-m-check",
     "kind": "still",
     "w": 1440,
@@ -130,6 +158,40 @@
         354,
         736,
         155
+      ]
+    }
+  },
+  {
+    "name": "app-m-compare",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 79,
+    "about": "Before and after: the Demo agent (as Claude Code) restyled a real local page; Devpilot captured it headless before the first edit and after the turn, outlined what changed, and the slider compares them.",
+    "regions": {
+      "focus": [
+        160,
+        61,
+        1120,
+        778
+      ]
+    }
+  },
+  {
+    "name": "app-m-compare-still",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Before / after, the dialog at rest.",
+    "regions": {
+      "focus": [
+        160,
+        61,
+        1120,
+        778
       ]
     }
   },
@@ -192,6 +254,40 @@
     }
   },
   {
+    "name": "app-m-lanes",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Lanes: a second chat in relay-api while another works there got a worktree on a branch of its own (the lane mark in the header); the Changes tab forecasts its landing and offers Land (Demo agents as Claude Code and Codex).",
+    "regions": {
+      "focus": [
+        620,
+        20,
+        811,
+        871
+      ],
+      "lane": [
+        921,
+        735,
+        510,
+        156
+      ],
+      "mark": [
+        620,
+        20,
+        112,
+        22
+      ],
+      "rail": [
+        912,
+        8,
+        520,
+        884
+      ]
+    }
+  },
+  {
     "name": "app-m-navigator",
     "kind": "still",
     "w": 1440,
@@ -238,6 +334,54 @@
         380,
         176,
         176
+      ]
+    }
+  },
+  {
+    "name": "app-m-pulls",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Pull requests: after the agent's work was committed from the Changes tab on a branch of its own, \"Create pull request\" shows exactly what happens: where git pushes origin, the commit and the commits it brings, title, body, draft. Nothing was pushed (the origin is a made-up address).",
+    "regions": {
+      "focus": [
+        480,
+        211,
+        480,
+        478
+      ]
+    }
+  },
+  {
+    "name": "app-m-race",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Race: one task (/race) given to Claude Code and Codex (the Demo agent standing in for both), each in a lane of its own, side by side while they work.",
+    "regions": {
+      "focus": [
+        285,
+        53,
+        1146,
+        838
+      ]
+    }
+  },
+  {
+    "name": "app-m-race-end",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The race at its end: both answers side by side, \"Keep this one\" under each (lands that lane, discards the other).",
+    "regions": {
+      "focus": [
+        285,
+        53,
+        1146,
+        838
       ]
     }
   },
@@ -418,6 +562,28 @@
     }
   },
   {
+    "name": "app-m-terminal",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Terminal and scripts: the Terminal tab runs relay-web's package.json scripts (npm test, then npm run dev); the local address the dev server prints offers Open in the Browser tab.",
+    "regions": {
+      "focus": [
+        972,
+        8,
+        460,
+        884
+      ],
+      "rail": [
+        972,
+        8,
+        460,
+        884
+      ]
+    }
+  },
+  {
     "name": "app-m-tracked",
     "kind": "still",
     "w": 1440,
@@ -470,6 +636,62 @@
         117,
         680,
         373
+      ]
+    }
+  },
+  {
+    "name": "app-m-until",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "/until it passes: the check (node check.mjs, a real script in the chat's own folder) runs after each turn and its failure goes back to the agent (Demo as Claude Code), round after round; the strip above the composer counts them.",
+    "regions": {
+      "focus": [
+        295,
+        53,
+        1126,
+        820
+      ],
+      "composer": [
+        478,
+        783,
+        760,
+        90
+      ],
+      "timeline": [
+        295,
+        53,
+        1126,
+        808
+      ]
+    }
+  },
+  {
+    "name": "app-m-until-end",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The /until loop at its end: the check passed.",
+    "regions": {
+      "focus": [
+        295,
+        53,
+        1126,
+        820
+      ],
+      "composer": [
+        478,
+        783,
+        760,
+        90
+      ],
+      "timeline": [
+        295,
+        53,
+        1126,
+        808
       ]
     }
   },

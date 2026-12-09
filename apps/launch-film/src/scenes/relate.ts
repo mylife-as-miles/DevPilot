@@ -17,6 +17,7 @@ import { el, type SceneCtx } from '../stage';
 import { Graph, graphFonts, stageCanvas } from '../kit/graph';
 import { relateCaption } from '../kit/relate-caption';
 import type { Rect } from '../kit/relate-card';
+import { occludersAt } from '../kit/relate-occlude';
 import { sync } from '../kit/relate-sync';
 import { buildWorld, cam, master, T } from '../kit/relate-world';
 import '../css/relate.css';
@@ -53,6 +54,7 @@ export async function build(s: SceneCtx) {
   ink.append(field);
   const g = buildWorld(new Graph(stageCanvas(ink, 1920, 1080, 'rel-graph'), { theme: 'ink' }));
   const shade = el('div', 'rel-shade', ink);
+  g.occluders = occludersAt;
   window.RELATE_GRAPH = g;
 
   // the field: low and calm while the graph works, a blink with each restart, the light up on the pull back

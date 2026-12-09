@@ -109,33 +109,33 @@
     "regions": {
       "list": [
         917,
-        98,
+        154,
         498,
-        549
+        411
       ],
       "row-decision": [
         917,
-        513,
+        431,
         498,
         134
       ],
       "row-rule": [
         917,
-        237,
+        154,
         498,
         134
       ],
       "detail": [
         917,
-        657,
+        574,
         498,
-        243
+        326
       ],
       "provenance": [
         917,
-        837,
+        755,
         498,
-        63
+        124
       ],
       "rail": [
         892,
@@ -343,17 +343,17 @@
         917,
         98,
         498,
-        754
+        676
       ],
       "task": [
         917,
         132,
         498,
-        297
+        219
       ],
       "checkpoint": [
         917,
-        436,
+        358,
         498,
         392
       ],
@@ -375,7 +375,7 @@
     "regions": {
       "preview": [
         925,
-        153,
+        152,
         482,
         517
       ],
@@ -400,7 +400,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 88,
+    "frames": 84,
     "about": "Codex continues the task in the same chat after the switch: the message goes with the handover package, the panel records the delivered receipt, and Codex's reply lands (a test for the v1 discount, run for real).",
     "regions": {
       "chat": [
@@ -433,25 +433,25 @@
     "regions": {
       "panel": [
         917,
-        0,
+        96,
         498,
-        557
+        653
       ],
       "failure": [
         925,
-        106,
+        298,
         482,
         17
       ],
       "fix": [
         925,
-        129,
+        321,
         482,
         35
       ],
       "observations": [
         925,
-        193,
+        385,
         482,
         308
       ],
@@ -470,26 +470,26 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 136,
+    "frames": 143,
     "about": "In a later Claude Code chat, a search of engineering experience for \"discount\" finds the failure Codex hit and fixed, and opens it.",
     "regions": {
       "field": [
         917,
-        0,
+        129,
         498,
-        0
+        29
       ],
       "results": [
         917,
-        35,
+        227,
         498,
         56
       ],
       "panel": [
         917,
-        0,
+        96,
         498,
-        557
+        653
       ]
     }
   }

@@ -10,25 +10,28 @@ Every time is in `src/kit/story-plan.ts`; the scenes and `design/sync-story.json
   commit, an account, a rule, a handover). On "Scattered." they drift apart; on "Unless they are connected."
   hairlines join them, drawn by a bold head with a tail that thins in dither steps. The labels stand inside
   the ring and the hairlines bow outside it, so no line crosses a label. The graph then folds into one cell,
-  and from that cell the paper turns to ink: it is the title's first cell.
-- `src/scenes/title.ts`: on the drop (14.0) the mark builds from its 14 cells in the app's dither order, its
-  missing corner glints, it lifts, "Devpilot" rises (16.25), then title.2 in two breaths: up to its last
-  comma at 18.0, the rest at 18.5 ("Your coding agents," / "in one calm place."). Devpilot is named on
-  screen from 16.25 to 21.45, well before 0:22.
+  and from that cell the paper turns to ink: it is the robot's first cell (the left antenna's ball).
+- `src/scenes/title.ts`: on the drop (14.0) the robot builds out of dither: the brand's mark
+  (`brand/devpilot-mark.svg`, imported with `?raw`, never copied) is rasterised to 28 cells across, the
+  cells switch on from the left antenna's ball outward in 4x4 ordered-dither order over 0.9 s, and at 15.0
+  the cells give way to the crisp vector in 0.24 s. It lifts, "Devpilot" rises (16.25), then title.2 in two
+  breaths: up to its last comma at 18.0, the rest at 18.5 ("Your coding agents," / "in one calm place.").
+  Devpilot is named on screen from 16.25 to 21.45, well before 0:22. Monochrome ivory; no glint.
 - `src/scenes/app.ts`: the app window lands on the field and the camera moves to the SHOTS.md regions
   (composer, send, timeline and live line, worked line and answer, model panel), cut on bars. Captions
   app.2, app.3, app.1 in that order (see below).
 - `src/scenes/montage.ts`: the website's chapters (`montage.ch1`–`ch4`) as titles at the top, the 22
   features as floating windows in three lanes under them, a ring of pixel tiles in perspective below, and a
   closing wall of all 22 that folds into the end card's mark.
-- `src/scenes/end.ts`: the mark builds and lifts; end.1, end.2, end.4, end.3 stand; end.notice is fine print
-  at the foot from 108.3; the last half second goes to ink.
+- `src/scenes/end.ts`: the robot builds the same way (28 cells of 5 px, 108.0–108.8, crisp at 108.9) where
+  the montage's wall folded, and lifts; end.1, end.2, end.4, end.3 stand; end.notice is fine print at the
+  foot from 108.3; the last half second goes to ink.
 - Kit: `story-plan.ts` (every time, `syncPoints()`), `story-text.ts` (captions whose words resolve in
-  dither order and rise; out in place), `story-dither.ts` (Bayer masks as CSS), `story-mark.ts` (the mark
-  from MARK_CELLS), `story-graph.ts` (nodes and hairlines), `story-cam.ts` (camera keys, regions with
+  dither order and rise; out in place), `story-dither.ts` (Bayer masks as CSS), `story-mark.ts` (the robot:
+  rasterised from the brand SVG, built cell by cell, resolved to the vector), `story-graph.ts` (nodes and hairlines), `story-cam.ts` (camera keys, regions with
   guesses, sequences fitted to a slot), `story-field.ts` (the website's field, ember palette),
   `story-grain.ts` (seeded grain), `story-icons.ts` (pixel tiles). Styles in `src/css/story.css`.
-- `design/sync-story.json`: 157 points. Captions carry their copy id in `about` and their end in `t1`, so
+- `design/sync-story.json`: 151 points. Captions carry their copy id in `about` and their end in `t1`, so
   `publish/make-srt.mjs` places them.
 
 ## Why paper for the open
@@ -80,15 +83,30 @@ field dims a little from 115.5 while an ink layer comes over everything to 116.0
   y 70–450 at 1440 x 900). Ask capture-app for `live` and `timeline` on app-turn to replace them.
 - The montage's tiles carry colour (the website's own). If the director wants the ring monochrome, pass a
   single ink to `tileCanvas` (one line).
+- Relate is never presented as new: no badge, no "introducing" beat; the end card names it once in end.4
+  as copy.json has it.
+- The robot's build sounds: sync-story.json has 'build' ticks for the cells (11 per build) and a 'tick'
+  where the cells resolve to the vector (15.0, 108.9). The old mark's glint and its point are gone.
+- The robot in cells: at 28 cells across a cell is 3.6 of the mark's 100 units, so the 1.5-unit gap between
+  each ear and the head cannot show; while the cells stand (about 0.3 s) the ears read as part of a wider
+  head, and they part when the vector resolves. The antenna stems are one cell wide, the `</>` reads. More
+  cells would not open the gap below about 67 across; I left it as pixel art does.
 
 ## Run again
 
 ```sh
 # stills (Read the PNGs)
 flock /tmp/claude-0/s/651551482268/scratchpad/heavy.lock node apps/launch-film/scripts/render.mjs \
-  --stills 2,9.8,12.6,19,20.5,26,34,92,97.8,104.8,106.9,111.5 --dir <dir> --audio off
+  --stills 2,9.8,12.6,14.3,14.95,19,20.5,26,34,92,97.8,104.8,106.9,108.4,111.5 --dir <dir> --audio off
 # sync points: run syncPoints() from story-plan.ts and write design/sync-story.json one point per line
 ```
+
+## Stills checked (robot)
+
+14.3 (the wake leaves the antenna), 14.6, 14.95 (every cell), 15.5 (crisp), 17, 19 (lockup: robot, name,
+title.2), 108.4 (the end's build under the fold), 108.9, 111.5 (the end card whole, fine print legible).
+The montage and end were also checked as a 15 fps run of 90–116 (before the robot): cuts on beats, three
+lanes, the ring, the wall and its fold into the mark.
 
 ## Not done
 

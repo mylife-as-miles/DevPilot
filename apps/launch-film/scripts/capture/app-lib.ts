@@ -94,7 +94,7 @@ export async function sampleProjects(p: Profile) {
   // A second folder of the same project: the web client.
   const web = path.join(p.work, 'relay-web');
   for (const [rel, text] of Object.entries({
-    'package.json': '{\n  "name": "relay-web",\n  "private": true,\n  "type": "module",\n  "scripts": {\n    "dev": "node server.mjs",\n    "build": "node build.mjs",\n    "test": "node --test"\n  }\n}\n',
+    'package.json': '{\n  "name": "relay-web",\n  "private": true,\n  "type": "module",\n  "scripts": {\n    "dev": "node server.mjs",\n    "build": "node build.mjs",\n    "test": "node --test --test-reporter=spec"\n  }\n}\n',
     'package-lock.json': '{\n  "name": "relay-web",\n  "lockfileVersion": 3,\n  "requires": true,\n  "packages": { "": { "name": "relay-web" } }\n}\n',
     'index.html': WEB_INDEX,
     'server.mjs': WEB_SERVER,
