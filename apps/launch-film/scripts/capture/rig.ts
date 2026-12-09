@@ -41,7 +41,7 @@ export interface Profile {
 export function freshProfile(name: string): Profile {
   const root = path.join(SCRATCH, 'run', name);
   rmSync(root, { recursive: true, force: true });
-  const p: Profile = { root, home: path.join(root, 'home'), sable: path.join(root, 'sable'), work: path.join(root, 'home', 'code') };
+  const p: Profile = { root, home: path.join(root, 'home'), sable: path.join(root, 'home', '.sable'), work: path.join(root, 'home', 'code') };
   for (const d of [p.home, p.sable, p.work, path.join(p.home, '.claude'), path.join(p.home, '.codex'), path.join(p.sable, 'sessions')]) mkdirSync(d, { recursive: true });
   writeFileSync(
     path.join(p.sable, 'state.json'),

@@ -1,16 +1,56 @@
 /**
- * codebase (54–64 s), owned by scenes-relate.
- * Codebase graph: declarations, imports, calls, related tests, Git history and memories in the same graph. Follow a call to the test it affects.
+ * codebase (54 to 64 s), owned by scenes-relate.
  *
- * Placeholder from the director: replace it.
+ *   codebase.1  from checkout.ts the code blooms: discountFor (this function), the symbol that calls it, checkout,
+ *               postCheckout, the two test files; edges labelled declares, imports, calls, references.
+ *   codebase.2  the commit joins the files (Git history) and Codex's rule links to the discountFor symbol; the real
+ *               app builds the codebase graph and counts it (relate-codebase-build).
+ *   codebase.3  a head follows the calls from discountFor through discount and checkout to the related tests
+ *               (static analysis, a likely association); the real explorer traces the same paths
+ *               (relate-codebase-impact).
  */
-import { caption, el, type SceneCtx } from '../stage';
+import type { SceneCtx } from '../stage';
+import { relateCaption } from '../kit/relate-caption';
+import { card } from '../kit/relate-card';
+import { CAP, capEnd, links } from '../kit/relate-scene';
+import { sync } from '../kit/relate-sync';
+import { T } from '../kit/relate-world';
+
+const C = T.codebase;
+const BOX: [number, number, number, number] = [1000, 150, 860, 640];
 
 export function build(s: SceneCtx) {
-  const ground = el('div', 'layer', s.root);
-  ground.style.background = 'var(--ink)';
-  const tag = el('div', '', s.root, 'codebase · 54–64 s');
-  tag.style.cssText = 'position:absolute;left:48px;top:40px;font:500 20px var(--mono);color:var(--ivory-3)';
-  const c = caption('codebase.1', s.root, { x: 960, y: 500, align: 'center', cls: 'big' });
-  s.film.el(c.el, { opacity: [[s.t0, 0], [s.t0 + 0.4, 1], [s.t1 - 0.3, 1], [s.t1, 0]] });
+  const L = links(s);
+
+  const built = card(s, {
+    name: 'relate-codebase-build',
+    at: C.card,
+    out: C.cardOut,
+    from: [0, 0.5],
+    box: [[C.card, BOX]],
+    view: [[C.card, 'panel']],
+    play: { from: 0.87 },
+  });
+  L.add({ node: 'dsc', card: built, region: 'panel', at: C.card + 0.2, out: C.cardOut });
+  sync(C.card, 'cut', 'Capture: the codebase graph builds in the app and is counted');
+
+  const impact = card(s, {
+    name: 'relate-codebase-impact',
+    at: C.card2,
+    out: s.t1,
+    cut: 'out',
+    from: [0, 0.5],
+    box: [[C.card2, BOX]],
+    view: [[C.card2, [917, 98, 498, 380]], [C.card2 + 0.9, [917, 98, 498, 380]], [C.card2 + 1.5, [917, 470, 498, 430], 'settle']],
+    play: { from: 1.5 },
+  });
+  L.add({ node: 'q', card: impact, region: [917, 98, 498, 40], at: C.card2 + 0.2, out: s.t1 });
+  sync(C.card2, 'cut', 'Capture: the explorer traces discountFor through its callers');
+
+  const at1 = s.t0 + 0.15;
+  const c1 = relateCaption(s, 'codebase.1', { ...CAP, at: at1 });
+  const at2 = Math.max(C.history, c1.out + 0.1);
+  const c2 = relateCaption(s, 'codebase.2', { ...CAP, at: at2, out: Math.max(capEnd('codebase.2', at2), C.cardOut - 0.2) });
+  const at3 = Math.max(C.impact - 0.2, c2.out + 0.1);
+  relateCaption(s, 'codebase.3', { ...CAP, at: at3, out: Math.max(capEnd('codebase.3', at3), s.t1 - 0.1) });
 }

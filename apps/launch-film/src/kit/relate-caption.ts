@@ -15,6 +15,8 @@ export interface CaptionOpts {
   align?: 'left' | 'center';
   cls?: string;
   parent?: HTMLElement;
+  /** each word's start, from the line's `at` (default: 0.05 s apart) */
+  starts?: (i: number, word: string) => number;
 }
 
 export const holdFor = (id: string) => 0.25 * say(id).split(' ').length + 0.6;
@@ -26,7 +28,7 @@ export function relateCaption(s: SceneCtx, id: string, o: CaptionOpts) {
   if (out - o.at < need - 1e-6) console.warn(`[relate] caption ${id} holds ${(out - o.at).toFixed(2)} s, needs ${need.toFixed(2)} s`);
   const n = c.words.length;
   c.words.forEach((w, i) => {
-    const a = o.at + i * 0.05;
+    const a = o.at + (o.starts ? o.starts(i, w.textContent ?? '') : i * 0.05);
     const b = out - 0.3 + i * 0.015;
     s.film.el(w, {
       opacity: [[a, 0], [a + 0.22, 1, 'outCubic'], [b, 1], [b + 0.22, 0, 'inCubic']],

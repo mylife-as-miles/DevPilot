@@ -52,7 +52,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 104,
+    "frames": 105,
     "about": "Enabling project memory in the Context tab of a Claude Code chat: the click, then the RelateDB store opens and the panel comes alive (saved count, RelateDB version, search, Add memory).",
     "regions": {
       "button": [
@@ -76,7 +76,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 130,
+    "frames": 129,
     "about": "Claude Code saves an architectural decision through its project memory tool while the Context tab is open: the steps land in the chat and the decision arrives in the Project memory list.",
     "regions": {
       "chat": [

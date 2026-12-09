@@ -1,16 +1,53 @@
 /**
- * failures (74–84 s), owned by scenes-relate.
- * Engineering experience: an observed test or build failure, the later comparable verification that resolved it, found before the next agent repeats the investigation.
+ * failures (74 to 84 s), owned by scenes-relate.
  *
- * Placeholder from the director: replace it.
+ *   failures.1  in the Codex chat a test run fails: an observation builds with cells missing, and its episode.
+ *   failures.2  what failed, what was tried (the attempt), what passed (the observation that verified it); the
+ *               real panel's episode (relate-failures).
+ *   failures.3  a later Claude Code chat looks it up: the head walks the episode, the attempt and the passing run,
+ *               and brings them back before the agent investigates; the real search (relate-failures-search).
  */
-import { caption, el, type SceneCtx } from '../stage';
+import type { SceneCtx } from '../stage';
+import { relateCaption } from '../kit/relate-caption';
+import { card } from '../kit/relate-card';
+import { CAP, capEnd, links } from '../kit/relate-scene';
+import { sync } from '../kit/relate-sync';
+import { T } from '../kit/relate-world';
+
+const F = T.failures;
+const BOX: [number, number, number, number] = [1000, 150, 860, 640];
 
 export function build(s: SceneCtx) {
-  const ground = el('div', 'layer', s.root);
-  ground.style.background = 'var(--ink)';
-  const tag = el('div', '', s.root, 'failures · 74–84 s');
-  tag.style.cssText = 'position:absolute;left:48px;top:40px;font:500 20px var(--mono);color:var(--ivory-3)';
-  const c = caption('failures.1', s.root, { x: 960, y: 500, align: 'center', cls: 'big' });
-  s.film.el(c.el, { opacity: [[s.t0, 0], [s.t0 + 0.4, 1], [s.t1 - 0.3, 1], [s.t1, 0]] });
+  const L = links(s);
+
+  const episode = card(s, {
+    name: 'relate-failures',
+    at: F.card,
+    out: F.cardOut,
+    from: [0, 0.5],
+    box: [[F.card, BOX]],
+    view: [[F.card, [917, 96, 498, 180]], [F.card + 1.0, [917, 96, 498, 180]], [F.card + 1.5, [917, 190, 498, 320], 'settle']],
+  });
+  L.add({ node: 'ep', card: episode, region: [917, 96, 498, 40], at: F.card + 0.2, out: F.cardOut });
+  sync(F.card, 'cut', 'Capture: the episode (failed, the verified attempt, passed)');
+
+  const search = card(s, {
+    name: 'relate-failures-search',
+    at: F.card2,
+    out: s.t1,
+    cut: 'out',
+    from: [0, 0.5],
+    box: [[F.card2, BOX]],
+    view: [[F.card2, [917, 0, 498, 380]]],
+    play: { from: 2.6 },
+  });
+  L.add({ node: 's6', card: search, region: [917, 0, 498, 120], at: F.card2 + 0.3, out: s.t1 });
+  sync(F.card2, 'cut', 'Capture: the later Claude Code chat finds the failure Codex hit and fixed');
+
+  const at1 = s.t0 + 0.15;
+  const c1 = relateCaption(s, 'failures.1', { ...CAP, at: at1 });
+  const at2 = Math.max(F.fix - 0.1, c1.out + 0.1);
+  const c2 = relateCaption(s, 'failures.2', { ...CAP, at: at2, out: Math.max(capEnd('failures.2', at2), F.cardOut - 0.3) });
+  const at3 = Math.max(F.found + 0.2, c2.out + 0.1);
+  relateCaption(s, 'failures.3', { ...CAP, at: at3, out: Math.max(capEnd('failures.3', at3), s.t1 - 0.1) });
 }

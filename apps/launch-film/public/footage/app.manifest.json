@@ -62,6 +62,34 @@
     }
   },
   {
+    "name": "app-m-accounts",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher's menu with each account's 5-hour and weekly use.",
+    "regions": {
+      "focus": [
+        14,
+        630,
+        336,
+        256
+      ],
+      "menu": [
+        14,
+        630,
+        336,
+        218
+      ],
+      "trigger": [
+        14,
+        856,
+        224,
+        30
+      ]
+    }
+  },
+  {
     "name": "app-m-check",
     "kind": "still",
     "w": 1440,
@@ -80,6 +108,72 @@
         354,
         736,
         155
+      ]
+    }
+  },
+  {
+    "name": "app-m-customize",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Customize the look: Settings › Customize, the person's own styles over the app's.",
+    "regions": {
+      "focus": [
+        260,
+        122,
+        920,
+        656
+      ]
+    }
+  },
+  {
+    "name": "app-m-navigator",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The navigator of a long chat: the rail at the conversation's right edge and its index of every prompt (Ctrl+G), the one in view marked.",
+    "regions": {
+      "focus": [
+        1078,
+        105,
+        344,
+        662
+      ],
+      "rail": [
+        1406,
+        105,
+        16,
+        662
+      ],
+      "index": [
+        1078,
+        231,
+        320,
+        410
+      ]
+    }
+  },
+  {
+    "name": "app-m-phone",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Phone remote (fallback: the phone app's web build cannot be built here): Settings › Phone with phone access on and the one-time pairing code.",
+    "regions": {
+      "focus": [
+        260,
+        122,
+        920,
+        656
+      ],
+      "qr": [
+        525,
+        380,
+        176,
+        176
       ]
     }
   },
@@ -114,6 +208,94 @@
         165,
         1107,
         735
+      ]
+    }
+  },
+  {
+    "name": "app-m-spare",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "/spare: a message held in the queue with its hand mark until an account has weekly quota that would otherwise expire unused (Demo agent as Claude Code).",
+    "regions": {
+      "focus": [
+        478,
+        681,
+        760,
+        192
+      ],
+      "strip": [
+        478,
+        681,
+        760,
+        58
+      ],
+      "tray": [
+        478,
+        719,
+        760,
+        84
+      ],
+      "composer": [
+        478,
+        783,
+        760,
+        90
+      ]
+    }
+  },
+  {
+    "name": "app-m-triage",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The triage deck: every permission and question waiting across chats (Demo agent as Claude Code and Codex) as one stack of cards, answered by key.",
+    "regions": {
+      "focus": [
+        380,
+        117,
+        680,
+        397
+      ],
+      "card": [
+        380,
+        117,
+        680,
+        373
+      ]
+    }
+  },
+  {
+    "name": "app-m-usage",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Limits in view: Settings › Usage, every account's windows with their use and resets (made-up Demo accounts).",
+    "regions": {
+      "focus": [
+        260,
+        122,
+        920,
+        656
+      ]
+    }
+  },
+  {
+    "name": "app-m-widget",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "A widget in an answer: the Demo agent (as Codex) charts p95 latency by route; the chart is the widget the agent drew, live in its sandboxed frame.",
+    "regions": {
+      "focus": [
+        460,
+        200,
+        796,
+        394
       ]
     }
   },

@@ -1,16 +1,27 @@
 /**
- * graph (84–90 s), owned by scenes-relate.
- * Pull back: the four features are one graph shared by every agent and account. The biggest graph picture of the film.
+ * graph (84 to 90 s), owned by scenes-relate. The peak of the film, on the drop at 84.
  *
- * Placeholder from the director: replace it.
+ * The camera pulls back on the beat from the failure to the whole store: memory, the codebase, the handover and the
+ * experience were one graph all along, round the same checkout.ts, Project and both agents; the rest of a real
+ * store (terms, evidence, sessions, declarations) fills in from the centre, the field's light rises, and traffic
+ * crosses the whole graph from Claude Code to Codex and back. The line lands phrase by phrase on the beats.
+ * (The graph itself is drawn by the relate root; this scene adds the line.)
  */
-import { caption, el, type SceneCtx } from '../stage';
+import { say, type SceneCtx } from '../stage';
+import { relateCaption } from '../kit/relate-caption';
+import { sync } from '../kit/relate-sync';
 
 export function build(s: SceneCtx) {
-  const ground = el('div', 'layer', s.root);
-  ground.style.background = 'var(--ink)';
-  const tag = el('div', '', s.root, 'graph · 84–90 s');
-  tag.style.cssText = 'position:absolute;left:48px;top:40px;font:500 20px var(--mono);color:var(--ivory-3)';
-  const c = caption('graph.1', s.root, { x: 960, y: 500, align: 'center', cls: 'big' });
-  s.film.el(c.el, { opacity: [[s.t0, 0], [s.t0 + 0.4, 1], [s.t1 - 0.3, 1], [s.t1, 0]] });
+  const at = s.t0 + 1.0;
+  const out = Math.max(at + 0.25 * say('graph.1').split(' ').length + 0.6 + 0.2, s.t1 - 1.1);
+  // the sentences land on the beats: each one's words rise together, half a beat apart
+  const words = say('graph.1').split(' ');
+  const sentenceOf: number[] = [];
+  let n = 0;
+  for (const w of words) {
+    sentenceOf.push(n);
+    if (/[.!?]$/.test(w)) n++;
+  }
+  relateCaption(s, 'graph.1', { x: 960, y: 900, at, out, align: 'center', cls: 'big', starts: (i) => sentenceOf[i] * 0.5 + (i - sentenceOf.indexOf(sentenceOf[i])) * 0.04 });
+  for (let k = 0; k < n; k++) sync(at + k * 0.5, 'tick', `Caption phrase lands: ${words.filter((_, i) => sentenceOf[i] === k).join(' ')}`);
 }

@@ -9,9 +9,14 @@
  * Groups: desk, work, lanes, web (each on its own profile and port).
  */
 import { SCALE, activeId, allowAll, evalJs, look, openChat, sampleProjects, seedChat, seedSidebar, setHome, startChat, until, waitIdle } from './app-lib';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { H, Recorder, W, freshProfile, openBrowser, record, regions, sheet, sleep, startApp, still, union, type Rect, type Running, type Shooter } from './rig';
 
-type Ctx = { app: Running; page: Shooter['page']; shot: Shooter; dirs: { api: string; web: string; docs: string } };
+type Ctx = { app: Running; page: Shooter['page']; shot: Shooter; dirs: { api: string; web: string; docs: string }; sable: string };
+
+/** The person's own look for app-m-customize: a warmer ink for the window's body and its sheets. */
+const STYLES = `/* A warmer ink */\n:root {\n  --shell: #1b1511;\n  --sheet: #120e0b;\n}\n`;
 
 async function setup(name: string, port: number, o: { seed?: boolean } = {}): Promise<Ctx> {
   const p = freshProfile(name);
@@ -19,7 +24,7 @@ async function setup(name: string, port: number, o: { seed?: boolean } = {}): Pr
   const app = await startApp(p, { port, speed: 1 });
   if (o.seed !== false) await seedSidebar(app, dirs);
   const shot = await openBrowser(app.url, { scale: SCALE });
-  return { app, page: shot.page, shot, dirs };
+  return { app, page: shot.page, shot, dirs, sable: p.sable };
 }
 
 const settle = (ms = 900) => sleep(ms);
@@ -133,37 +138,59 @@ async function desk() {
       });
     }
 
-    // app-m-accounts: two more accounts of the same agent, the switcher's menu with their limits.
+    // Two more accounts of the same agent (made-up Demo people), read once by Settings › Usage.
     for (const label of ['Work', 'Side project']) {
       const res = await app.app.call('account.add', { provider: 'claude', label });
       await app.app.call('auth.login', { provider: 'claude', accountId: res.account.id });
       await sleep(3000);
     }
-    await sleep(1500);
     await setHome(page, dirs.api, 'claude');
-    await sleep(1200);
+    await sleep(800);
+
+    // app-m-usage: Settings › Usage, every account's windows.
+    await evalJs(page, `sable.actions.openSettings('usage');`);
+    await until(page, `[...document.querySelectorAll('.ulx-account')].length >= 4 && ![...document.querySelectorAll('.ulx-account')].some(e => /not read/.test(e.getAttribute('aria-label') || ''))`, 8000);
+    await sleep(2500);
+    await page.mouse.move(1300, 850);
+    await look(page, 'usage', '[role=dialog]', 10);
+    await stillShot(c, 'app-m-usage', 'Limits in view: Settings › Usage, every account\'s 5-hour and weekly windows with their use and resets (made-up Demo accounts under the Claude Code and Codex marks). The Activity card below reads empty: the Demo writes no transcripts to count.', { focus: '.ulx.card', dialog: '[role=dialog]' });
+    await page.keyboard.press('Escape');
+    await sleep(700);
+
+    // app-m-accounts: the switcher's menu, the pointer on another account with its limits beside.
     await page.click('button.acs-trigger');
+    await sleep(900);
+    await page.hover('.acs-row:nth-child(3)').catch(() => {});
     await sleep(900);
     await look(page, 'accounts', 'body', 14);
     {
-      const r = await regions(page, { menu: '.pop', trigger: 'button.acs-trigger' }, true);
-      await stillShot(c, 'app-m-accounts', 'Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher\'s menu with each account\'s 5-hour and weekly use.', { focus: union(r.menu, r.trigger), ...r });
+      const r = await regions(page, { menu: '.pop.acs-pop', trigger: 'button.acs-trigger' }, true);
+      const beside = await regions(page, { limits: '.pop:not(.acs-pop)' }, true);
+      await stillShot(c, 'app-m-accounts', 'Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher\'s menu with each account\'s 5-hour and weekly use, the pointed-at account\'s limits beside it.', { focus: union(r.menu, r.trigger, beside.limits), ...r, ...beside });
     }
     await page.keyboard.press('Escape');
     await sleep(500);
 
-    // app-m-usage, app-m-customize, app-m-phone: Settings.
-    for (const [name, section, about] of [
-      ['app-m-usage', 'usage', 'Limits in view: Settings › Usage, every account\'s windows with their use and resets (made-up Demo accounts).'],
-      ['app-m-customize', 'customize', 'Customize the look: Settings › Customize, the person\'s own styles over the app\'s.'],
-    ] as const) {
-      await evalJs(page, `sable.actions.openSettings('${section}');`);
-      await sleep(1800);
-      await look(page, section, '[role=dialog]', 10);
-      await stillShot(c, name, about, { focus: '[role=dialog]' });
-      await page.keyboard.press('Escape');
-      await sleep(600);
+    // app-m-customize: the person's own stylesheet saved while Settings › Customize is open; it applies at once.
+    await evalJs(page, `sable.actions.openSettings('customize');`);
+    await sleep(1500);
+    await page.mouse.move(1300, 850);
+    {
+      const rec = new Recorder(page);
+      await rec.start();
+      await sleep(900);
+      const at = Date.now();
+      mkdirSync(path.join(c.sable, 'custom'), { recursive: true });
+      writeFileSync(path.join(c.sable, 'custom', 'styles.css'), STYLES);
+      await sleep(2100);
+      await rec.stop();
+      await look(page, 'customize', '[role=dialog]', 10);
+      const n = rec.cut('app-m-customize', { from: at - 800, to: at + 2000, maxS: 3 });
+      const r = await regions(page, { focus: '[role=dialog]', sidebar: 'aside.app-side' });
+      await record({ name: 'app-m-customize', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: n, about: 'Customize the look: Settings › Customize as the person\'s own stylesheet (a warmer ink, written to ~/.sable/custom/styles.css) is saved; the app takes it at once, no reload.', regions: r });
     }
+    await page.keyboard.press('Escape');
+    await sleep(600);
     await app.app.call('phone.setEnabled', { on: true }).catch((e: Error) => console.warn('  phone.setEnabled', e.message));
     await sleep(800);
     await app.app.call('phone.pair', {}).catch((e: Error) => console.warn('  phone.pair', e.message));

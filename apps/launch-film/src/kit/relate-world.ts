@@ -156,7 +156,7 @@ node('s2', 50.45, 'Add discount codes to checkout', 'Session · Codex', { size: 
 edge('codex', 's2', 50.35, { dur: 0.45, bend: 0.12 });
 edge('s2', 'project', 50.6, { dur: 0.5, bend: -0.08 });
 sync(50.35, 'node', 'A new Codex chat');
-edge('s2', 'file', M.search, { dur: 0.4, query: true, label: 'names', bend: 0.08 });
+edge('s2', 'file', M.search, { dur: 0.4, query: true, label: 'first message', bend: 0.08 });
 route(['s2', 'file', 't1', 'm1'], M.search + 0.2, 0.75, { stay: 0.9 });
 sync(M.search, 'hairline', "Codex's first message names checkout.ts (dotted: a lookup)");
 sync(M.search + 0.2, 'whoosh', 'Traversal: File <-MODIFIED- Task -PRODUCED_MEMORY-> Memory');
@@ -397,7 +397,7 @@ const CAM: CamKey[] = [
   // handover: whip to the lower left
   [64.25, [-560, 470, 1.0, -140, -60], 'inOutCubic'],
   [66.6, [-540, 450, 1.03, -140, -60]],
-  [67.5, [-500, 400, 0.92, -140, -60], 'settle'],
+  [67.35, [-520, 420, 0.86, -470, -60], 'settle'],
   // follow the checkpoint to Codex
   [68.6, [1060, 240, 0.86, -470, -30], 'inOutCubic'],
   [71.0, [1070, 240, 0.88, -470, -30]],
