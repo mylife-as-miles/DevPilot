@@ -703,7 +703,7 @@
       ],
       "live": [
         478,
-        402,
+        337,
         760,
         28
       ]
@@ -838,7 +838,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 110,
+    "frames": 114,
     "about": "The send: the signal leaves the key, home hands over to the chat, the live line says Thinking.",
     "regions": {
       "composer": [
@@ -864,7 +864,32 @@
     "fps": 30,
     "frames": 240,
     "about": "The last 6.5 s of a live turn (Demo agent as Claude Code refactoring session expiry) and its end: the live line, checkpoints, everything gathering into the Worked line and the answer.",
-    "regions": {}
+    "regions": {
+      "timeline": [
+        295,
+        53,
+        1126,
+        808
+      ],
+      "live": [
+        478,
+        431,
+        760,
+        28
+      ],
+      "worked": [
+        478,
+        168,
+        760,
+        28
+      ],
+      "answer": [
+        478,
+        200,
+        760,
+        81
+      ]
+    }
   },
   {
     "name": "app-turn-early",
@@ -874,8 +899,21 @@
     "scale": 2,
     "fps": 30,
     "frames": 240,
-    "about": "The first 8 s of the same turn after the send: thinking, the reply under the message, the first checkpoint, an edit permission card answered.",
-    "regions": {}
+    "about": "The first 8 s of the same turn after the send: thinking, the reply under the message, the first checkpoint, the first checkpoint closing.",
+    "regions": {
+      "timeline": [
+        295,
+        53,
+        1126,
+        808
+      ],
+      "live": [
+        478,
+        279,
+        760,
+        28
+      ]
+    }
   },
   {
     "name": "app-type",
@@ -884,7 +922,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 75,
+    "frames": 77,
     "about": "Typing \"Refactor session expiry and test it\" into the composer on home (Demo agent as Claude Code, relay-api).",
     "regions": {
       "composer": [

@@ -150,6 +150,12 @@ export const DISCOUNT_FIXED = DISCOUNT_BUGGY.replace(
   'return Math.round((amount * code.percent) / 100);',
 );
 
+/** Claude Code's change in "Update the checkout response": the two fields the old app reads, marked. */
+export const CHECKOUT_STABLE = BASE['src/checkout.ts'].replace(
+  '  tax: number;\n  total: number;\n',
+  '  tax: number;\n  // The mobile app before 4.0 reads these two directly (src/legacy/v1.ts): keep them at the top level.\n  total: number;\n',
+);
+
 export const CHECKOUT_DISCOUNT = `import { subtotal, type Cart } from './cart.ts';
 import { discountFor, findCode } from './discount.ts';
 import type { Currency } from './money.ts';
@@ -159,6 +165,7 @@ export interface CheckoutResult {
   subtotal: number;
   discount: number;
   tax: number;
+  // The mobile app before 4.0 reads these two directly (src/legacy/v1.ts): keep them at the top level.
   total: number;
   currency: Currency;
 }

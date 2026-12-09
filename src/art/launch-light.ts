@@ -1,3 +1,5 @@
+import { BAYER4, cellMask, MARK_32 } from './mark-cells';
+
 /**
  * The launch piece's light: one low-resolution bitmap (a pixel per cell, scaled up hard like the
  * backdrop's field) over the whole window, drawn in the field worker so it keeps its pace while the
@@ -7,10 +9,11 @@
  * - ignition: the window is ink; one cell lights and stands alone for a beat.
  * - the wake: a front of thresholds leaves that cell and runs out past the corners, cells answering
  *   as it passes and going dark again in dither order behind it. Where the mark belongs they stay:
- *   its sixteen places fill in the mark's own Bayer order, each one itself an 8 x 8 dither ramp from
- *   a scatter to solid, so the logo is built from the same cells as the light around it.
- * - the hold (for as long as the bridge takes): the mark stands in a thin halo of cells, and a
- *   sparse ring leaves it now and then.
+ *   its square of 32 x 32 cells is sixteen places of 8 x 8 that fill in the 4 x 4 Bayer order, each
+ *   one itself an 8 x 8 dither ramp from a scatter to solid, and only the robot's own cells light
+ *   (mark-cells.ts `MARK_32`), so the logo is built from the same cells as the light around it.
+ * - the hold (for as long as the bridge takes): the mark stands in a round well of ink inside a thin
+ *   halo of cells, and a sparse ring leaves it now and then.
  * - the release: the light gathers onto the mark, then a crest leaves it and crosses the window;
  *   behind the crest the ink itself opens in dither order (those pixels become transparent), so
  *   the app is what the wave leaves behind. The page moves the mark to its place meanwhile.
@@ -19,10 +22,19 @@
  * function of its clock: a slow frame costs smoothness, never correctness.
  */
 
-/** The mark's side in cells: four places of 8 x 8, each exactly one Bayer tile. */
+/** The mark's side in cells: four places of 8 x 8 across, each exactly one Bayer tile. */
 export const LAUNCH_MARK_CELLS = 32;
 /** Cells kept dark around the standing mark, so its edges stay clean. */
 const MOAT = 3;
+/** The robot on the mark's square (1: one of its cells). */
+const MARK = cellMask(MARK_32);
+/** How far the farthest cell of the robot lies from the square's centre, and the dark well round it. */
+const MARK_REACH = (() => {
+  let far = 0;
+  for (let i = 0; i < MARK.length; i++) if (MARK[i]) far = Math.max(far, Math.hypot((i % LAUNCH_MARK_CELLS) - (LAUNCH_MARK_CELLS / 2 - 0.5), Math.floor(i / LAUNCH_MARK_CELLS) - (LAUNCH_MARK_CELLS / 2 - 0.5)));
+  return far;
+})();
+const WELL = MARK_REACH + MOAT;
 
 export const LAUNCH = {
   /** The first cell stands alone this long. */
@@ -30,7 +42,7 @@ export const LAUNCH = {
   /** The wake's front reaches the far corner after this. */
   wake: 620,
   /** Gap between the mark's places starting to fill, and how long one takes. */
-  placeStep: 12,
+  placeStep: 10,
   placeFill: 140,
   /** The light gathers on the mark before the crest leaves. */
   inhale: 60,
@@ -53,14 +65,11 @@ export const LAUNCH = {
   hurryMax: 100,
 } as const;
 
-/** When the mark stands whole. */
-export const LAUNCH_FORMED = LAUNCH.ignite + 40 + 13 * LAUNCH.placeStep + LAUNCH.placeFill;
+/** The mark's places as [column, row] in the order they fill: the 4 x 4 Bayer order (mark-cells.ts `BAYER4`). */
+const PLACES: readonly (readonly [number, number])[] = Array.from({ length: 16 }, (_, i) => [i & 3, i >> 2] as const).sort(([a, b], [c, d]) => BAYER4[b][a] - BAYER4[d][c]);
 
-/** The mark's places as [column, row] in the order they fill (the 4 x 4 Bayer order, as MARK_CELLS in Logo.tsx). */
-const PLACES: readonly (readonly [number, number])[] = [
-  [0, 0], [2, 2], [2, 0], [0, 2], [1, 1], [3, 3], [3, 1], [1, 3],
-  [1, 0], [3, 0], [1, 2], [0, 1], [2, 1], [0, 3],
-];
+/** When the mark stands whole. */
+export const LAUNCH_FORMED = LAUNCH.ignite + 40 + (PLACES.length - 1) * LAUNCH.placeStep + LAUNCH.placeFill;
 
 /** 8 x 8 ordered-dither thresholds, centred (never exactly 0 or 1). */
 const BAYER8 = (() => {
@@ -233,7 +242,7 @@ export class LaunchPiece {
       ampB *= let_go;
       const ui = tr / L.inhale;
       if (ui < 1) {
-        // Draws in to the mark's corners and no further (its notch stays dark).
+        // Draws in to the corners of the mark's square and no further (the robot's well stays dark).
         rIn = edge + 1 + 16 * (1 - ui) ** 1.6;
         ampIn = 0.85 * ui;
       }
@@ -261,7 +270,6 @@ export class LaunchPiece {
       const by = ((y - my) & 7) << 3;
       const ry = y - my;
       const inRows = ry >= 0 && ry < LAUNCH_MARK_CELLS;
-      const inMoat = ry >= -MOAT && ry < LAUNCH_MARK_CELLS + MOAT;
       for (let x = 0, i = y * cols; x < cols; x++, i++) {
         const d = dist[i];
         const b = BAYER8[by | ((x - mx) & 7)];
@@ -288,7 +296,7 @@ export class LaunchPiece {
         // The hold's light is the quiet kind (never brighter than dim), and keeps clear of the mark's edges.
         let soft = 0;
         const rx = x - mx;
-        if ((halo > 0 || ampB > 0) && !(inMoat && rx >= -MOAT && rx < LAUNCH_MARK_CELLS + MOAT)) {
+        if ((halo > 0 || ampB > 0) && d >= WELL) {
           if (halo > 0 && d < edge + 30) {
             const q = d <= edge ? 1 : 1 - (d - edge) / 30;
             soft = halo * q * q;
@@ -326,11 +334,9 @@ export class LaunchPiece {
             if (h > v) v = h;
           }
         }
-        if (inRows && !released) {
-          if (rx >= 0 && rx < LAUNCH_MARK_CELLS) {
-            const p = this.place[(ry >> 3) * 4 + (rx >> 3)];
-            if (p >= 0 && fill[p] > v) v = fill[p];
-          }
+        if (inRows && !released && rx >= 0 && rx < LAUNCH_MARK_CELLS && MARK[ry * LAUNCH_MARK_CELLS + rx]) {
+          const p = this.place[(ry >> 3) * 4 + (rx >> 3)];
+          if (p >= 0 && fill[p] > v) v = fill[p];
         }
         v = v * lights - b;
         // A cell just past its threshold shows dim first: fronts arrive soft, nothing flashes.

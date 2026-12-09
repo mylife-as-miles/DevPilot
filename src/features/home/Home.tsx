@@ -36,7 +36,8 @@ let arrived = false;
  *   window onto the home mark while the wave opens the ink, the headline resolves glyph by glyph
  *   and the composer rises. It stages all of that itself;
  * - where no launch plays (after the welcome, a development page) the short form of the same idea,
- *   in about half a second: the mark builds in dither order a little large and settles to its size,
+ *   in about half a second: the mark builds out of its cells in dither order a little large, resolves
+ *   into the vector mark and settles to its size,
  *   a soft ring leaves it through the field, the headline resolves and the composer rises.
  * Coming back from a chat home is simply there: the stage's veil resolves it (App.tsx), and a second
  * effect behind that one (the mark and the letters building on a stage that had already resolved,
@@ -124,7 +125,7 @@ export const Home = memo(function Home() {
     return markHolder(body?.matches('.stage-body') ? body : null, 'data-home');
   }, []);
 
-  // The mark listens: each keystroke in the composer glints one of its missing corner cells.
+  // The mark listens: each keystroke in the composer lights one of its antenna tips (left, then right).
   useEffect(() => {
     const host = composer.current;
     if (!host) return;

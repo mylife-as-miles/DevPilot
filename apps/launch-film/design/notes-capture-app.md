@@ -73,4 +73,30 @@ while things move) and resampled to 30 fps by time: frame N is the newest painte
 - **Tracked work** uses the Demo's single `tracked` job (a real sleeping Node process that writes a log), not the
   `night` scenario named in SHOTS.md: one job reads more clearly than two at once and the rows are the same.
 
+- **Lanes are on for app-m-lanes.** Automatic lanes are the person's choice and off by default
+  (`AppSettings.autoLanes`); the `lanes` group switches them on, as the person would in Settings, before the second
+  chat in relay-api starts. Branch names carry the app's own prefix: `sable/session-expiry`,
+  `sable/race-refactor-session-claude` (the lane mark in the header and the Changes tab read without it). If "sable"
+  must not be seen, crop or blank those lines; the app has no setting for it.
+- **The race runs one model twice.** Both columns read "Demo Large": the Demo has one default model for both stand-ins
+  and their answers are the same scripted words (the `flagship` scenario), so the two columns read alike, which is the
+  Demo's limit, not the feature's. `app-m-race` is mid-race (both working, "Run the test suite"), `app-m-race-end`
+  both done with "Keep this one" under each.
+- **Stop all chats counts what it stopped.** In `app-m-stopall` the toast says "Stopped 6 chats" and the strip "Resume
+  all 5": the tracked job's chat ("Sign-in refresh fix") is counted but keeps its spinner, since Devpilot only watches
+  a tracked process and never ends it. That is the app's behaviour as it is.
+- **Until green ends fast.** The Demo fixes one file per round, so the loop goes failed, failed, passed in about ten
+  seconds: `app-m-until` is round 2 at work (the strip above the composer reads "Round 2 of 5 · 3 failing"),
+  `app-m-until-end` the three check rows and "Green after 3 rounds".
+- **Before / after.** The page is the Demo's own little site (`server/providers/demo-site.ts`, served on a random
+  local port, `localhost:NNNNN` in the dialog's title); Devpilot captured it before the first edit and after the
+  turn for real. The heading and accent change, so any position of the handle shows half of one heading and half of
+  the other: that is how the slider looks.
+- **The terminal ran npm.** `app-m-terminal` runs relay-web's own scripts with the machine's npm (`npm test` with
+  Node's spec reporter, then `npm run dev`, a 30-line Node server on port 4319 that the Browser tab opens). npm's
+  update notice is switched off in the environment; nothing was installed.
+- **The mark.** The app's mark was being changed while this footage was made (the robot mark, `src/art/`, in the
+  working tree from about 22:05). Every group was run again after that, so every shot shows the robot mark in the
+  sidebar and on home. If the mark changes again, run all five groups again (about eight minutes in all).
+
 ## Shots

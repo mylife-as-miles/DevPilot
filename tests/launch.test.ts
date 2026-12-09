@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LAUNCH, LAUNCH_FORMED, LAUNCH_MARK_CELLS, LaunchPiece, launchGeometry } from '../src/art/launch-light';
+import { cellMask, MARK_32 } from '../src/art/mark-cells';
 
 const INK = 0xff080707;
 const IVORY = 0xffeef1f2;
@@ -33,23 +34,26 @@ describe('the launch piece', () => {
     expect(count(0)).toBe(0);
   });
 
-  it('leaves the mark standing whole, its corner dissolved, and never opens before the release', () => {
+  it('leaves the mark standing whole, cell for cell, and never opens before the release', () => {
     const { p, px, count, at } = piece();
     for (let t = 0; t <= LAUNCH_FORMED + 3000; t += 50) {
       p.draw(t, px);
       expect(count(0)).toBe(0);
     }
     expect(p.whole).toBe(true);
-    // Solid places, the two dropped cells, and the corner that holds on.
-    expect(at(4, 4)).toBe(IVORY);
-    expect(at(12, 28)).toBe(IVORY);
-    expect(at(28, 28)).toBe(IVORY);
-    expect(at(28, 20)).not.toBe(IVORY);
-    expect(at(20, 28)).not.toBe(IVORY);
-    // Every cell of a solid place is lit, not a scatter.
-    let solid = 0;
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (at(x, y) === IVORY) solid++;
-    expect(solid).toBe(64);
+    // Exactly the robot's cells are lit: every one of them, solid, and nothing else in its square.
+    const mark = cellMask(MARK_32);
+    let lit = 0;
+    for (let y = 0; y < LAUNCH_MARK_CELLS; y++) {
+      for (let x = 0; x < LAUNCH_MARK_CELLS; x++) {
+        expect(at(x, y) === IVORY, `cell ${x},${y}`).toBe(mark[y * LAUNCH_MARK_CELLS + x] === 1);
+        if (at(x, y) === IVORY) lit++;
+      }
+    }
+    expect(lit).toBe(mark.reduce((n, v) => n + v, 0));
+    // The visor stays open round the code: its middle row between the brackets is ink.
+    expect(at(8, 16)).not.toBe(IVORY);
+    expect(at(23, 16)).not.toBe(IVORY);
   });
 
   it('opens the whole window after the release and is then done', () => {

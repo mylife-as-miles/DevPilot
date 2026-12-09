@@ -1,50 +1,119 @@
 import { useMemo, type CSSProperties } from 'react';
 import type { ProviderId } from '@shared/protocol';
+import { BAYER4, cellsByRank, MARK_16 } from './mark-cells';
+import { MARK_CODE_PATH, MARK_EARS_PATH, MARK_HEAD_PATH, MARK_WEIGHT, MARK_WEIGHT_SMALL, markAntennaePath } from './mark-shape';
 import './art.css';
 
 /**
- * The Sable mark: a 4 x 4 field of square cells, the app's ordered dither. A solid block of ink
- * whose last corner dissolves into the field: two cells drop out and the corner cell holds on by
- * a single point. Flat, one material, never a gradient. The same outline (in cell units) draws
+ * Devpilot's mark, a robot's head (brand/README.md, the geometry in mark-shape.ts): antennae, ear
+ * plates and a visor holding `</>`, flat in one colour, the visor cut out so the ground shows
+ * through. The small mark (heavier antennae, a bolder `</>`) at 24 px and below. The same geometry draws
  * the app icon (scripts/make-icon.mjs) and the favicon (public/favicon.svg).
+ *
+ * `cells`: the mark that builds out of the app's ordered dither (home's, the welcome's, the web
+ * page's). Over the vector it holds its cells (mark-cells.ts, 16 x 16 over the same box), hidden at
+ * rest: `buildMark` switches them on rank by rank and hands over to the vector, so at rest it is
+ * exactly the plain mark; `markEcho` lights an antenna tip for a keystroke.
  */
-export const MARK_PATH = 'M0 0H4V2H3V3H2V4H0Z M3 3H4V4H3Z';
 
-/**
- * The mark's cells as [column, row], in the order a 4 x 4 Bayer matrix switches them on: drawn in
- * this order, the block fills in as an ordered-dither ramp from empty to solid.
- */
-export const MARK_CELLS: readonly (readonly [number, number])[] = [
-  [0, 0], [2, 2], [2, 0], [0, 2], [1, 1], [3, 3], [3, 1], [1, 3],
-  [1, 0], [3, 0], [1, 2], [0, 1], [2, 1], [0, 3],
-];
+const BODY = {
+  regular: { antennae: markAntennaePath(MARK_WEIGHT) + MARK_EARS_PATH, stroke: MARK_WEIGHT.stroke },
+  small: { antennae: markAntennaePath(MARK_WEIGHT_SMALL) + MARK_EARS_PATH, stroke: MARK_WEIGHT_SMALL.stroke },
+};
 
-/** The two cells the corner drops (the dissolve in the mark): empty, except for a moment when the mark answers typing. */
-const MARK_GAPS: readonly (readonly [number, number])[] = [
-  [3, 2],
-  [2, 3],
-];
+/** The mark's paths in its 100-unit box: filled by the holder's `fill`, the `</>` stroked in `--text`. */
+export function MarkBody({ small }: { small: boolean }) {
+  const b = small ? BODY.small : BODY.regular;
+  return (
+    <>
+      <path d={b.antennae} />
+      <path d={MARK_HEAD_PATH} fillRule="evenodd" />
+      <path d={MARK_CODE_PATH} fill="none" stroke="var(--text)" strokeWidth={b.stroke} strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  );
+}
+
+const RANKS = cellsByRank(MARK_16);
+/** The antenna tips (the balls' centres) in the 100-unit box, for the keystroke echo. */
+const TIPS = [
+  [26.5, 13.6],
+  [73.5, 13.6],
+] as const;
 
 const reducedMotionNow = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** One rank of cells after another: ms between ranks, and each rank's fade. */
+const RANK_STEP = 16;
+const RANK_FADE = 120;
+/** The cells hand over to the vector in this (opacity only: the two stand on the same box). */
+const HAND_OVER = 110;
+
 /**
- * Builds a cell-drawn mark (`<LogoMark cells>`) the way the launch does (LaunchLayer.tsx): cells switch on in
- * ordered-dither order, each with a short fade. Opacity only, about 300 ms after `delay`.
+ * Builds a cell-drawn mark (`<LogoMark cells>`) the way the launch does (LaunchLayer.tsx): its cells
+ * switch on in ordered-dither order, each rank with a short fade, then the cells hand over to the
+ * vector. Opacity only, about 490 ms after `delay`. Nothing is left: at rest the mark is the vector.
  */
 export function buildMark(root: Element | null, delay = 0) {
   if (!root || reducedMotionNow()) return;
-  root.querySelectorAll<SVGRectElement>('rect[data-cell]').forEach((r, i) => {
-    r.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, delay: delay + i * 16, easing: 'ease-out', fill: 'backwards' });
+  const cells = root.querySelector<SVGGElement>('.logo-cells');
+  const vec = root.querySelector<SVGGElement>('.logo-vec');
+  if (!cells || !vec) return;
+  const built = 15 * RANK_STEP + RANK_FADE;
+  const total = built + HAND_OVER;
+  const at = built / total;
+  cells.querySelectorAll<SVGPathElement>('path[data-rank]').forEach((p) => {
+    p.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RANK_FADE, delay: delay + Number(p.dataset.rank) * RANK_STEP, easing: 'ease-out', fill: 'backwards' });
   });
+  // The vector comes in under the solid cells, then the cells go off it: never both part-way, so the
+  // mark never dims in the hand-over.
+  const mid = (built + HAND_OVER / 2) / total;
+  cells.animate([{ opacity: 1 }, { opacity: 1, offset: mid }, { opacity: 0 }], { duration: total, delay, fill: 'backwards' });
+  vec.animate([{ opacity: 0 }, { opacity: 0, offset: at }, { opacity: 1, offset: mid }, { opacity: 1 }], { duration: total, delay, fill: 'backwards' });
 }
 
-/** The mark answers a keystroke: one of its missing corner cells glints and fades (alternating). */
+/**
+ * The cells ripple once in dither order (the welcome's mark on a change of step): the vector melts
+ * into the cells (same box, so only the edges and the code change), each rank dips and comes back
+ * (rank 0 first going forward, the last rank first going back), and the vector takes over again.
+ * Opacity only, about 520 ms.
+ */
+export function rippleMark(root: Element | null, back = false) {
+  if (!root || reducedMotionNow()) return;
+  const cells = root.querySelector<SVGGElement>('.logo-cells');
+  const vec = root.querySelector<SVGGElement>('.logo-vec');
+  if (!cells || !vec) return;
+  const melt = 60;
+  const step = 12;
+  const dip = 180;
+  const total = melt + 15 * step + dip + HAND_OVER;
+  const ease = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+  cells.querySelectorAll<SVGPathElement>('path[data-rank]').forEach((p) => {
+    const rank = Number(p.dataset.rank);
+    p.animate([{ opacity: 1 }, { opacity: 0.15, offset: 0.35 }, { opacity: 1 }], { duration: dip, delay: melt + (back ? 15 - rank : rank) * step, easing: ease });
+  });
+  // The cells (drawn over the vector) come in over it, then the vector goes from under them; back the
+  // other way round. One of the two is always solid, so the mark never dims between them.
+  const a = melt / 2 / total;
+  const b = melt / total;
+  const c = (total - HAND_OVER) / total;
+  const d = (total - HAND_OVER / 2) / total;
+  cells.animate([{ opacity: 0 }, { opacity: 1, offset: a }, { opacity: 1, offset: d }, { opacity: 0 }], { duration: total });
+  vec.animate([{ opacity: 1 }, { opacity: 1, offset: a }, { opacity: 0, offset: b }, { opacity: 0, offset: c }, { opacity: 1, offset: d }, { opacity: 1 }], { duration: total });
+}
+
+/** The mark answers a keystroke: one antenna tip lights and fades, the left and the right in turn. Never a loop. */
 let echoNext = 0;
 export function markEcho(root: Element | null) {
   if (!root || reducedMotionNow()) return;
-  const gaps = root.querySelectorAll<SVGRectElement>('rect[data-gap]');
-  const r = gaps[echoNext++ % Math.max(1, gaps.length)];
-  r?.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 320, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+  const tips = root.querySelectorAll<SVGCircleElement>('circle[data-echo]');
+  const tip = tips[echoNext++ % Math.max(1, tips.length)];
+  tip?.animate(
+    [
+      { opacity: 0.7, transform: 'scale(0.72)' },
+      { opacity: 0, transform: 'scale(1.18)' },
+    ],
+    { duration: 320, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+  );
 }
 
 /** Device pixels per layout pixel, including the Interface size zoom (read without a style flush). */
@@ -55,32 +124,41 @@ function deviceScale() {
 }
 
 /**
- * The cell size, in layout pixels, for a mark drawn in a `size` box: about two thirds of the box
- * across four cells, rounded to whole device pixels so every edge lands on a pixel and all
- * cells come out exactly equal.
+ * The cells of a mark drawn in a `size` box, one path per dither rank, in layout pixels: the grid
+ * covers the whole box (as the vector does, so the two stand on each other), every edge on a whole
+ * device pixel (cells of 2 or 3 device pixels at home's 36 px: never a half pixel, never a seam).
  */
-export function markCell(size: number) {
+function rankPaths(size: number) {
   const k = deviceScale();
-  return Math.max(2, Math.round((size * k) / 6)) / k;
+  const n = MARK_16.length;
+  const edge = (i: number) => Math.round((i * size * k) / n) / k;
+  return RANKS.map((d) =>
+    d.replace(/M(\d+) (\d+)h1v1h-1z/g, (_, c: string, r: string) => {
+      const x0 = edge(+c);
+      const y0 = edge(+r);
+      return `M${x0} ${y0}H${edge(+c + 1)}V${edge(+r + 1)}H${x0}Z`;
+    }),
+  );
 }
 
 export function LogoMark({ size = 22, className, cells = false }: { size?: number; className?: string; cells?: boolean }) {
-  const { cell, at } = useMemo(() => {
-    const c = markCell(size);
-    return { cell: c, at: (size - c * 4) / 2 };
-  }, [size]);
-  // Drawn cell by cell (the home mark): it can build in dither order (`buildMark`) and its two
-  // missing corner cells exist, empty, so it can answer typing (`markEcho`).
-  if (cells) {
+  const small = size <= 24;
+  const ranks = useMemo(() => (cells ? rankPaths(size) : null), [cells, size]);
+  if (ranks) {
     return (
       <span className={`logo-mark ${className ?? ''}`} style={{ width: size, height: size }}>
-        <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} shapeRendering="crispEdges" aria-hidden>
-          <g fill="var(--text)">
-            {MARK_CELLS.map(([c, r], i) => (
-              <rect key={i} data-cell={i} x={at + c * cell} y={at + r * cell} width={cell} height={cell} />
+        <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden>
+          <g className="logo-vec" fill="var(--text)" transform={`scale(${size / 100})`}>
+            <MarkBody small={small} />
+          </g>
+          <g className="logo-cells" fill="var(--text)" opacity={0} shapeRendering="crispEdges">
+            {ranks.map((d, i) => (
+              <path key={i} data-rank={i} d={d} />
             ))}
-            {MARK_GAPS.map(([c, r], i) => (
-              <rect key={`g${i}`} data-gap={i} x={at + c * cell} y={at + r * cell} width={cell} height={cell} opacity={0} />
+          </g>
+          <g transform={`scale(${size / 100})`} fill="none" stroke="var(--text)">
+            {TIPS.map(([x, y], i) => (
+              <circle key={i} data-echo={i} className="logo-echo" cx={x} cy={y} r={9.5} strokeWidth={1} vectorEffect="non-scaling-stroke" opacity={0} />
             ))}
           </g>
         </svg>
@@ -89,8 +167,8 @@ export function LogoMark({ size = 22, className, cells = false }: { size?: numbe
   }
   return (
     <span className={`logo-mark ${className ?? ''}`} style={{ width: size, height: size }}>
-      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} shapeRendering="crispEdges" aria-hidden>
-        <path d={MARK_PATH} transform={`translate(${at} ${at}) scale(${cell})`} fill="var(--text)" />
+      <svg viewBox="0 0 100 100" width={size} height={size} fill="var(--text)" aria-hidden>
+        <MarkBody small={small} />
       </svg>
     </span>
   );
@@ -157,28 +235,22 @@ export const PROVIDER_NAME: Record<ProviderId, string> = {
 };
 
 /**
- * The working indicator: a 3×3 mosaic with the spectrum sweeping across its diagonal.
- * Only for the timeline's working line; small indicators in lists and tabs use `Ring`.
- * `active={false}` renders it at rest.
+ * The working indicator: one tile of the 4 x 4 ordered dither, its cells lit one after another in
+ * dither order, in ivory. Only for the timeline's working line; small indicators in lists and tabs
+ * use `Ring`. `active={false}` renders it at rest.
  */
-/** The 4x4 ordered-dither thresholds: the working mark's cells light in this order, as the mark builds. */
-const TILE_ORDER = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-] as const;
-
-/** The working indicator: the Sable mark's own cells, lit one after another in dither order, in ivory. */
 export function Tiles({ size = 14, active = true, className }: { size?: number; active?: boolean; className?: string }) {
   return (
     <span className={`tiles ${active ? 'tiles-active' : ''} ${className ?? ''}`} style={{ '--s': `${size}px` } as CSSProperties} role={active ? 'status' : undefined} aria-label={active ? 'Working' : undefined}>
-      {MARK_CELLS.map(([c, r], i) => (
-        <i key={i} style={{ gridColumn: c + 1, gridRow: r + 1, '--d': TILE_ORDER[r][c] } as CSSProperties} />
+      {TILE_CELLS.map(([c, r], i) => (
+        <i key={i} style={{ gridColumn: c + 1, gridRow: r + 1, '--d': BAYER4[r][c] } as CSSProperties} />
       ))}
     </span>
   );
 }
+
+/** The tile's sixteen cells as [column, row]. */
+const TILE_CELLS = Array.from({ length: 16 }, (_, i) => [i & 3, i >> 2] as const);
 
 // ── status marks: one crisp set on a 12 px box ──
 

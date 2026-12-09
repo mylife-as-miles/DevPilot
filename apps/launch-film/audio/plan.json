@@ -218,14 +218,13 @@
       },
       "impact": {
         "sounds": [
-          "impact",
-          "boom"
+          "impact"
         ],
         "align": "peak",
         "offset_ms": 40,
         "bed_db": 6,
         "quiet_lufs": -22,
-        "cap_dbfs": -6,
+        "cap_dbfs": -8,
         "min_gap": 1.0,
         "priority": 8,
         "skip_near_score_hit": true

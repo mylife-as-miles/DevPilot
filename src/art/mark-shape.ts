@@ -77,7 +77,8 @@ export function markAntennaePath(w: MarkWeight = MARK_WEIGHT) {
   return BALLS.map(
     (cx) =>
       `M${n1(cx - half)} ${STALK[0]}H${n1(cx + half)}V${STALK[1]}H${n1(cx - half)}Z` +
-      `M${n1(cx - r)} ${BALL_Y}A${r} ${r} 0 1 0 ${n1(cx + r)} ${BALL_Y}A${r} ${r} 0 1 0 ${n1(cx - r)} ${BALL_Y}Z`,
+      // Clockwise, as the stalk is: under the nonzero rule their overlap stays ink.
+      `M${n1(cx - r)} ${BALL_Y}A${r} ${r} 0 1 1 ${n1(cx + r)} ${BALL_Y}A${r} ${r} 0 1 1 ${n1(cx - r)} ${BALL_Y}Z`,
   ).join('');
 }
 

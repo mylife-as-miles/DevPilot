@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Locator, type Page } from 'playwright-core';
 import {
-  BASE, CHECKOUT_DISCOUNT, DISCOUNT_BUGGY, DISCOUNT_FIXED, DISCOUNT_TEST, PROJECT, ROUTES_DISCOUNT, V1_DISCOUNT, V1_TEST,
+  BASE, CHECKOUT_DISCOUNT, CHECKOUT_STABLE, DISCOUNT_BUGGY, DISCOUNT_FIXED, DISCOUNT_TEST, PROJECT, ROUTES_DISCOUNT, V1_DISCOUNT, V1_TEST,
 } from './relate-fixture';
 
 // ─────────────────────────────── where things are ───────────────────────────────
@@ -469,8 +469,9 @@ async function group(what: string, url: string, fn: (page: Page) => Promise<void
 
 // ─────────────────────────────── the story ───────────────────────────────
 
+// Titles as the website's project-memory path names them (apps/landing, #project-memory) and the graph scenes draw them.
 const DECISION = {
-  title: 'Keep the checkout response compatible',
+  title: 'Keep total and currency for older clients',
   decision: 'The checkout response keeps total and currency at the top level for the mobile app before 4.0.',
   rationale: 'Older clients cannot update in lockstep.',
   affectedFiles: ['src/checkout.ts', 'src/legacy/v1.ts'],
@@ -496,7 +497,7 @@ const TASK = {
   requirements: ['Keep total and currency unchanged for the mobile app before 4.0.'],
 };
 const TITLES = {
-  a: 'Keep the checkout response compatible',
+  a: 'Update the checkout response',
   b: 'Add discount codes to checkout',
   c: 'Discounts in the mobile checkout',
   d: 'A code for large orders',
@@ -507,15 +508,16 @@ const ALL_TESTS = ['test/checkout.test.ts', 'test/money.test.ts', 'test/discount
 /** What the rig learned on the way (the failure episode Codex's first turn left). */
 const story: { episode?: string } = {};
 
-/** A: Claude Code records the API-compatibility decision. */
+/** A: Claude Code marks the two fields the old app reads in checkout.ts and records the API-compatibility decision. */
 const turnA: Turn = async (t) => {
   const { s } = t;
-  await s.think('Older mobile clients read total and currency straight from the response. Check the response shape and the v1 adapter, then record the decision so every agent working on checkout sees it.');
+  await s.think('Older mobile clients read total and currency straight from the response. Check the response shape and the v1 adapter, mark the two fields, then record the decision so every agent working on checkout sees it.');
   await s.read('src/checkout.ts', readProject('src/checkout.ts'));
   await s.read('src/legacy/v1.ts', readProject('src/legacy/v1.ts'));
+  await edit(t, 'src/checkout.ts', CHECKOUT_STABLE, 'Mark total and currency as read by the old app');
   await knowledge(t, 'remember_project_decision', DECISION);
   await knowledge(t, 'remember_project_memory', CENTS);
-  await s.say('Recorded it as a project decision: the checkout response keeps `total` and `currency` at the top level, because the mobile app before 4.0 reads both directly through `src/legacy/v1.ts`. I also saved that amounts stay in whole cents until `formatMoney` formats them at the edge. Both are in project memory for any agent that works on checkout here.');
+  await s.say('Marked `total` and `currency` in `src/checkout.ts` and recorded the project decision: they stay at the top level, because the mobile app before 4.0 reads both directly through `src/legacy/v1.ts`. I also saved that amounts stay in whole cents until `formatMoney` formats them at the edge. Both are in project memory for any agent that works on checkout here.');
 };
 
 /** B1: Codex, in a new chat, receives the decision and adds discounts; its new test fails for real. */
@@ -660,7 +662,7 @@ async function main() {
       await page.waitForTimeout(500);
 
       // The decision is saved while the panel is on screen: the row arrives in the list.
-      const message = 'Older mobile clients read total and currency straight from the checkout response. Keep both stable whatever we change in checkout, and record that as a project decision.';
+      const message = 'Older mobile clients read total and currency straight from the checkout response. Mark both in checkout.ts, keep them stable whatever we change, and record that as a project decision.';
       if (want('relate-memory-save')) {
         await page.getByRole('combobox', { name: 'Message', exact: true }).fill(message);
         await rest(page);
@@ -669,11 +671,11 @@ async function main() {
           queueTurn(a, turnA);
           await page.keyboard.press('Enter');
           await until(() => (finished.get(a) ?? 0) > 0, 'turn A', 30_000);
-          await panel.getByRole('button', { name: /Keep the checkout response compatible/ }).waitFor();
+          await panel.getByRole('button', { name: new RegExp(DECISION.title) }).waitFor();
         }, { lead: 300, tail: 1200, max: 8 });
         pace.speed = 0.12;
         await page.waitForTimeout(800);
-        addSeq('relate-memory-save', 'Claude Code saves an architectural decision through its project memory tool while the Context tab is open: the steps land in the chat and the decision arrives in the Project memory list.', count, {
+        addSeq('relate-memory-save', 'Claude Code marks total and currency in checkout.ts and saves an architectural decision through its project memory tool while the Context tab is open: the steps land in the chat and the decision arrives in the Project memory list.', count, {
           chat: await chatBox(page), panel: await box(panel), list: await box(panel.locator('.pm-list')),
         });
       } else {
@@ -801,7 +803,7 @@ async function main() {
       await openChat(page, TITLES.a);
       await openContext(page);
       const panel = page.getByRole('region', { name: 'Project memory' });
-      const decision = panel.getByRole('button', { name: /^Keep the checkout response compatible/ });
+      const decision = panel.getByRole('button', { name: new RegExp(`^${DECISION.title}`) });
       const rule = panel.getByRole('button', { name: /^Round the discount first/ });
       await rule.waitFor();
       await decision.click();

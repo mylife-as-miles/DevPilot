@@ -32,6 +32,13 @@ Real, the app's own code on a real store:
   output, and the fix is verified by the later passing run, as the failure service requires.
 - The panels, the timeline, the explorer, the search: the built UI in Chromium at 1440x900, device scale 2.
 
+The titles follow the website's project-memory path (`apps/landing`, `#project-memory`) and the graph scenes
+(`src/kit/relate-world.ts`): the task that touched `checkout.ts` is the chat "Update the checkout response", and the
+decision recorded during it is "Keep total and currency for older clients". In RelateDB the decision is linked to
+`checkout.ts` and `v1.ts` as its affected files. The store has no `MODIFIED` edge from that task to the file: observed
+edits reach RelateDB only through the turn observation (`intelligence.policy` capture), which the rig turns off so that
+Project memory lists only the agents' own memories. The edit itself is real (the chat shows it, git has it).
+
 Staged:
 
 - The agents. No real Claude Code or Codex turn is started (they cost the owner's quota). Two Demo providers are
@@ -42,8 +49,9 @@ Staged:
 
 The story, in the order the script seeds it:
 
-1. "Keep the checkout response compatible" (Claude Code): reads `src/checkout.ts` and `src/legacy/v1.ts`, saves
-   the architectural decision (total and currency stay at the top level for the mobile app before 4.0) and the
+1. "Update the checkout response" (Claude Code): reads `src/checkout.ts` and `src/legacy/v1.ts`, marks `total` and
+   `currency` in `src/checkout.ts` as read by the old app (a one-line comment), saves the architectural decision
+   "Keep total and currency for older clients" (they stay at the top level for the mobile app before 4.0) and the
    convention "Money stays in whole cents".
 2. "Add discount codes to checkout" (Codex, a new chat): Project memory delivers the decision with the first
    message. Codex adds `discountFor`, the test "a 15% code rounds the discount to whole cents" fails (a real run),
@@ -58,9 +66,12 @@ The story, in the order the script seeds it:
 
 ## Shots
 
-All at 1440x900 CSS pixels, device scale 2 (stills 2880x1800 PNG, sequences JPEG q90 at 30 fps, resampled by the
-screencast's own timestamps: each output frame is the last painted frame at or before its tick). Regions are
-measured with `getBoundingClientRect()` and clipped to the viewport. The side panel is widened to 540 px.
+All at 1440x900 CSS pixels, device scale 2: stills 2880x1800 PNG, sequences 2880x1800 JPEG q90 at 30 fps, resampled
+by the screencast's own timestamps (each output frame is the last painted frame at or before its tick; the page paints
+about 15 to 45 frames a second on this machine, so a held frame now and then is the capture, not the app). Chromium
+runs with `--force-device-scale-factor` as well as the emulated scale: with emulation alone the screencast sends
+frames in CSS pixels (1440x900). Regions are measured with `getBoundingClientRect()` and clipped to the viewport. The
+side panel is widened to 540 px.
 
 SHOT_TABLE
 
