@@ -47,7 +47,8 @@ export function build(s: SceneCtx) {
   const at1 = s.t0 + 0.15;
   const c1 = relateCaption(s, 'failures.1', { ...CAP, at: at1 });
   const at2 = Math.max(F.fix - 0.1, c1.out + 0.1);
-  const c2 = relateCaption(s, 'failures.2', { ...CAP, at: at2, out: Math.max(capEnd('failures.2', at2), F.cardOut - 0.3) });
+  // held until the lookup is found, so no beat of the section goes without a line (79.7 to 80.8 was quiet)
+  const c2 = relateCaption(s, 'failures.2', { ...CAP, at: at2, out: Math.max(capEnd('failures.2', at2), F.found + 0.1) });
   const at3 = Math.max(F.found + 0.2, c2.out + 0.1);
   relateCaption(s, 'failures.3', { ...CAP, at: at3, out: Math.max(capEnd('failures.3', at3), s.t1 - 0.1) });
 }
