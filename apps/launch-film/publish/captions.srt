@@ -1,51 +1,51 @@
 1
-00:00:00,300 --> 00:00:02,678
+00:00:00,500 --> 00:00:02,900
 What did your agents learn yesterday?
 
 2
-00:00:02,758 --> 00:00:05,135
+00:00:03,000 --> 00:00:05,300
 A new chat starts without it.
 
 3
-00:00:05,215 --> 00:00:06,423
+00:00:05,500 --> 00:00:09,500
 The decision.
 
 4
-00:00:06,503 --> 00:00:08,295
+00:00:06,500 --> 00:00:09,550
 The file it touched.
 
 5
-00:00:08,375 --> 00:00:10,168
+00:00:07,500 --> 00:00:09,600
 The test that failed.
 
 6
-00:00:10,248 --> 00:00:11,748
+00:00:10,000 --> 00:00:10,900
 Scattered.
 
 7
-00:00:11,828 --> 00:00:13,620
+00:00:11,000 --> 00:00:13,400
 Unless they are connected.
 
 8
-00:00:14,300 --> 00:00:21,700
+00:00:16,250 --> 00:00:21,450
 Devpilot
 
 9
-00:00:14,800 --> 00:00:21,700
+00:00:18,000 --> 00:00:21,450
 Your coding agents, in one calm place.
 
 10
-00:00:22,300 --> 00:00:30,020
-Everything the CLIs can
-do, finally in view.
-
-11
-00:00:30,100 --> 00:00:35,570
+00:00:28,500 --> 00:00:31,600
 Your agents do the work.
 
-12
-00:00:35,650 --> 00:00:39,620
+11
+00:00:32,500 --> 00:00:35,000
 Devpilot shows it.
+
+12
+00:00:36,000 --> 00:00:39,400
+Everything the CLIs can
+do, finally in view.
 
 13
 00:00:40,300 --> 00:00:43,700
@@ -57,17 +57,17 @@ Relate by Neo4j,
 embedded. On your machine.
 
 15
-00:00:44,300 --> 00:00:47,469
-Can Codex know what Claude Code decided?
+00:00:44,300 --> 00:00:47,246
+Why did we build it this way?
 
 16
-00:00:47,549 --> 00:00:50,717
-Claude Code records it,
-linked to checkout.ts.
+00:00:47,326 --> 00:00:50,272
+Claude Code records why, during the task.
 
 17
-00:00:50,797 --> 00:00:53,620
-After a restart, Codex receives it.
+00:00:50,352 --> 00:00:53,620
+After a restart, Codex finds
+it through checkout.ts.
 
 18
 00:00:54,300 --> 00:00:56,875
@@ -112,135 +112,135 @@ Found before an agent investigates again.
 One graph. Two agents. Every account.
 
 28
-00:01:30,000 --> 00:01:36,517
-Everything is included.
-
-29
-00:01:30,500 --> 00:01:32,420
+00:01:30,000 --> 00:01:31,860
 A navigator for long chats
 
+29
+00:01:30,000 --> 00:01:36,850
+Everything is included.
+
 30
-00:01:31,167 --> 00:01:33,087
+00:01:30,500 --> 00:01:32,360
 /until it passes
 
 31
-00:01:31,833 --> 00:01:33,753
+00:01:31,000 --> 00:01:32,860
 Race two agents
 
 32
-00:01:32,500 --> 00:01:34,420
+00:01:32,000 --> 00:01:33,860
 Lanes
 
 33
-00:01:33,167 --> 00:01:35,087
+00:01:32,500 --> 00:01:34,360
 Before and after
 
 34
-00:01:33,833 --> 00:01:35,753
+00:01:33,000 --> 00:01:35,360
 Review comments
 
 35
-00:01:34,500 --> 00:01:36,420
+00:01:34,000 --> 00:01:35,860
 Widgets in answers
 
 36
-00:01:35,167 --> 00:01:37,087
+00:01:34,500 --> 00:01:36,360
 Browser beside the chat
 
 37
-00:01:35,833 --> 00:01:37,753
+00:01:35,500 --> 00:01:37,360
 Terminal and scripts
 
 38
-00:01:36,500 --> 00:01:38,420
+00:01:36,000 --> 00:01:37,860
 Pull requests and checks
 
 39
-00:01:36,667 --> 00:01:39,850
+00:01:36,500 --> 00:01:38,860
+Customize the look
+
+40
+00:01:37,000 --> 00:01:40,350
 Sub-agents work on. You’re
 pinged when it matters.
 
-40
-00:01:37,167 --> 00:01:39,087
+41
+00:01:37,500 --> 00:01:39,360
 Sub-agents across agents
 
-41
-00:01:37,833 --> 00:01:39,753
+42
+00:01:38,000 --> 00:01:39,860
 Tracked work
 
-42
-00:01:38,500 --> 00:01:40,420
+43
+00:01:39,000 --> 00:01:40,860
 Queued or steered
 
-43
-00:01:39,167 --> 00:01:41,087
+44
+00:01:39,500 --> 00:01:41,360
 Check with Codex
 
-44
-00:01:39,833 --> 00:01:41,753
+45
+00:01:40,000 --> 00:01:42,360
 The triage deck
 
-45
-00:01:40,000 --> 00:01:43,183
+46
+00:01:40,500 --> 00:01:43,850
 Built for chats that run all night.
 
-46
-00:01:40,500 --> 00:01:42,420
+47
+00:01:41,000 --> 00:01:42,860
 Several accounts
 
-47
-00:01:41,167 --> 00:01:43,087
+48
+00:01:41,500 --> 00:01:43,360
 Limits in view
 
-48
-00:01:41,833 --> 00:01:43,753
+49
+00:01:42,500 --> 00:01:44,360
 Spare quota
 
-49
-00:01:42,500 --> 00:01:44,420
+50
+00:01:43,000 --> 00:01:46,360
 While you were away
 
-50
-00:01:43,167 --> 00:01:46,420
+51
+00:01:43,500 --> 00:01:46,360
 Stop all chats
 
-51
-00:01:43,333 --> 00:01:46,350
+52
+00:01:44,000 --> 00:01:46,350
 Your whole desk, in your pocket.
 
-52
-00:01:43,833 --> 00:01:46,420
+53
+00:01:44,500 --> 00:01:46,360
 Phone remote
 
-53
-00:01:44,500 --> 00:01:46,420
-Customize the look
-
 54
-00:01:48,300 --> 00:01:55,700
-Devpilot
+00:01:48,300 --> 00:01:50,164
+Agent turns are scripted.
 
 55
-00:01:48,800 --> 00:01:55,700
-Give your agents one calm place.
+00:01:50,244 --> 00:01:52,809
+Projects and accounts are samples.
 
 56
-00:01:49,300 --> 00:01:55,700
-github.com/mylife-as-miles/DevPilot
+00:01:52,889 --> 00:01:55,920
+The Relate stores and searches are real.
 
 57
-00:01:49,800 --> 00:01:55,700
+00:01:49,000 --> 00:01:56,000
+Devpilot
+
+58
+00:01:49,600 --> 00:01:56,000
+Give your agents one calm place.
+
+59
+00:01:50,200 --> 00:01:56,000
 Free and open source.
 Built with Relate by Neo4j.
 
-58
-00:01:50,300 --> 00:01:51,584
-Agent turns are scripted.
-
-59
-00:01:51,664 --> 00:01:53,438
-Projects and accounts are samples.
-
 60
-00:01:53,518 --> 00:01:55,620
-The Relate stores and searches are real.
+00:01:50,800 --> 00:01:56,000
+github.com/mylife-as-miles/DevPilot

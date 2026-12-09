@@ -239,8 +239,25 @@
         "bed_db": 3,
         "quiet_lufs": -30,
         "cap_dbfs": -6,
-        "min_gap": 1.5,
-        "priority": 7
+        "min_gap": 1.0,
+        "priority": 7,
+        "cells": {
+          "run": 0.15,
+          "every": 0.12,
+          "pitched": [
+            81,
+            84,
+            86,
+            88,
+            89,
+            93,
+            96,
+            98
+          ],
+          "bed_db": 0,
+          "quiet_lufs": -34,
+          "cap_dbfs": -14
+        }
       },
       "whoosh": {
         "sounds": [

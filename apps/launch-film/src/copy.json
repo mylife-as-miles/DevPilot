@@ -60,15 +60,15 @@
       "draft": false
     },
     "memory.1": {
-      "text": "Can Codex know what Claude Code decided?",
+      "text": "Why did we build it this way?",
       "draft": false
     },
     "memory.2": {
-      "text": "Claude Code records it, linked to checkout.ts.",
+      "text": "Claude Code records why, during the task.",
       "draft": false
     },
     "memory.3": {
-      "text": "After a restart, Codex receives it.",
+      "text": "After a restart, Codex finds it through checkout.ts.",
       "draft": false
     },
     "codebase.1": {

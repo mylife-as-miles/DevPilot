@@ -36,7 +36,9 @@ open      What did your agents learn yesterday? / A new chat starts without it. 
 title     Devpilot / Your coding agents, in one calm place.
 app       Everything the CLIs can do, finally in view. / Your agents do the work. / Devpilot shows it.
 relate    Context, connected. / Relate by Neo4j, embedded. On your machine.
-memory ... failures   (question, what the graph holds, the payoff; unchanged)
+memory    Why did we build it this way? / Claude Code records why, during the task. /
+          After a restart, Codex finds it through checkout.ts.
+codebase ... failures   (question, what the graph holds, the payoff; unchanged)
 graph     One graph. Two agents. Every account.
 montage   four chapters, 22 names (below)
 end       Devpilot / Give your agents one calm place. / github.com/mylife-as-miles/DevPilot /
@@ -46,6 +48,11 @@ end       Devpilot / Give your agents one calm place. / github.com/mylife-as-mil
 "Unless they are connected." comes back as "Context, connected." at the bridge. "One calm place" is said twice, at
 the title and the end, as the website does; app.1 takes the website's features h2 so it is not said three times.
 Nothing frames Relate or anything else as new, and nothing mentions the hackathon (the author, 9 Dec).
+
+The memory section tells the website's project-memory story (`apps/landing/index.html` `#project-memory`, 9 Dec):
+its h2 as the question, then the figure's path in its own words, file `checkout.ts`, the task that touched it, the
+decision recorded during the task, its Claude Code session as the source, and the restart. memory.2 (7 words,
+2.35 s) fits the 2.4 s between memory.1's end and the restart; memory.3 (8 words, 2.6 s) has 3.3 s after it.
 
 ## The montage's chapters
 

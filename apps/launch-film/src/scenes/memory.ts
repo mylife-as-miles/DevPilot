@@ -1,14 +1,16 @@
 /**
  * memory (44 to 54 s), owned by scenes-relate.
  *
- * Question, graph, the app proving it, answer:
- *   memory.1  Claude Code's task produces a memory node; it links to checkout.ts, v1.ts, its evidence and commit.
- *   memory.2  the real app: Claude Code saves the decision and it arrives in Project memory (relate-memory-save),
- *             then the decision opened with its provenance, held (relate-memory: agent, session, files).
- *   restart   the graph blinks out and back (50.0).
- *   memory.3  a new Codex chat names checkout.ts; the lookup walks the real retrieval path
- *             (:File)<-[:MODIFIED]-(:Task)-[:PRODUCED_MEMORY]->(m:Memory), shown once as the Cypher of SCHEMA.md,
- *             and the decision travels to Codex; the real app shows it delivered (relate-delivered).
+ * The website's own figure, "How a checkout decision is found" (apps/landing #project-memory), drawn in its order as
+ * the hero of the part: checkout.ts (File) -> Update the checkout response (Task that touched this file) -> Keep total
+ * and currency for older clients (Decision recorded during the task) -> The original Claude Code session (Source of
+ * the decision).
+ *   memory.1  the path draws itself from the file, node by node.
+ *   memory.2  the real app: Claude Code saves the decision and it arrives in Project memory (relate-memory-save).
+ *   restart   the graph blinks out and back (48.6).
+ *   memory.3  a fresh Codex chat names checkout.ts; the lookup walks the same path, which is the real retrieval Cypher
+ *             of SCHEMA.md, shown once with its parts lit in step; the decision travels to Codex (relate-delivered);
+ *             then back along the path to the source session, inspected in the app (relate-memory: its evidence).
  */
 import { el, type SceneCtx } from '../stage';
 import { relateCaption } from '../kit/relate-caption';
@@ -18,48 +20,51 @@ import { sync } from '../kit/relate-sync';
 import { T } from '../kit/relate-world';
 
 const M = T.memory;
-const BOX: [number, number, number, number] = [1000, 150, 860, 640];
+
+const RIGHT: [number, number, number, number] = [1040, 160, 820, 620];
+const LEFT: [number, number, number, number] = [60, 160, 820, 620];
 
 export function build(s: SceneCtx) {
   const { film } = s;
   const L = links(s);
 
-  // the decision saved in the app, then opened with its provenance (one window, a cut between the two captures)
+  // Claude Code records it: the save, the row arriving in Project memory
   const save = card(s, {
     name: 'relate-memory-save',
     at: M.save,
-    out: M.card,
-    cut: 'out',
+    out: M.saveOut,
     from: [0, 0.5],
-    box: [[M.save, BOX]],
+    box: [[M.save, RIGHT]],
     view: [[M.save, 'panel'], [M.save + 0.55, 'list', 'settle']],
     play: { from: 1.57 },
   });
-  const detail = card(s, {
-    name: 'relate-memory',
-    at: M.card,
-    out: M.cardOut,
-    cut: 'in',
-    box: [[M.card, BOX]],
-    view: [[M.card, 'row-decision'], [M.card + 0.15, 'row-decision'], [M.card + 0.6, 'detail', 'settle']],
-  });
-  L.add({ node: 'm1', card: save, region: 'list', at: M.save + 0.25, out: M.card });
-  L.add({ node: 'm1', card: detail, region: 'detail', at: M.card, out: M.cardOut, dur: 0.01 });
+  L.add({ node: 'm1', card: save, region: 'list', at: M.save + 0.25, out: M.saveOut });
   sync(M.save, 'cut', 'Capture: Claude Code saves the decision; the row arrives in Project memory');
-  sync(M.card, 'cut', 'Hard cut: the decision opened with its provenance (agent, session, files), held');
 
-  // Codex's chat with what was delivered with its first message
+  // the fresh Codex chat with what it received with its first message
   const delivered = card(s, {
     name: 'relate-delivered',
     at: M.card2,
-    out: s.t1,
+    out: M.inspect,
     cut: 'out',
-    from: [0, 0.5],
-    box: [[M.card2, BOX]],
+    from: [1, 0.5],
+    box: [[M.card2, LEFT]],
     view: [[M.card2, 'delivered']],
   });
-  L.add({ node: 's2', card: delivered, region: 'delivered', at: M.card2 + 0.15, out: s.t1 });
-  sync(M.card2, 'cut', 'Capture: the new Codex chat, the decision delivered with its first message');
+  L.add({ node: 's2', card: delivered, region: 'delivered', at: M.card2 + 0.15, out: M.inspect });
+  sync(M.card2, 'cut', 'Capture: the fresh Codex chat, the decision delivered with its first message');
+
+  // the source, inspected: the decision opened with its evidence (agent, session, time)
+  const detail = card(s, {
+    name: 'relate-memory',
+    at: M.inspect,
+    out: s.t1,
+    cut: true,
+    box: [[M.inspect, RIGHT]],
+    view: [[M.inspect, 'detail'], [M.inspect + 0.5, 'detail'], [M.inspect + 0.9, 'provenance', 'settle']],
+  });
+  L.add({ node: 's1', card: detail, region: 'provenance', at: M.inspect + 0.5, out: s.t1 });
+  sync(M.inspect, 'cut', 'Hard cut: the decision opened, its evidence names the source session');
 
   // the real retrieval path, once, lit as the lookup walks it (SCHEMA.md, the actual Cypher)
   const code = el('div', 'rel-code', s.root);
@@ -80,14 +85,15 @@ export function build(s: SceneCtx) {
     else span.style.opacity = '0.6';
   }
   const codeAt = M.search;
-  const codeOut = M.card2 + 0.1;
+  const codeOut = M.card2 + 0.3;
   film.el(code, { opacity: [[codeAt, 0], [codeAt + 0.25, 1], [codeOut - 0.3, 1], [codeOut, 0]], y: [[codeAt, 10], [codeAt + 0.4, 0, 'settle']] });
   sync(codeAt, 'tick', 'The Cypher of the retrieval path appears; its parts light as the lookup walks them');
 
-  // captions: the question, the answer as the app proves it, the restart's answer
+  // captions: the question while the path draws, the answer as the app proves it, the restart's answer
   const at1 = Math.max(s.t0 + 0.2, relateEnd() + 0.1);
   const c1 = relateCaption(s, 'memory.1', { ...CAP, at: at1 });
-  const at2 = Math.max(M.save + 0.25, c1.out + 0.1);
-  relateCaption(s, 'memory.2', { ...CAP, at: at2, out: Math.max(capEnd('memory.2', at2), M.restart - 0.15) });
-  relateCaption(s, 'memory.3', { ...CAP, at: M.restart + 0.6, out: Math.max(capEnd('memory.3', M.restart + 0.6), s.t1 - 0.1) });
+  const at2 = Math.max(M.save + 0.1, c1.out + 0.1);
+  const c2 = relateCaption(s, 'memory.2', { ...CAP, at: at2, out: Math.max(capEnd('memory.2', at2), M.restart - 0.1) });
+  const at3 = Math.max(M.chat, c2.out + 0.1);
+  relateCaption(s, 'memory.3', { ...CAP, at: at3, out: Math.max(capEnd('memory.3', at3), s.t1 - 0.1) });
 }

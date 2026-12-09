@@ -49,6 +49,18 @@ def blip(midi, seed=0):
     return S.fade(x * S.perc(L, 0.0015, 0.045), 0.0005, 0.02)
 
 
+def cell(midi, seed=0):
+    """one cell of the mark lighting: a short glassy tick at a pitch, a grain of noise at its head, gone in 60 ms"""
+    rng = np.random.default_rng(seed)
+    L = S.n(0.09)
+    t = np.arange(L) / SR
+    f = S.hz(midi)
+    x = S.sine(f, L) * np.exp(-t / 0.018) + 0.3 * S.sine(f * 3.01, L) * np.exp(-t / 0.006)
+    gl = S.n(0.002)
+    x[:gl] += S.biquad(rng.standard_normal(gl + 64), 'bp', 7000, 2.0)[64:] * np.hanning(gl) * 0.6
+    return S.fade(x, 0.0004, 0.02)
+
+
 def hair(dur=0.32, seed=0):
     """a thin band of air whose centre rises, bright head and a thinning tail: a hairline drawn on"""
     L = S.n(dur + 0.08)

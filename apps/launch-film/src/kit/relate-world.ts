@@ -22,18 +22,16 @@ export const P: Record<string, [number, number]> = {
   codex: [1240, 20],
   project: [0, 0],
   file: [200, 170],
-  v1: [-40, -190],
+  v1: [120, -480],
   dsc: [400, -120],
   // memory, upper left
-  s1: [-900, -250],
-  t1: [-640, -470],
-  m1: [-330, -300],
-  e1: [-610, -110],
-  c1: [-250, -70],
-  m3: [-60, -560],
-  term1: [-560, -640],
-  term2: [-400, -700],
-  term3: [-250, -660],
+  // memory, upper left: the website's path, File -> Task -> Decision -> Source session, right to left
+  t1: [-130, -220],
+  m1: [-520, -330],
+  s1: [-900, -180],
+  term1: [-700, -560],
+  term2: [-520, -620],
+  term3: [-340, -570],
   // Codex: its project convention, and the new chat that receives the decision (lower right)
   mT: [880, -620],
   s2: [990, 340],
@@ -65,7 +63,7 @@ export const P: Record<string, [number, number]> = {
 // ── the moments every section is cut to (global seconds) ─────────────────────────────────────────────────────────
 export const T = {
   relate: { at: 40, cap1: 40.35, window: 41.75, cap2: 42.15, pullBack: 42.0, pushIn: 43.3, end: 44 },
-  memory: { at: 44, link: 46.0, save: 46.5, card: 48.3, cardOut: 49.75, restart: 50.0, search: 51.0, deliver: 51.8, card2: 52.4, end: 54 },
+  memory: { at: 44, path: 44.3, save: 46.5, saveOut: 48.3, restart: 48.6, chat: 49.0, search: 49.55, deliver: 50.35, card2: 50.9, inspect: 52.3, end: 54 },
   codebase: { at: 54, bloom: 54.0, history: 56.3, card: 57.4, cardOut: 59.7, impact: 60.3, card2: 61.6, end: 64 },
   handover: { at: 64, gather: 66.7, hand: 67.9, card: 68.6, cardOut: 71.3, restart: 72.2, end: 74 },
   failures: { at: 74, fix: 76.2, card: 77.6, cardOut: 80.0, found: 80.6, card2: 82.3, end: 84 },
@@ -95,7 +93,7 @@ node('codex', R.at + 0.5, 'Codex', undefined, { agent: 'codex', size: 6, shape: 
 sync(R.at + 0.25, 'node', 'Claude Code dot (orange)');
 sync(R.at + 0.5, 'node', 'Codex dot (ivory)');
 // each agent reaches the project: Claude Code through its sessions, Codex through the convention it contributed
-node('s1', 40.75, 'Session', 'Claude Code', { size: 3, labelAt: 44.05, lit: dimUntil(44.0), side: 'above' });
+node('s1', 40.75, 'The original Claude Code session', 'Source of the decision', { size: 3, labelAt: 46.15, lit: dimUntil(46.0), side: 'below' });
 node('s3', 40.9, 'Discounts in the mobile checkout', 'Session · Claude Code', { size: 3, labelAt: 64.1, lit: dimUntil(64.0), side: 'left' });
 node('mT', 41.0, 'Tests run on node --test', 'Memory · Project convention', { size: 3, labelAt: 84.9, lit: dimUntil(84.8, 0.5), side: 'above' });
 edge('claude', 's1', 40.6, { dur: 0.4 });
@@ -107,66 +105,60 @@ edge('mT', 'project', 41.2, { dur: 0.55, bend: 0.08 });
 sync(40.6, 'hairline', 'Hairlines run from both agents into the graph');
 sync(41.05, 'hairline', 'Both agents join the Project: one graph');
 node('file', 41.2, 'checkout.ts', 'File', { size: 5, shape: 'ring', keep: true, side: 'right', labelAt: 41.4 });
-node('t1', 41.3, 'Task', undefined, { size: 3, labelAt: 44.55, lit: dimUntil(44.5), side: 'above' });
 node('w', 41.4, 'Show discount codes in the mobile checkout', 'WorkItem', { size: 4, labelAt: 64.55, lit: dimUntil(64.5), side: 'right' });
 node('dsc', 41.45, 'discount.ts', 'File', { shape: 'ring', labelAt: 54.3, lit: dimUntil(54.2), side: 'right' });
 node('v1', 41.5, 'v1.ts', 'File', { shape: 'ring', labelAt: 46.2, lit: dimUntil(46.1), side: 'right' });
-edge('s1', 't1', 41.3, { dur: 0.35 });
-edge('t1', 'file', 41.45, { dur: 0.5, label: 'modified', bend: -0.1 });
 edge('s3', 'w', 41.45, { dur: 0.35, bend: -0.12 });
 edge('w', 'project', 41.6, { dur: 0.45, bend: 0.12 });
 edge('file', 'dsc', 41.55, { dur: 0.35, label: 'imports', bend: 0.14 });
 edge('v1', 'file', 41.6, { dur: 0.4, label: 'imports', bend: -0.12 });
 sync(41.2, 'build', 'checkout.ts and its neighbours bloom round the Project');
 
-// ── memory (44 to 54): Claude Code records a decision; after a restart a new Codex chat receives it ──────────────
+// ── memory (44 to 54): the website's path, drawn in its order; a fresh Codex chat reaches it from the file ─────
+// apps/landing #project-memory, "How a checkout decision is found": checkout.ts (File) -> Update the checkout
+// response (Task that touched this file) -> Keep total and currency for older clients (Decision recorded during the
+// task) -> The original Claude Code session (Source of the decision).
 const M = T.memory;
-ping('s1', 44.0);
-ping('t1', 44.5);
-node('m1', 44.95, 'Keep the checkout response compatible', 'Memory · Architectural decision', { size: 5, dur: 0.5, keep: true, side: 'right' });
-edge('t1', 'm1', 44.75, { dur: 0.35, label: 'produced memory', bend: -0.12 });
-sync(44.75, 'hairline', 'Task produces the memory');
-sync(44.95, 'build', 'The decision builds cell by cell (big node)');
-ping('m1', 45.45, { reach: 8 });
-edge('claude', 'm1', 45.3, { dur: 0.7, label: 'contributed', bend: -0.22 });
-sync(45.3, 'hairline', 'Claude Code: contributed');
-// linked to the files it affects, and its evidence
-edge('m1', 'file', M.link, { dur: 0.45, label: 'relates to', bend: 0.16 });
-edge('m1', 'v1', M.link + 0.15, { dur: 0.4, label: 'relates to', bend: -0.1 });
-ping('file', M.link + 0.45);
-sync(M.link, 'hairline', 'The decision links to checkout.ts and v1.ts');
-node('e1', 46.45, 'Agent-reported', 'Evidence', { size: 3, side: 'below' });
-edge('m1', 'e1', 46.35, { dur: 0.35, label: 'supported by', bend: 0.1 });
-edge('e1', 's1', 46.7, { dur: 0.4, bend: 0.1, label: 'from session' });
-node('c1', 46.9, 'Commit', undefined, { size: 3, side: 'below' });
-edge('e1', 'c1', 46.8, { dur: 0.35, bend: -0.1, label: 'at commit' });
-sync(46.35, 'node', 'Evidence');
-sync(46.9, 'node', 'Commit');
-node('m3', 47.05, 'Money stays in whole cents', 'Memory · Project convention', { size: 3, side: 'right' });
-edge('t1', 'm3', 46.95, { dur: 0.45, bend: -0.14 });
-edge('m3', 'v1', 47.3, { dur: 0.35, bend: 0.12 });
-sync(47.05, 'node', 'A second memory of the same turn: Money stays in whole cents');
-for (const [i, [id, word]] of ([['term1', 'total'], ['term2', 'currency'], ['term3', 'response']] as const).entries()) {
-  node(id, 47.2 + i * 0.12, word, i === 1 ? 'Term' : undefined, { size: 2, font: 17, side: 'above' });
-  edge(id, 'm1', 47.25 + i * 0.12, { dur: 0.3, bend: 0.05 * (i - 1) });
+ping('file', M.path - 0.2, { reach: 8 });
+sync(M.path - 0.2, 'impact', 'checkout.ts pings: the path starts at the file');
+node('t1', M.path + 0.3, 'Update the checkout response', 'Task that touched this file', { size: 4, side: 'above', keep: true });
+edge('file', 't1', M.path, { dur: 0.5, label: 'modified', bend: 0.12 });
+sync(M.path, 'hairline', 'File to the task that touched it');
+node('m1', M.path + 1.0, 'Keep total and currency for older clients', 'Decision recorded during the task', { size: 5, dur: 0.5, keep: true, side: 'above' });
+edge('t1', 'm1', M.path + 0.75, { dur: 0.45, label: 'produced memory', bend: -0.1 });
+ping('m1', M.path + 1.5, { reach: 8 });
+sync(M.path + 0.75, 'hairline', 'Task to the decision recorded during it');
+sync(M.path + 1.0, 'build', 'The decision builds cell by cell (big node)');
+edge('m1', 's1', M.path + 1.55, { dur: 0.5, label: 'from session', bend: 0.1 });
+ping('s1', M.path + 2.05);
+sync(M.path + 1.55, 'hairline', 'Decision to its source: the original Claude Code session');
+sync(M.path + 2.05, 'impact', 'The source session lights');
+for (const [i, [id, word]] of ([['term1', 'total'], ['term2', 'currency'], ['term3', 'clients']] as const).entries()) {
+  node(id, 46.6 + i * 0.12, word, i === 1 ? 'Term' : undefined, { size: 2, font: 17, side: 'above' });
+  edge(id, 'm1', 46.65 + i * 0.12, { dur: 0.3, bend: 0.05 * (i - 1) });
 }
-sync(47.2, 'tick', 'Three indexed terms tick on');
+sync(46.6, 'tick', 'Three indexed terms tick on');
 // the restart, then the other agent
-node('s2', 50.45, 'Add discount codes to checkout', 'Session · Codex', { size: 3, side: 'above' });
-edge('codex', 's2', 50.35, { dur: 0.45, bend: 0.12 });
-edge('s2', 'project', 50.6, { dur: 0.5, bend: -0.08 });
-sync(50.35, 'node', 'A new Codex chat');
+node('s2', M.chat + 0.1, 'Add discount codes to checkout', 'Session · Codex', { size: 3, side: 'above' });
+edge('codex', 's2', M.chat, { dur: 0.45, bend: 0.12 });
+edge('s2', 'project', M.chat + 0.25, { dur: 0.5, bend: -0.08 });
+sync(M.chat, 'node', 'A fresh Codex chat');
 edge('s2', 'file', M.search, { dur: 0.4, query: true, label: 'first message', bend: 0.08 });
 route(['s2', 'file', 't1', 'm1'], M.search + 0.2, 0.75, { stay: 0.9 });
 sync(M.search, 'hairline', "Codex's first message names checkout.ts (dotted: a lookup)");
 sync(M.search + 0.2, 'whoosh', 'Traversal: File <-MODIFIED- Task -PRODUCED_MEMORY-> Memory');
 ping('m1', M.search + 0.95, { reach: 8 });
-sync(M.search + 0.95, 'impact', 'The decision is reached');
+sync(M.search + 0.95, 'impact', 'The decision is reached through the file');
 edge('m1', 's2', M.deliver, { dur: 0.55, label: 'delivered', bend: -0.12 });
 route(['m1', 's2', 'codex'], M.deliver + 0.1, 0.65, { carry: true, stay: 0.5 });
 ping('codex', M.deliver + 0.75, { reach: 9 });
 sync(M.deliver, 'whoosh', 'The decision travels from the memory to Codex');
 sync(M.deliver + 0.75, 'impact', 'Codex receives it (ping on the ivory dot)');
+// the source, inspected
+route(['m1', 's1'], M.inspect - 0.1, 0.45, { stay: 1.2 });
+ping('s1', M.inspect + 0.35, { reach: 9 });
+sync(M.inspect - 0.1, 'whoosh', 'Back along the path to the source session');
+sync(M.inspect + 0.35, 'impact', 'The source session is inspected');
 
 // ── codebase (54 to 64): declarations, imports, calls, tests and history; follow the calls to the tests ──────────
 const C = T.codebase;
@@ -246,7 +238,6 @@ edge('w', 'cp', Hn.gather + 0.4, { dur: 0.35, label: 'has checkpoint', bend: 0.1
 edge('cp', 'chk', Hn.gather + 0.6, { dur: 0.4, label: 'includes', bend: 0.1 });
 edge('cp', 'v1', Hn.gather + 0.75, { dur: 0.55, label: 'references file', bend: -0.1 });
 edge('cp', 'm1', Hn.gather + 0.85, { dur: 0.6, label: 'relevant memory', bend: 0.14 });
-edge('cp', 'm3', Hn.gather + 0.95, { dur: 0.65, bend: 0.1 });
 edge('cp', 's3', Hn.gather + 0.8, { dur: 0.35, bend: 0.1 });
 sync(Hn.gather + 0.75, 'hairline', 'The checkpoint reaches the file and the decisions');
 node('hand', Hn.hand, 'Claude Code → Codex', 'Handover', { size: 4, side: 'below' });
@@ -303,7 +294,7 @@ edge('s6', 'file', 84.55, { dur: 0.7, bend: -0.1 });
 sync(G.at, 'drop', 'Pull back: the whole graph, every part at once');
 
 // the rest of a real store: terms, evidence, sessions, declarations (no labels, no claims), in a wave from the centre
-const hubs = ['m1', 'm2', 'm3', 't1', 'file', 'q', 'h', 'dsc', 'tdt', 'cp', 'w', 'ep', 'a1', 's1', 's2', 's3', 's6', 'project', 'v1', 'c0', 'mT'];
+const hubs = ['m1', 'm2', 't1', 'file', 'q', 'h', 'dsc', 'tdt', 'cp', 'w', 'ep', 'a1', 's1', 's2', 's3', 's6', 'project', 'v1', 'c0', 'mT'];
 const r = rng('relate-world-finale');
 let extra = 0;
 for (const hub of hubs) {
@@ -335,7 +326,7 @@ for (const [agent, n, side] of [['claude', 6, -1], ['codex', 6, 1]] as const) {
   }
 }
 // one long breath of traffic across the whole graph on the last bars
-route(['claude', 's1', 't1', 'm1', 'file', 'dsc', 'q', 'ad', 'h', 'tdt', 'o1', 's2', 'codex'], 86.6, 1.7, { stay: 0.8 });
+route(['claude', 's1', 'm1', 't1', 'file', 'dsc', 'q', 'ad', 'h', 'tdt', 'o1', 's2', 'codex'], 86.6, 1.7, { stay: 0.8 });
 route(['codex', 'hand', 'cp', 'w', 's3', 'claude'], 87.0, 1.5, { stay: 0.8 });
 ping('claude', 88.3, { reach: 10, dur: 0.8 });
 ping('codex', 88.7, { reach: 10, dur: 0.8 });
@@ -373,18 +364,20 @@ const CAM: CamKey[] = [
   [41.9, [0, 30, 0.44, 0, -40]],
   [42.65, [0, 30, 0.3, 0, -70], 'settle'],
   [43.3, [-40, 0, 0.32, 0, -70]],
-  [44.0, [-500, -380, 1.0, -60, 40], 'inOutCubic'],
-  // memory: the decision; make room for the capture on the right; back
-  [46.0, [-490, -380, 1.02, -60, 40]],
-  [46.6, [-480, -370, 1.0, -470, 30], 'settle'],
-  [49.6, [-470, -370, 1.04, -470, 30]],
-  [50.0, [-460, -370, 1.04, -380, 30]],
-  // after the restart: across to the new Codex chat, the file and the decision in one view
-  [50.85, [175, -70, 0.78, 0, 10], 'inOutCubic'],
-  [52.2, [195, -70, 0.8, 0, 10]],
-  // the capture of what was delivered, Codex on the left of it
-  [52.75, [1110, 180, 0.9, -470, 0], 'settle'],
-  [53.75, [1120, 180, 0.92, -470, 0]],
+  [44.0, [-350, -100, 1.0, 0, 10], 'inOutCubic'],
+  // memory: the path, right to left; room for the capture on the right
+  [46.0, [-345, -100, 1.02, 0, 10]],
+  [46.65, [-360, -90, 0.8, -470, 30], 'settle'],
+  [48.3, [-350, -90, 0.82, -470, 30]],
+  // the restart, then wide: the fresh Codex chat, the file and the path in one view
+  [49.25, [45, -20, 0.74, 0, 10], 'inOutCubic'],
+  [50.5, [60, -20, 0.76, 0, 10]],
+  // what Codex received: Codex on the right, the capture on the left
+  [51.35, [1000, 120, 0.9, 470, 0], 'settle'],
+  [52.2, [1010, 120, 0.92, 470, 0]],
+  // back to the source: the session, the capture of its provenance on the right
+  [52.85, [-620, -150, 0.95, -470, 20], 'inOutCubic'],
+  [53.8, [-610, -150, 0.97, -470, 20]],
   // codebase: whip to the code round the file
   [54.25, [600, -150, 1.0, -40, 30], 'inOutCubic'],
   [57.0, [620, -160, 1.04, -40, 30]],

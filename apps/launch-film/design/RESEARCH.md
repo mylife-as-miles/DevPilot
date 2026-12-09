@@ -29,7 +29,7 @@ From Neo4j's announcement ([neo4j.com, 11 Nov 2026][announce]) and its event pag
   judging][judging]). "Demonstrative (show actual functionality, not just slides)" ([AI Tinkerers video guide][tinker]).
 - **Honesty raises scores.** Naming a known weakness "raised scores"; blurring what was built during the event "reads
   as hiding"; claiming nothing breaks loses credibility ([Kurbaitaev][judging]). For us: the end notice, and the
-  Devpost text says the app is based on Sable and what is new.
+  Devpost text says which work was done for judging (its paragraph on the app's origin awaits the author).
 - **For Neo4j's judges, the graph must be the intelligence, not the storage.** In Neo4j's own write-up of an agent
   hackathon, the top entries "treated the graph as the intelligence, not just the storage layer", and judges scored
   "Shows Thinking": agents that explain themselves through relationships ([Neo4j, 40 AI agents][forty]). The winners

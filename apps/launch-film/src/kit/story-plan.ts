@@ -54,7 +54,7 @@ export const OPEN = {
     ['handover', 'task', 11.65, 40],
     ['file', 'account', 11.9, 40],
     ['task', 'rule', 11.9, 40],
-    ['account', 'test', 12.15, 40],
+    ['account', 'test', 12.15, 200],
     ['rule', 'test', 12.15, 30],
     ['decision', 'file', 12.4, 300],
     ['task', 'test', 12.4, 360],

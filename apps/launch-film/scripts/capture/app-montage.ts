@@ -207,9 +207,139 @@ async function desk() {
   }
 }
 
+// ───────────────────────────── work: subagents, tracked, steer, away, stopall ─────────────────────────────
+
+async function work() {
+  const c = await setup('work', 5285);
+  const { app, page, dirs } = c;
+  const railWide = async (w = 440) => {
+    await evalJs(page, `localStorage.setItem('sable.rail.w', '${w}'); document.querySelector('.app')?.style.setProperty('--rail-w', '${w}px');`);
+  };
+  try {
+    await setHome(page, dirs.api, 'claude', 'bypassPermissions');
+    await sleep(1500);
+    // The away ledger as it stands now, with every seeded chat at rest: the base the report is read against.
+    await page.mouse.move(700, 300);
+    await sleep(300);
+    await page.mouse.move(720, 320);
+    await sleep(600);
+    const ledger0 = (await evalJs(page, `return JSON.parse(JSON.stringify(window.sableAway.getState().ledger));`)) as { lastTouch: number; base: Record<string, unknown> };
+    console.log(`  away: base holds ${Object.keys(ledger0.base).length} chats`);
+
+    // app-m-subagents: four agents at once, one of them delegated to the other agent (Codex).
+    const crewId = await startChat(app.app, { provider: 'claude', cwd: dirs.api, title: 'Auth errors, four ways', text: 'Delegate the auth review to a crew, Codex included' });
+    await openChat(page, crewId);
+    await railWide(460);
+    await evalJs(page, `sable.actions.showRailTab('agents');`);
+    await sleep(4200);
+    await look(page, 'subagents', 'body', 16);
+    {
+      const r = await regions(page, { rail: 'aside.app-rail', delegate: '.session .agent:has([class*=agent-task])', timeline: '.session .tl-content' }, true);
+      await stillShot(c, 'app-m-subagents', 'Sub-agents across agents: the Demo agent (as Claude Code) runs four agents at once, one delegated to Codex with delegate_to_codex; the Agents tab lists who works now, each with its model and time.', { focus: union(r.timeline, r.rail), ...r });
+    }
+    await waitIdle(app.app, crewId, 120_000).catch(() => console.warn('  crew did not rest'));
+
+    // app-m-tracked: a detached job the agent started and handed to Devpilot to watch (track_work).
+    const trackId = await startChat(app.app, { provider: 'codex', cwd: dirs.web, title: 'Sign-in refresh fix', text: 'Start the fix as a tracked job and let it run' });
+    await openChat(page, trackId);
+    await waitIdle(app.app, trackId, 30_000);
+    await evalJs(page, `sable.actions.showRailTab('agents');`);
+    await sleep(5000);
+    await look(page, 'tracked', 'body', 16);
+    {
+      const r = await regions(page, { rail: 'aside.app-rail .rail-body', tail: '.session .tail, .session .tl-tail', row: '.session .tl-content' }, true);
+      await stillShot(c, 'app-m-tracked', 'Tracked work: the agent (Demo as Codex) started a detached job and handed it to Devpilot with track_work; the job is a real process. Its row, the chat\'s working line and the Agents tab say what runs now and its last log line.', { focus: union(r.row, r.rail), ...r });
+    }
+
+    // app-m-steer: a turn that runs long; one message queued (Enter), one steered (Ctrl+Enter).
+    const steerId = await startChat(app.app, { provider: 'claude', cwd: dirs.docs, title: 'Error body audit', text: 'Audit the error bodies and send progress reports' });
+    await openChat(page, steerId);
+    await evalJs(page, `sable.store.getState().setUi({ railOpen: false });`).catch(() => {});
+    await sleep(2500);
+    const field = page.locator('.dock textarea.cmp-input:not(.cmp-mirror)').first();
+    await field.click();
+    await page.keyboard.type('Then add a test for the admin guard', { delay: 16 });
+    await page.keyboard.press('Enter');
+    await sleep(700);
+    await page.keyboard.type('Keep the old body for one release', { delay: 16 });
+    await page.keyboard.press('Control+Enter');
+    await sleep(900);
+    await look(page, 'steer', '.session', 14);
+    {
+      const r = await regions(page, { tray: '.dock .cq', steered: '.session .tg:last-of-type .user[data-steer], .session .user-card[data-steer]', composer: '.dock .cmp-card' }, true);
+      const tl = await regions(page, { end: '.session .tl-content' }, true);
+      const steerCard = r.steered ?? null;
+      await stillShot(c, 'app-m-steer', 'Queued or steered: while a turn runs (Demo agent as Claude Code), Enter queued "Then add a test for the admin guard" in the tray, Ctrl+Enter steered "Keep the old body for one release", which waits at the turn\'s end.', {
+        focus: union(r.tray, r.composer, steerCard ?? [r.composer![0], Math.max(0, r.composer![1] - 160), r.composer![2], 160]),
+        ...r,
+        ...(tl.end ? {} : {}),
+      });
+    }
+
+    // A chat left waiting on the person, and one that ends in an error, for the away report.
+    await startChat(app.app, { provider: 'claude', cwd: dirs.web, title: 'Release notes', text: 'Refactor the release notes script and run it', mode: 'default' });
+    await startChat(app.app, { provider: 'codex', cwd: dirs.docs, title: 'Link checker', text: 'Run the link checker and fail hard on errors' });
+    await app.app.call('session.send', { sessionId: (await evalJs(page, `return Object.values(sable.store.getState().sessions).find(s => /Auth flow/.test(s.title))?.id;`)) as string, text: 'Add the refresh flow to the markdown showcase' });
+    await sleep(9000);
+
+    // app-m-away: the clock of the last sign of presence moved back 7h 20m, the window reloaded, one move of the pointer.
+    await setHome(page, dirs.api, 'claude');
+    await sleep(1500);
+    const away = { ...ledger0, lastTouch: Date.now() - (7 * 60 + 20) * 60_000 };
+    await page.evaluate((v) => {
+      localStorage.setItem('sable.away.v1', v);
+      location.reload();
+    }, JSON.stringify(away));
+    await sleep(800);
+    await page.waitForFunction(() => (window as any).sable?.store?.getState().ready, null, { timeout: 30_000 });
+    await setHome(page, dirs.api, 'claude');
+    await sleep(600);
+    await page.mouse.move(600, 300);
+    await page.mouse.move(640, 320);
+    await until(page, `document.querySelector('.away')`, 6000);
+    await sleep(1500);
+    await page.mouse.move(1300, 120);
+    await sleep(500);
+    await look(page, 'away', '.home', 12);
+    await stillShot(c, 'app-m-away', 'While you were away: home after the last sign of presence was moved 7h 20m back (the ledger\'s clock only; every row is what really happened in the chats since). Turns finished, files changed, a chat waiting on you in amber, one failed, one still working.', { focus: '.away', composer: '.home .cmp-card' });
+
+    // app-m-stopall: three chats working; the palette's Stop all chats, armed, then confirmed; the strip with Resume.
+    const busy = [
+      await startChat(app.app, { provider: 'claude', cwd: dirs.api, title: 'Marathon refactor', text: 'Run the marathon refactor' }),
+      await startChat(app.app, { provider: 'codex', cwd: dirs.web, title: 'Stress the client', text: 'Run a long stress pass on the client' }),
+    ];
+    await openChat(page, busy[0]);
+    await sleep(2500);
+    const rec = new Recorder(page);
+    await rec.start();
+    await page.keyboard.press('Control+k');
+    await sleep(500);
+    await page.keyboard.type('Stop all', { delay: 40 });
+    await sleep(500);
+    const armAt = Date.now();
+    await page.keyboard.press('Enter');
+    await sleep(1100);
+    await look(page, 'stopall-armed', '[role=dialog]', 10);
+    const pal = await regions(page, { palette: '[role=dialog]' }, true);
+    await page.keyboard.press('Enter');
+    await sleep(2200);
+    await rec.stop();
+    await look(page, 'stopall', 'body', 16);
+    const n = rec.cut('app-m-stopall', { from: armAt - 1200, to: armAt + 3000, maxS: 3 });
+    const r = await regions(page, { strip: '.dock .us-slot', sidebar: 'aside.app-side .side-list' }, true);
+    await record({ name: 'app-m-stopall', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: n, about: '"Stop all chats" in the palette: the first Enter arms it ("Stop N chats"), the second stops every chat that works; each stopped chat gets its pause mark in the sidebar and a Stopped strip with Resume (Demo agents as Claude Code and Codex).', regions: { focus: union(pal.palette, r.strip), ...pal, ...r } });
+    await still(page, 'app-m-stopall-end');
+    await record({ name: 'app-m-stopall-end', kind: 'still', w: W, h: H, scale: SCALE, about: 'After "Stop all chats": the Stopped strip with Resume and "Resume all" above the composer, the pause marks on the stopped chats\' rows.', regions: { focus: union(r.strip, r.sidebar), ...r } });
+  } finally {
+    console.log('errors', c.shot.errors.slice(0, 8));
+    await c.shot.browser.close();
+    await app.close();
+  }
+}
+
 // ───────────────────────────── main ─────────────────────────────
 
-const groups: Record<string, () => Promise<void>> = { desk };
+const groups: Record<string, () => Promise<void>> = { desk, work };
 const want = process.argv.slice(2);
 for (const g of want.length ? want : Object.keys(groups)) {
   const t = Date.now();
@@ -217,7 +347,7 @@ for (const g of want.length ? want : Object.keys(groups)) {
   await groups[g]();
   console.log(`[${g}] ${Math.round((Date.now() - t) / 1000)} s`);
 }
-for (const n of ['app-m-widget', 'app-m-navigator', 'app-m-triage', 'app-m-spare', 'app-m-accounts', 'app-m-usage', 'app-m-customize', 'app-m-phone']) {
+for (const n of ['app-m-widget', 'app-m-navigator', 'app-m-triage', 'app-m-spare', 'app-m-accounts', 'app-m-usage', 'app-m-customize', 'app-m-phone', 'app-m-subagents', 'app-m-tracked', 'app-m-steer', 'app-m-away', 'app-m-stopall', 'app-m-stopall-end']) {
   try {
     sheet(n);
   } catch {

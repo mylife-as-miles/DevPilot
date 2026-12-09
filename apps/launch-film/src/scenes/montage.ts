@@ -151,6 +151,7 @@ export function build(s: SceneCtx) {
     card.style.width = `${WIN[0]}px`;
     card.style.height = `${WIN[1]}px`;
     card.style.transformOrigin = '50% 50%';
+    card.style.display = 'none';
     card.append(c.el);
     c.el.style.transform = `translate3d(${(-fr.x * fr.k).toFixed(1)}px, ${(-fr.y * fr.k).toFixed(1)}px, 0) scale(${fr.k.toFixed(4)})`;
     const glides = sl.gone >= wall[0];

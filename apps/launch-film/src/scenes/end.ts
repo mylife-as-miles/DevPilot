@@ -47,7 +47,9 @@ export function build(s: SceneCtx) {
   capKeys(film, free, END.free.at, Infinity, { stagger: 0.05, rise: 10 });
   const url = storyCap('end.3', s.root, 960, END.url.y, { cls: 'url' });
   capKeys(film, url, END.url.at, Infinity, { stagger: 0.04, rise: 10 });
-  // the notice: fine print at the foot, with the card from its start
+  // the notice: fine print at the foot, with the card from its start, on a little ink so the field's
+  // brightest cells never sit in its letters
+  el('div', 's-under fine-under', s.root);
   const notice = storyCap('end.notice', s.root, 960, END.notice.y, { cls: 'fine' });
   capKeys(film, notice, END.notice.at, Infinity, { stagger: 0.012, rise: 6, resolve: 0.16, cell: 2 });
 

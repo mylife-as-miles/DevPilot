@@ -21,7 +21,7 @@ first lines either way.
 The first two lines show above "more": keep them.
 
 ```text
-Devpilot is a free, open-source desktop app for Claude Code and Codex: your coding agents, in one calm place. With Relate by Neo4j it keeps one local graph of what your agents learned, shared by both agents and all their accounts.
+Devpilot is a free, open-source desktop app for Claude Code and Codex: your coding agents, in one calm place. With Relate by Neo4j it keeps a knowledge graph on your computer of what your agents learned, shared by both agents and all their accounts.
 
 Download and code: https://github.com/mylife-as-miles/DevPilot
 Preview builds: https://github.com/mylife-as-miles/DevPilot/releases/tag/v0.2.72-preview.1
@@ -29,7 +29,7 @@ Preview builds: https://github.com/mylife-as-miles/DevPilot/releases/tag/v0.2.72
 Devpilot runs the Claude Code and Codex CLIs you already have installed and signed in (and OpenCode, where you have it), on the plans you already pay for. Your agents do the work; Devpilot shows it: a conversation you can follow, answers that can hold charts, a side panel with your changes, files, a browser and a terminal, and a phone app.
 
 Project intelligence on Relate by Neo4j, an embedded graph database that runs on your machine. One graph per project, after the project opts in:
-- Project memory: decisions linked to their tasks, files and evidence. A new chat receives them, even after a restart.
+- Project memory: why did we build it this way? Claude Code records the decision during its task; a fresh Codex chat finds it through the file the task touched, even after a restart, and you can inspect the session that recorded it.
 - Codebase graph: declarations, imports, calls, related tests and Git history of TypeScript and JavaScript.
 - Intelligent handover: switch agents mid-task; the objective, open work, test results and related decisions go along.
 - Engineering experience: what failed, what was tried and what passed, found before an agent investigates again.
@@ -49,7 +49,7 @@ Chapters
 
 About this video: agent turns are scripted, with Devpilot's Demo agent and stand-ins for Claude Code and Codex, on sample projects and accounts. The Relate stores and searches are real. No signed-in agent was used.
 
-Devpilot is based on Sable (MIT). Devpilot is an independent project and is not affiliated with or endorsed by Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.
+Devpilot is an independent project and is not affiliated with or endorsed by Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.
 
 Music and sound made for this film.
 ```

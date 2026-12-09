@@ -67,7 +67,7 @@
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher's menu with each account's 5-hour and weekly use.",
+    "about": "Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher's menu with each account's 5-hour and weekly use, the pointed-at account's limits beside it.",
     "regions": {
       "focus": [
         14,
@@ -113,17 +113,25 @@
   },
   {
     "name": "app-m-customize",
-    "kind": "still",
+    "kind": "seq",
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "Customize the look: Settings › Customize, the person's own styles over the app's.",
+    "fps": 30,
+    "frames": 84,
+    "about": "Customize the look: Settings › Customize as the person's own stylesheet (a warmer ink, written to ~/.sable/custom/styles.css) is saved; the app takes it at once, no reload.",
     "regions": {
       "focus": [
         260,
         122,
         920,
         656
+      ],
+      "sidebar": [
+        8,
+        8,
+        268,
+        884
       ]
     }
   },
@@ -273,9 +281,15 @@
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "Limits in view: Settings › Usage, every account's windows with their use and resets (made-up Demo accounts).",
+    "about": "Limits in view: Settings › Usage, every account's 5-hour and weekly windows with their use and resets (made-up Demo accounts under the Claude Code and Codex marks). The Activity card below reads empty: the Demo writes no transcripts to count.",
     "regions": {
       "focus": [
+        508,
+        226,
+        640,
+        282
+      ],
+      "dialog": [
         260,
         122,
         920,

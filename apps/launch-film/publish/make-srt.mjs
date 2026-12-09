@@ -64,7 +64,7 @@ const M_LAST = 2.0; // the last name holds this long before the wall
 
 const words = (text) => text.trim().split(/\s+/).filter(Boolean).length;
 /** reading time of a line in seconds; an address reads like three words */
-const need = (text) => 0.25 * (/[./]/.test(text) && !/\s/.test(text) ? 3 : words(text)) + 0.6;
+const need = (text) => 0.25 * (/\w[./]\w/.test(text) && !/\s/.test(text) ? 3 : words(text)) + 0.6;
 const sectionOf = (id) => id.split('.')[0];
 
 // ---- sync entries -------------------------------------------------------------------------------------------

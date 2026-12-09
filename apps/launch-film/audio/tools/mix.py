@@ -75,13 +75,31 @@ def thin(events, plan, tl, kicks, hits, dur):
     kick_arr = np.array(sorted(kicks)) if kicks else np.array([-99.0])
     hit_t = np.array([h[0] for h in hits]) if hits else np.array([-99.0])
     kept, dropped, last = [], [], {}
+    run_t, run_i, cell_t = {}, {}, {}
+    fade0 = float(plan['master']['fade_out'][0])
     for e in events:
         k = kinds.get(e['kind'])
         why = None
+        cells = k.get('cells') if k else None
+        if cells and 0 <= e['t'] < fade0:
+            # a burst of events of one kind (the cells of the mark lighting one after another) is a run: its first
+            # event plays the kind's sound, the later ones a cell each, no closer than cells.every
+            if e['t'] - run_t.get(e['kind'], -99) < cells['run']:
+                run_t[e['kind']] = e['t']
+                run_i[e['kind']] += 1
+                if e['t'] - cell_t[e['kind']] < cells['every']:
+                    dropped.append({**e, 'why': f"a cell within {cells['every']} s of the last"})
+                else:
+                    cell_t[e['kind']] = e['t']
+                    kept.append({**e, 'cell': run_i[e['kind']]})
+                continue
+            run_t[e['kind']], run_i[e['kind']], cell_t[e['kind']] = e['t'], 0, e['t']
         if k is None:
             why = 'unknown kind'
         elif not (0 <= e['t'] < dur - 0.6):
             why = 'outside the film'
+        elif e['t'] >= fade0:
+            why = 'in the closing fade'
         elif section_of(tl, e['t']) in k.get('skip_in', []):
             why = 'the score plays it'
         elif k.get('skip_near_score_hit') and np.abs(hit_t - e['t']).min() < th['score_hit']:
@@ -136,9 +154,18 @@ def place_fx(events, plan, pal, music, N, seed=5):
     for e in events:
         k = kinds[e['kind']]
         i = turn.get(e['kind'], 0)
-        turn[e['kind']] = i + 1
+        if not e.get('cell'):
+            turn[e['kind']] = i + 1
         name = e.get('sound') if e.get('sound') in pal else k['sounds'][i % len(k['sounds'])]
-        if k.get('pitched'):
+        if e.get('cell'):
+            c = k['cells']
+            midi = c['pitched'][min(e['cell'] - 1, len(c['pitched']) - 1)]
+            x = FX.cell(midi, seed=e['cell'])
+            x = np.stack([x, x], 1) * S.db(-1.0) / np.abs(x).max()
+            meta = FX.measure(x)
+            name = f'cell {midi}'
+            k = {**k, 'align': 'onset', 'offset_ms': 0, **{q: c[q] for q in ('bed_db', 'quiet_lufs', 'cap_dbfs')}}
+        elif k.get('pitched'):
             midi = k['pitched'][i % len(k['pitched'])]
             x = FX.blip(midi)
             x = np.stack([x, x], 1) * S.db(-1.0) / np.abs(x).max()
