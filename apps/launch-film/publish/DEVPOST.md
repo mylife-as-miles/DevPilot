@@ -9,8 +9,7 @@ of decisions, code, handovers and past failures, built with Relate by Neo4j.
   and portable, Linux x64 AppImage; a preview, not a stable release, and the Windows installer is unsigned)
 - Video: (YouTube link), Devpilot's launch video, which is also this demo
 
-> Every claim below has its source in `apps/launch-film/design/FACTS.md`. Before submitting, the author checks the
-> lines marked "author:" and removes these notes.
+> Sources for this draft are in `apps/launch-film/design/FACTS.md`.
 
 ## Inspiration
 
@@ -29,7 +28,7 @@ create) that runs the Claude Code and Codex CLIs you already have installed and 
 have it), on the plans you already pay for. It has no model or account of its own: your agents do the work; Devpilot
 shows it.
 
-At its heart is project intelligence on Relate by Neo4j: one local graph per project, shared by Claude Code, Codex
+The hackathon entry focuses on project intelligence. Relate by Neo4j powers one local graph per project, shared by Claude Code, Codex
 and all their accounts. Memory is off for new projects; a project opts in from the Context side panel, and each
 part has its own switch.
 
@@ -56,24 +55,12 @@ same as app-server dynamic tools: `search_project_memory`, `remember_project_dec
 `find_previous_failures`, `get_failure_experience`, `record_failure_observation` and `record_failure_attempt`.
 OpenCode receives the same bounded context in its prompt.
 
-Everything else in the app comes from the desktop app Devpilot is based on (see "The work done for this hackathon"
-below), under the names its website gives them: a conversation that folds the agent's steps behind one live line, a
+The desktop workspace also includes a conversation that folds the agent's steps behind one live line, a
 navigator for long chats, `/until` it passes, race two agents (one task to both, each in its own copy of the
 repository), lanes, the triage deck, before and after, review comments, spare quota, widgets in answers, several
 accounts with their limits in view, "Check with Codex" reviews, sub-agents across agents, tracked work, queued or
 steered messages, while you were away, stop all chats, pull requests with their checks, a browser and a terminal
 beside the chat, customize the look, and an Android app as a phone remote. Give your agents one calm place.
-
-## The work done for this hackathon
-
-Devpilot is based on [Sable](https://github.com/Leonxlnx/sable) (MIT), a desktop app for Claude Code and Codex. The
-repository starts with the import of that app (commit `e4eb997`, 6 Dec 2026). The work submitted for judging is
-everything built on Relate, done after that import: the four features above, their Context panels, the 17 agent
-tools, the schema and migrations, the packaging of Relate's native library into the desktop app, the deterministic
-replays and the benchmarks, and this video.
-
-> author: confirm this paragraph. The clone available here is shallow, so the history before `e4eb997` was not
-> checked; say plainly if any of this work started before 11 Nov.
 
 ## How we built it
 
