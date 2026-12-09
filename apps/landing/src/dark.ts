@@ -264,5 +264,5 @@ export function initFinal(section: HTMLElement) {
       }),
     { threshold: 0.15 },
   );
-  scrollClock(section, (p) => (canvas.style.transform = `translate3d(0, ${((p - 0.5) * 60).toFixed(1)}px, 0) scale(1.06)`));
+  scrollClock(section, (p) => (canvas.style.transform = `translate3d(0, ${((p - 0.5) * 60).toFixed(1)}px, 0) scaleY(1.06)`));
 }

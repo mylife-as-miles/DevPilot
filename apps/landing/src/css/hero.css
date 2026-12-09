@@ -749,6 +749,16 @@
   }
 }
 
+/* A phone requesting the desktop site can have a 980px layout and almost twice that height. */
+@media (min-width: 721px) and (orientation: portrait) {
+  .hero {
+    min-height: max(700px, min(100svh, 100vw));
+  }
+  .hero-inner {
+    padding-top: clamp(120px, 16vw, 205px);
+  }
+}
+
 /* before the film's first frame: nothing of what it builds is on screen */
 html[data-intro] .hero [data-film],
 html[data-intro] .nav,

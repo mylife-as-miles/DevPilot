@@ -15,11 +15,6 @@ const h = (s: string) => {
   return t.content.firstElementChild as HTMLElement;
 };
 
-const WIN_W = 1120;
-const WIN_H = 700;
-const SIDE_W = 232;
-const VIEW_W = 660;
-
 interface Scene {
   el: HTMLElement;
   extras?: HTMLElement[];
@@ -395,20 +390,14 @@ export function initTour(section: HTMLElement) {
   };
   showPalette('ember');
 
-  // fit the window to the stage
+  // Measure the layout the visitor actually sees, including the compact phone window.
   const fit = () => {
-    const r = stageBox.getBoundingClientRect();
-    // a narrow screen shows only the conversation's column (the sidebar and the margins go), so
-    // its words stay readable; VIEW_W of the window around the stage's centre fills the width
-    const crop = r.width < 720;
-    const viewW = crop ? VIEW_W : WIN_W;
-    const centre = crop ? SIDE_W + (WIN_W - SIDE_W) / 2 : WIN_W / 2;
-    const s = Math.min(r.width / viewW, r.height / WIN_H, 1.2);
-    win.style.setProperty('--s', s.toFixed(4));
-    win.style.setProperty('--dx', `${(-(centre - WIN_W / 2) * s).toFixed(1)}px`);
-    win.toggleAttribute('data-crop', crop);
+    const scale = Math.min(stageBox.clientWidth / win.offsetWidth, stageBox.clientHeight / win.offsetHeight, 1.2);
+    win.style.setProperty('--s', scale.toFixed(6));
   };
-  new ResizeObserver(fit).observe(stageBox);
+  const observer = new ResizeObserver(fit);
+  observer.observe(stageBox);
+  observer.observe(win);
   fit();
 
   const swap = veil(win.querySelector<HTMLCanvasElement>('.tw-veil')!);

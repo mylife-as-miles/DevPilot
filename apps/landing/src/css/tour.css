@@ -85,12 +85,12 @@
   opacity: 1;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px), (orientation: portrait) {
   .tour {
     height: 560vh;
   }
   .tour-stick {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
     padding-top: 78px;
     gap: 18px;
@@ -100,9 +100,10 @@
     display: grid;
     min-height: 74px;
   }
+  .tour-steps li:last-child { border-bottom: 0; }
   .tour-steps li {
     grid-area: 1 / 1;
-    border: 0 !important;
+    border: 0;
     padding: 0 0 18px 40px;
     opacity: 0;
     transform: translateY(8px);
@@ -145,8 +146,7 @@
   top: 50%;
   width: 1120px;
   height: 700px;
-  margin: -350px 0 0 -560px;
-  transform: translateX(var(--dx, 0px)) scale(var(--s, 1));
+  transform: translate(-50%, -50%) scale(var(--s, 1));
   border-radius: 14px;
   background: var(--w-shell);
   color: var(--w-text);
@@ -805,7 +805,7 @@
 .tw-phone {
   position: absolute;
   right: 64px;
-  bottom: -20px;
+  bottom: 12px;
   width: 260px;
   height: 520px;
   z-index: 8;
@@ -1123,20 +1123,49 @@
   color: var(--w-text);
 }
 
-/* a narrow screen crops the sidebar away: what stood over it moves onto the stage */
-.tour-window[data-crop] .acs {
-  left: 356px;
-}
-.tour-window[data-crop] .tw-phone {
-  right: 124px;
-}
-.tour-window[data-crop] .appear {
-  right: 128px;
-}
-@media (max-width: 720px) {
-  .tour-stage {
-    overflow: clip;
+/* Keep the chapter caption close to its window on a tall desktop-site viewport. */
+@media (min-width: 601px) and (orientation: portrait) {
+  .tour { height: calc(100vh + min(465vw, 540vh)); margin-top: 0; }
+  .tour-stick {
+    align-content: start;
+    grid-template-rows: minmax(0, min(63vw, calc(100svh - 185px))) auto;
   }
+}
+/* Desktop-site portrait has room for the whole chapter index under the app. */
+@media (min-width: 721px) and (max-aspect-ratio: 3/4) {
+  .tour-steps {
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+    column-gap: 24px;
+  }
+  .tour-steps li {
+    grid-area: auto;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+    border-top: 1px solid var(--line);
+    padding: 14px 0 14px 38px;
+  }
+  .tour-steps li::before { top: 18px; }
+  .tour-steps button { width: 100%; min-height: 32px; }
+}
+@media (min-width: 601px) and (max-width: 1100px) and (max-height: 540px) {
+  .tour-stick {
+    grid-template-columns: minmax(140px, 24%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    padding-block: 70px 12px;
+  }
+  .tour-steps { order: -1; }
+}
+
+/* On phones the stage occupies the whole window, including its composer and overlays. */
+@media (max-width: 600px) {
+  .tour-window { width: 660px; }
+  .tw-side { display: none; }
+  .tw-crumbs { margin-left: 14px; }
+  .tw-stage { left: 8px; }
+  .acs { left: 20px; }
+  .tw-phone { right: 22px; }
 }
 
 /* The memory chapter sits inside the same scaled app window as the other scenes. */
@@ -1234,13 +1263,15 @@
 }
 .mem-recall:hover { background: white; }
 .mem-recall:focus-visible { outline: 3px solid #a2e2b5; }
-.tour-window[data-crop] .mem-panel { padding: 29px; }
-.tour-window[data-crop] .mem-header b { font-size: 28px; }
-.tour-window[data-crop] .mem-node b,
-.tour-window[data-crop] .mem-recall { font-size: 24px; }
-.tour-window[data-crop] .mem-panel small { font-size: 21px; }
-.tour-window[data-crop] .mem-note p { font-size: 26px; }
-.tour-window[data-crop] .mem-recall { min-height: 92px; padding-inline: 24px; }
+@media (max-width: 600px) {
+  .mem-panel { padding: 29px; }
+  .mem-header b { font-size: 28px; }
+  .mem-node b,
+  .mem-recall { font-size: 24px; }
+  .mem-panel small { font-size: 21px; }
+  .mem-note p { font-size: 26px; }
+  .mem-recall { min-height: 92px; padding-inline: 24px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .mem-wire::after { transition: none; }
 }
