@@ -48,67 +48,67 @@ Everything the CLIs can
 do, finally in view.
 
 13
-00:00:40,300 --> 00:00:43,700
+00:00:40,350 --> 00:00:41,650
 Context, connected.
 
 14
-00:00:40,800 --> 00:00:43,700
+00:00:42,150 --> 00:00:44,700
 Relate by Neo4j,
 embedded. On your machine.
 
 15
-00:00:44,300 --> 00:00:47,246
+00:00:44,800 --> 00:00:47,350
 Why did we build it this way?
 
 16
-00:00:47,326 --> 00:00:50,272
+00:00:47,450 --> 00:00:50,000
 Claude Code records why, during the task.
 
 17
-00:00:50,352 --> 00:00:53,620
+00:00:50,100 --> 00:00:53,900
 After a restart, Codex finds
 it through checkout.ts.
 
 18
-00:00:54,300 --> 00:00:56,875
+00:00:54,150 --> 00:00:56,200
 What depends on this function?
 
 19
-00:00:56,955 --> 00:01:00,247
+00:00:56,300 --> 00:00:59,500
 Declarations, imports,
 calls, tests and Git history.
 
 20
-00:01:00,327 --> 00:01:03,620
+00:01:00,100 --> 00:01:03,900
 Follow the calls to the related tests.
 
 21
-00:01:04,300 --> 00:01:07,353
+00:01:04,150 --> 00:01:06,450
 What should the next agent know?
 
 22
-00:01:07,433 --> 00:01:10,487
+00:01:06,600 --> 00:01:11,500
 Objective, open work,
 test results, decisions.
 
 23
-00:01:10,567 --> 00:01:13,620
+00:01:11,600 --> 00:01:13,900
 An unfinished handover survives a restart.
 
 24
-00:01:14,300 --> 00:01:16,706
+00:01:14,150 --> 00:01:15,950
 Has this failed before?
 
 25
-00:01:16,786 --> 00:01:20,357
+00:01:16,100 --> 00:01:20,700
 What failed, what was tried, what passed.
 
 26
-00:01:20,437 --> 00:01:23,620
+00:01:20,800 --> 00:01:23,900
 Found before an agent investigates again.
 
 27
-00:01:24,300 --> 00:01:29,620
+00:01:25,000 --> 00:01:28,900
 One graph. Two agents. Every account.
 
 28
