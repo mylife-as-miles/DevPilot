@@ -1,5 +1,51 @@
 [
   {
+    "name": "relate-context",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "A Codex chat with the side panel on Context: Engineering experience, Intelligent handover, Codebase graph and Project memory, all from one local RelateDB graph.",
+    "regions": {
+      "rail": [
+        892,
+        8,
+        540,
+        884
+      ],
+      "failures": [
+        917,
+        96,
+        498,
+        25
+      ],
+      "handover": [
+        917,
+        143,
+        498,
+        25
+      ],
+      "codebase": [
+        917,
+        191,
+        498,
+        259
+      ],
+      "memory": [
+        917,
+        472,
+        498,
+        428
+      ],
+      "chat": [
+        284,
+        8,
+        608,
+        884
+      ]
+    }
+  },
+  {
     "name": "relate-enable",
     "kind": "seq",
     "w": 1440,
@@ -50,6 +96,82 @@
         464,
         498,
         273
+      ]
+    }
+  },
+  {
+    "name": "relate-memory",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Project memory with memories saved by both agents (a decision by Claude Code, a rule by Codex); the decision is opened with its evidence: agent, time, session, task and the commit it was made on, and the files it affects.",
+    "regions": {
+      "list": [
+        917,
+        98,
+        498,
+        549
+      ],
+      "row-decision": [
+        917,
+        513,
+        498,
+        134
+      ],
+      "row-rule": [
+        917,
+        237,
+        498,
+        134
+      ],
+      "detail": [
+        917,
+        657,
+        498,
+        243
+      ],
+      "provenance": [
+        917,
+        837,
+        498,
+        63
+      ],
+      "rail": [
+        892,
+        8,
+        540,
+        884
+      ]
+    }
+  },
+  {
+    "name": "relate-memory-search",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 115,
+    "about": "A search typed into project memory (\"discount\"): RelateDB returns the memories that match, the rounding rule Codex saved first.",
+    "regions": {
+      "field": [
+        917,
+        187,
+        498,
+        29
+      ],
+      "results": [
+        917,
+        324,
+        498,
+        134
+      ],
+      "panel": [
+        917,
+        98,
+        498,
+        361
       ]
     }
   },
@@ -206,6 +328,168 @@
         0,
         498,
         900
+      ]
+    }
+  },
+  {
+    "name": "relate-handover",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Intelligent handover: the active task with its requirement, and the checkpoint Claude Code's turn left (outstanding work from its todos, the passing test run as verification evidence, the observed edit).",
+    "regions": {
+      "panel": [
+        917,
+        98,
+        498,
+        754
+      ],
+      "task": [
+        917,
+        132,
+        498,
+        297
+      ],
+      "checkpoint": [
+        917,
+        436,
+        498,
+        392
+      ],
+      "rail": [
+        892,
+        8,
+        540,
+        884
+      ]
+    }
+  },
+  {
+    "name": "relate-handover-preview",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The continuation preview after switching the chat from Claude Code to Codex: what Codex will receive with the next message (the objective and requirement, workspace, relevant project memories and code references from the graph).",
+    "regions": {
+      "preview": [
+        925,
+        153,
+        482,
+        517
+      ],
+      "panel": [
+        917,
+        98,
+        498,
+        612
+      ],
+      "rail": [
+        892,
+        8,
+        540,
+        884
+      ]
+    }
+  },
+  {
+    "name": "relate-handover-continue",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 88,
+    "about": "Codex continues the task in the same chat after the switch: the message goes with the handover package, the panel records the delivered receipt, and Codex's reply lands (a test for the v1 discount, run for real).",
+    "regions": {
+      "chat": [
+        284,
+        8,
+        608,
+        884
+      ],
+      "panel": [
+        917,
+        98,
+        498,
+        210
+      ],
+      "rail": [
+        892,
+        8,
+        540,
+        884
+      ]
+    }
+  },
+  {
+    "name": "relate-failures",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Engineering experience: a recorded failure (the discount test, its command and exit 1, observed in a Codex chat), the attempt that fixed it and the later passing run that verified it.",
+    "regions": {
+      "panel": [
+        917,
+        0,
+        498,
+        557
+      ],
+      "failure": [
+        925,
+        106,
+        482,
+        17
+      ],
+      "fix": [
+        925,
+        129,
+        482,
+        35
+      ],
+      "observations": [
+        925,
+        193,
+        482,
+        308
+      ],
+      "rail": [
+        892,
+        8,
+        540,
+        884
+      ]
+    }
+  },
+  {
+    "name": "relate-failures-search",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 136,
+    "about": "In a later Claude Code chat, a search of engineering experience for \"discount\" finds the failure Codex hit and fixed, and opens it.",
+    "regions": {
+      "field": [
+        917,
+        0,
+        498,
+        0
+      ],
+      "results": [
+        917,
+        35,
+        498,
+        56
+      ],
+      "panel": [
+        917,
+        0,
+        498,
+        557
       ]
     }
   }

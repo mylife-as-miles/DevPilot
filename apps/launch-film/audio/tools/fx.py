@@ -68,10 +68,35 @@ def finish_take(x):
     return S.fade(x, 0.002, 0.15)
 
 
+OCTAVES = [63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+
+
+def band_of(x):
+    """the octave band (centre Hz) that holds most of a sound's energy"""
+    m = np.asarray(x, np.float64)
+    m = m.mean(1) if m.ndim == 2 else m
+    spec = np.abs(np.fft.rfft(m, n=max(len(m), 8192))) ** 2
+    f = np.fft.rfftfreq(max(len(m), 8192), 1 / SR)
+    e = [spec[(f >= c / np.sqrt(2)) & (f < c * np.sqrt(2))].sum() for c in OCTAVES]
+    return OCTAVES[int(np.argmax(e))]
+
+
+def band_level(x, centre, w=None):
+    """the loudest 50 ms of a sound in one octave band, as dB of mean square (both channels)"""
+    y = S.biquad(np.asarray(x, np.float64), 'bp', centre, 1.41)
+    z = (y ** 2).sum(1) if y.ndim == 2 else 2 * y ** 2
+    w = w or S.n(0.05)
+    if len(z) < w:
+        return 10 * np.log10(z.sum() / w + 1e-20)
+    c = np.concatenate([[0.0], np.cumsum(z)])
+    return float(10 * np.log10(((c[w:] - c[:-w]) / w).max() + 1e-20))
+
+
 def measure(x):
     x = np.asarray(x, np.float64)
     if x.ndim == 1:
         x = np.stack([x, x], 1)
+    band = band_of(x)
     z = (S.kweight(x) ** 2).sum(1)
     w = S.n(0.05)
     c = np.concatenate([[0.0], np.cumsum(z)])
@@ -86,7 +111,8 @@ def measure(x):
     return {'onset_s': round(float(on[0] / SR) if len(on) else 0.0, 4),
             'peak_s': round(float((i + w / 2) / SR), 4),
             'l50': round(float(-0.691 + 10 * np.log10(lv.max() + 1e-20)), 2),
-            'peak_db': round(S.todb(env.max()), 2), 'dur_s': round(len(x) / SR, 4)}
+            'peak_db': round(S.todb(env.max()), 2), 'dur_s': round(len(x) / SR, 4),
+            'band': band, 'band_l50': round(band_level(x, band), 2)}
 
 
 def render_one(name, spec):

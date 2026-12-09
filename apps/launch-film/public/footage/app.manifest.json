@@ -1,1 +1,102 @@
-[]
+[
+  {
+    "name": "app-home",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Home: the dither field, the composer on relay-api, the sidebar with a project of two folders and a few chats (Demo agent as Claude Code and Codex).",
+    "regions": {
+      "composer": [
+        478,
+        404,
+        760,
+        112
+      ],
+      "sidebar": [
+        8,
+        8,
+        268,
+        884
+      ],
+      "send": [
+        1198,
+        476,
+        40,
+        40
+      ],
+      "mark": [
+        840,
+        271,
+        36,
+        41
+      ]
+    }
+  },
+  {
+    "name": "app-send",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 106,
+    "about": "The send: the signal leaves the key and home hands over to the chat.",
+    "regions": {
+      "composer": [
+        478,
+        404,
+        760,
+        112
+      ],
+      "send": [
+        1198,
+        476,
+        40,
+        40
+      ]
+    }
+  },
+  {
+    "name": "app-turn",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 240,
+    "about": "A live turn of the Demo agent (as Claude Code) refactoring session expiry: the live line, checkpoints folding.",
+    "regions": {
+      "timeline": [
+        285,
+        53,
+        1146,
+        808
+      ],
+      "live": [
+        470,
+        12,
+        161,
+        26
+      ]
+    }
+  },
+  {
+    "name": "app-type",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 120,
+    "about": "Typing \"Refactor session expiry so it is enforced in one place and tested\" into the composer on home.",
+    "regions": {
+      "composer": [
+        478,
+        404,
+        760,
+        112
+      ]
+    }
+  }
+]

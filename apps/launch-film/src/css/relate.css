@@ -1,0 +1,36 @@
+/* The Relate part (40 to 90 s): the one graph, the app's captures floating over it, captions.
+   Monochrome; colour only in the field and the agent dots. Nothing transitions: every frame is written by the film. */
+
+.rel-layer { position: absolute; inset: 0; }
+.rel-field { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; image-rendering: pixelated; }
+
+/* the app's window round the graph, on paper (42 s) */
+.rel-window {
+  position: absolute; left: 0; top: 0; border-radius: 16px; pointer-events: none;
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.25), 0 30px 80px -20px rgb(0 0 0 / 0.45), 0 80px 160px -40px rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.09);
+}
+.rel-chrome { position: absolute; left: 0; top: 0; height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; color: var(--ivory-3); }
+.rel-chrome .mark { width: 14px; height: 14px; display: block; color: var(--ivory-2); }
+.rel-chrome .ctl { display: flex; gap: 26px; }
+.rel-chrome .ctl svg { width: 12px; height: 12px; display: block; }
+
+/* captions: the film's voice, a little larger than the stage's default */
+.rcap { font-size: 40px; font-weight: 620; letter-spacing: -0.022em; color: var(--ivory); }
+.rcap.big { font-size: 60px; font-weight: 640; letter-spacing: -0.034em; }
+.rcap.paper { color: var(--paper-ink); }
+.rcap.hero { font-size: 72px; font-weight: 650; letter-spacing: -0.04em; }
+
+/* a capture of the app floating over the graph */
+.rcard { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.rcard-shade {
+  position: absolute; inset: 0; border-radius: 14px;
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.45), 0 30px 80px -20px rgb(0 0 0 / 0.75), 0 80px 160px -40px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.11);
+}
+.rcard-win { position: absolute; inset: 0; overflow: hidden; border-radius: 14px; background: var(--shell); }
+.rcard-veil { position: absolute; left: 0; top: 0; }
+
+/* code shown as code: the real Cypher of the retrieval path */
+.rel-code {
+  position: absolute; font: 450 22px/1.35 var(--mono); color: var(--ivory-2); white-space: nowrap; letter-spacing: -0.01em;
+}
+.rel-code b { font-weight: 500; color: var(--ivory); }

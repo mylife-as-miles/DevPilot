@@ -454,7 +454,7 @@ def arrange(sc, tl, sync):
         else:
             rise = t1 - 0.25
             sc.texture('riser', rise, -6, 'peak', cut=rise, fin=0.6, fout=0.012, hp=250)
-            sc.roll(t1 - 2.0, rise, 0.2, 0.95, rate0=BEAT / 2, rate1=STEP / 2)
+            sc.roll(t1 - 2.0, rise, 0.18, 0.8, rate0=BEAT / 2, rate1=STEP / 2)
             sc.stop(rise, t1)
 
     # graph: the peak; the lead plays the five things as one line

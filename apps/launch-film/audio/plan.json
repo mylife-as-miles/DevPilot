@@ -23,7 +23,7 @@
     "gains": {
       "kick": 0,
       "clap": -5,
-      "hats": -11,
+      "hats": -7,
       "perc": -11,
       "bass": -3,
       "pad": -5,
@@ -186,7 +186,7 @@
     }
   },
   "fx": {
-    "about": "Effects for the scenes' sync points, read fresh from the sync files on every mix. Each kind has its sounds (taken in turn), where it lines up (onset: the sound starts on t; peak: its loudest 50 ms lands on t), bed_db (its loudest 50 ms this many dB over the music's median 50 ms level in the second before it; quiet_lufs where there is no music), a cap (its sample peak never over cap_dbfs before the master) and min_gap (seconds since the last of its own kind). thin.gap: no two effects closer than this; the higher priority stays. skip: kinds the score already plays near its own hits (seconds).",
+    "about": "Effects for the scenes' sync points, read fresh from the sync files on every mix. Each kind has its sounds (taken in turn), where it lines up (onset: the sound starts on t; peak: its loudest 50 ms lands on t; offset_ms moves it), bed_db (the effect's loudest 50 ms in its own octave band stands this many dB over the median 50 ms level of the music in that band over the second before it; quiet_lufs where there is no music), cap_dbfs (its sample peak never above this, before the master's gain of about -6 dB) and min_gap (seconds since the last of its own kind). thin.gap: no two effects closer than this, the higher priority stays. skip_near_score_hit / skip_on_kick / skip_in: where the score already plays it (thin.score_hit and thin.kick seconds). pitched: notes (MIDI) a node's blip takes in turn, in the score's key.",
     "sync": [
       "design/sync-story.json",
       "design/sync-relate.json"
@@ -202,9 +202,9 @@
           "subdrop"
         ],
         "align": "onset",
-        "bed_db": 4,
+        "bed_db": 6,
         "quiet_lufs": -22,
-        "cap_dbfs": -8,
+        "cap_dbfs": -6,
         "min_gap": 2.0,
         "priority": 9,
         "skip_near_score_hit": true
@@ -216,9 +216,9 @@
         ],
         "align": "peak",
         "offset_ms": 40,
-        "bed_db": 5,
+        "bed_db": 6,
         "quiet_lufs": -22,
-        "cap_dbfs": -8,
+        "cap_dbfs": -6,
         "min_gap": 1.0,
         "priority": 8,
         "skip_near_score_hit": true
@@ -229,9 +229,9 @@
           "shimmer_take"
         ],
         "align": "onset",
-        "bed_db": 1,
+        "bed_db": 3,
         "quiet_lufs": -30,
-        "cap_dbfs": -16,
+        "cap_dbfs": -10,
         "min_gap": 1.5,
         "priority": 7
       },
@@ -241,21 +241,21 @@
           "swish"
         ],
         "align": "peak",
-        "bed_db": 1,
+        "bed_db": 3,
         "quiet_lufs": -30,
-        "cap_dbfs": -14,
+        "cap_dbfs": -10,
         "min_gap": 0.6,
         "priority": 6
       },
       "hairline": {
         "sounds": [
           "hair",
-          "glide"
+          "bright"
         ],
         "align": "onset",
-        "bed_db": -1,
+        "bed_db": 2,
         "quiet_lufs": -33,
-        "cap_dbfs": -20,
+        "cap_dbfs": -14,
         "min_gap": 0.25,
         "priority": 5
       },
@@ -264,9 +264,9 @@
           "blip"
         ],
         "align": "onset",
-        "bed_db": 0,
+        "bed_db": 4,
         "quiet_lufs": -32,
-        "cap_dbfs": -18,
+        "cap_dbfs": -12,
         "min_gap": 0.18,
         "priority": 4,
         "pitched": [
@@ -286,9 +286,9 @@
           "tick_soft"
         ],
         "align": "onset",
-        "bed_db": -1,
+        "bed_db": 3,
         "quiet_lufs": -34,
-        "cap_dbfs": -20,
+        "cap_dbfs": -12,
         "min_gap": 0.35,
         "priority": 3
       },
@@ -298,9 +298,9 @@
           "domino"
         ],
         "align": "onset",
-        "bed_db": -2,
+        "bed_db": 2,
         "quiet_lufs": -35,
-        "cap_dbfs": -22,
+        "cap_dbfs": -14,
         "min_gap": 0.2,
         "priority": 2
       },
@@ -309,9 +309,9 @@
           "flick"
         ],
         "align": "peak",
-        "bed_db": -4,
+        "bed_db": 0,
         "quiet_lufs": -36,
-        "cap_dbfs": -24,
+        "cap_dbfs": -16,
         "min_gap": 0.9,
         "priority": 1,
         "skip_on_kick": true
@@ -357,12 +357,6 @@
           "seed": 3
         }
       },
-      "glide": {
-        "source": "earshot",
-        "sound": "swipe/glide",
-        "dur": 0.5,
-        "apex": 0.2
-      },
       "blip": {
         "source": "synth",
         "sound": "blip",
@@ -392,6 +386,10 @@
       "flick": {
         "source": "earshot",
         "sound": "swish/flick"
+      },
+      "bright": {
+        "source": "earshot",
+        "sound": "swish/bright"
       }
     }
   }

@@ -36,11 +36,11 @@ SR = S.SR
 
 # ── sync ──
 
-def read_sync(plan):
+def read_sync(plan, files=None):
     """every event of every sync file, fresh, with the file it came from; bad rows are reported and skipped"""
     events, notes = [], []
-    for rel in plan['fx'].get('sync', []):
-        path = os.path.join(FILM, rel)
+    for rel in files or plan['fx'].get('sync', []):
+        path = rel if os.path.isabs(rel) else os.path.join(FILM, rel)
         if not os.path.exists(path):
             notes.append(f'{rel}: not there yet')
             continue
@@ -111,22 +111,19 @@ def thin(events, plan, tl, kicks, hits, dur):
     return out, dropped
 
 
-def bed_level(music, t):
-    """the music's median 50 ms K-weighted level over the second before t (None: no music there)"""
+def bed_level(music, t, centre):
+    """the music in the effect's own octave band: the median of its 50 ms levels over the second before t, as dB of
+    mean square (None: next to nothing there, so the effect takes its quiet level)"""
     b, e = S.n(max(0.0, t - 1.0)), S.n(max(0.0, t))
     seg = music[b:e]
     w = S.n(0.05)
     k = len(seg) // w
     if k < 1:
         return None
-    z = (S.kweight(seg) ** 2).sum(1)[: k * w].reshape(k, w).mean(1)
-    lv = float(-0.691 + 10 * np.log10(np.median(z) + 1e-24))
-    return None if lv < -50 else lv
-
-
-def over_bed(bed_db):
-    """the effect's own level for the sum of effect and bed to stand bed_db over the bed (powers add)"""
-    return float(10 * np.log10(max(10 ** (bed_db / 10) - 1.0, 1e-3))) if bed_db > 0 else float(bed_db)
+    y = S.biquad(seg, 'bp', centre, 1.41)
+    z = (y ** 2).sum(1)[: k * w].reshape(k, w).mean(1)
+    lv = float(10 * np.log10(np.median(z) + 1e-24))
+    return None if lv < -62 else lv
 
 
 def place_fx(events, plan, pal, music, N, seed=5):
@@ -156,16 +153,19 @@ def place_fx(events, plan, pal, music, N, seed=5):
             x, meta = files[name], pal[name]
         align = k.get('align', 'onset')
         start = e['t'] + float(k.get('offset_ms', 0)) / 1000 - (meta['peak_s'] if align == 'peak' else meta['onset_s'])
-        bed = bed_level(music, e['t'])
-        target = (bed + over_bed(k['bed_db'])) if bed is not None else k['quiet_lufs']
-        g = target - meta['l50'] + float(e.get('gain', 0))
+        band = meta.get('band') or FX.band_of(x)
+        own = meta.get('band_l50') if meta.get('band_l50') is not None else FX.band_level(x, band)
+        bed = bed_level(music, e['t'], band)
+        g = (bed + k['bed_db'] - own) if bed is not None else (k['quiet_lufs'] - meta['l50'])
+        g += float(e.get('gain', 0))
         g = min(g, k['cap_dbfs'] - meta['peak_db'])
         pan = (float(e['x']) / 1920 * 2 - 1) * 0.6 if 'x' in e else float(rng.uniform(-0.2, 0.2))
         a = (pan + 1) * np.pi / 4
         y = x * np.array([np.cos(a), np.sin(a)]) * np.sqrt(2)
         S.add(bus, y, start, S.db(g))
         rows.append({'t': round(e['t'], 3), 'kind': e['kind'], 'sound': name, 'start': round(start, 4),
-                     'gain_db': round(g, 2), 'bed_lufs': None if bed is None else round(bed, 1),
+                     'gain_db': round(g, 2), 'band_hz': band, 'bed_band_db': None if bed is None else round(bed, 1),
+                     'capped': bool(g >= k['cap_dbfs'] - meta['peak_db'] - 1e-6),
                      'pan': round(pan, 2), 'src': e['src'], 'about': e.get('about', '')})
     return bus, rows
 
@@ -283,11 +283,12 @@ def main():
     ap.add_argument('--stems', action='store_true')
     ap.add_argument('--picture', action='store_true')
     ap.add_argument('--no-fx', action='store_true', help='the music alone (for checks)')
+    ap.add_argument('--sync', default='', help='comma-separated sync files instead of plan.json fx.sync (tests)')
     a = ap.parse_args()
     t_start = time.time()
     import soundfile as sf
     plan = json.load(open(os.path.join(AUDIO, 'plan.json')))
-    events, notes = read_sync(plan)
+    events, notes = read_sync(plan, [f for f in a.sync.split(',') if f] or None)
     sc, tl = SC.render(plan, events)
     dur = float(plan['master']['dur'])
     if abs(dur - float(tl['dur'])) > 1e-6:
