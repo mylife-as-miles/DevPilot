@@ -838,7 +838,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 111,
+    "frames": 120,
     "about": "The send: the signal leaves the key, home hands over to the chat, the live line says Thinking.",
     "regions": {
       "composer": [
@@ -873,7 +873,7 @@
       ],
       "live": [
         478,
-        366,
+        431,
         760,
         28
       ],
@@ -922,7 +922,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 78,
+    "frames": 79,
     "about": "Typing \"Refactor session expiry and test it\" into the composer on home (Demo agent as Claude Code, relay-api).",
     "regions": {
       "composer": [
