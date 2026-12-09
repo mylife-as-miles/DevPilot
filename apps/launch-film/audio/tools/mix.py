@@ -75,7 +75,7 @@ def thin(events, plan, tl, kicks, hits, dur):
     kick_arr = np.array(sorted(kicks)) if kicks else np.array([-99.0])
     hit_t = np.array([h[0] for h in hits]) if hits else np.array([-99.0])
     kept, dropped, last = [], [], {}
-    run_t, run_i, cell_t = {}, {}, {}
+    run_t, run_i, cell_t, run_n = {}, {}, {}, {}
     fade0 = float(plan['master']['fade_out'][0])
     for e in events:
         k = kinds.get(e['kind'])
@@ -91,9 +91,10 @@ def thin(events, plan, tl, kicks, hits, dur):
                     dropped.append({**e, 'why': f"a cell within {cells['every']} s of the last"})
                 else:
                     cell_t[e['kind']] = e['t']
-                    kept.append({**e, 'cell': run_i[e['kind']]})
+                    run_n[e['kind']] += 1
+                    kept.append({**e, 'cell': run_n[e['kind']]})
                 continue
-            run_t[e['kind']], run_i[e['kind']], cell_t[e['kind']] = e['t'], 0, e['t']
+            run_t[e['kind']], run_i[e['kind']], cell_t[e['kind']], run_n[e['kind']] = e['t'], 0, e['t'], 0
         if k is None:
             why = 'unknown kind'
         elif not (0 <= e['t'] < dur - 0.6):
@@ -254,6 +255,21 @@ def ride(sc, plan):
 
 
 
+def stop_gate(sc, plan):
+    """the effects respect the score's stops too: from fx.stop_grace s into a stop to its end they are silent (the
+    grace lets a tick placed just before the stop finish); a 6 ms fade in and out"""
+    g = np.ones(sc.N)
+    grace, f = float(plan['fx'].get('stop_grace', 0.05)), S.n(0.006)
+    for t0, t1 in sc.stops:
+        i, j = S.n(t0 + grace), S.n(t1)
+        if j - i <= 2 * f:
+            continue
+        g[i:j] = 0
+        g[i:i + f] = np.linspace(1, 0, f)
+        g[j - f:j] = np.linspace(0, 1, f)
+    return g
+
+
 # ── master ──
 
 def master(x, plan):
@@ -330,6 +346,7 @@ def main():
     fxbus, rows = place_fx([] if a.no_fx else kept, plan, pal, music, sc.N)
     if np.any(fxbus):
         fxbus = fxbus + 0.18 * S.convolve(S.biquad(fxbus, 'hp', 300), S.room_ir(rt60=1.2, seed=12))
+        fxbus = fxbus * stop_gate(sc, plan)[:, None]
     mix = music + fxbus
     y, rep = master(mix, plan)
     os.makedirs(OUT, exist_ok=True)

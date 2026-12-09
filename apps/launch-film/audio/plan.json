@@ -415,6 +415,7 @@
         "source": "earshot",
         "sound": "swish/bright"
       }
-    }
+    },
+    "stop_grace": 0.05
   }
 }
