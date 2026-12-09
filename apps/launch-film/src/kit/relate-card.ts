@@ -37,6 +37,8 @@ export interface CardSpec {
   ground?: string;
   /** a slight turn in space, degrees about y */
   tilt?: readonly Key[];
+  /** the edge fades in window px: top, bottom, left, right */
+  fade?: [number, number, number, number];
 }
 
 export interface Card {
@@ -68,6 +70,20 @@ export function card(s: SceneCtx, spec: CardSpec, parent: HTMLElement = s.root):
   c.el.style.left = '0';
   c.el.style.top = '0';
   win.append(c.el);
+  // where the window shows less than the capture, its edges fade into the panel's ground, so a push-in reads as
+  // a camera's framing and no row stands cut at the window's edge
+  // top, bottom, left, right: the left is narrow, as the panel's words start 25 px into the rail; a view that
+  // starts on the rail's own ground (x 905) keeps it over empty ground
+  const FADE = spec.fade ?? [44, 44, 12, 32];
+  const ground = spec.ground ?? '#0c0c0e';
+  const fades = (['top', 'bottom', 'left', 'right'] as const).map((side, i) => {
+    const f = document.createElement('div');
+    f.className = 'rcard-fade';
+    const vertical = side === 'top' || side === 'bottom';
+    Object.assign(f.style, { position: 'absolute', pointerEvents: 'none', [side]: '0', [vertical ? 'left' : 'top']: '0', [vertical ? 'width' : 'height']: '100%', [vertical ? 'height' : 'width']: `${FADE[i]}px`, background: `linear-gradient(to ${{ top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[side]}, ${ground}, ${ground}00)`, opacity: '0' });
+    win.append(f);
+    return f;
+  });
   const veil = document.createElement('canvas');
   veil.className = 'rcard-veil';
   // the veil at the largest size the window takes
@@ -136,6 +152,12 @@ export function card(s: SceneCtx, spec: CardSpec, parent: HTMLElement = s.root):
     shade.style.opacity = String(Math.round(u * 1000) / 1000);
     const { k, cx, cy } = place(t);
     c.el.style.transform = `translate3d(${(-cx * k).toFixed(2)}px, ${(-cy * k).toFixed(2)}px, 0) scale(${k.toFixed(5)})`;
+    // each edge fades by how much of the capture lies beyond it (none where the window meets the capture's edge)
+    const beyond = [cy * k, (ch - cy - bh / k) * k, cx * k, (cw - cx - bw / k) * k];
+    fades.forEach((f, i) => {
+      const o = (Math.round(clamp(beyond[i] / FADE[i], 0, 1) * 100) / 100).toString();
+      if (f.style.opacity !== o) f.style.opacity = o;
+    });
     c.at(Math.max(0, (t - spec.at) * (spec.play?.speed ?? 1) + (spec.play?.from ?? 0)));
     // the veil: cells of the ground that clear in a ragged dither front (only while it moves)
     const vu = u >= 1 ? 1 : u;

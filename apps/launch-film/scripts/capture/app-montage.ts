@@ -250,11 +250,11 @@ async function desk() {
     await sleep(1200);
     await app.app.call('phone.setEnabled', { on: true }).catch((e: Error) => console.warn('  phone.setEnabled', e.message));
     await sleep(800);
-    await app.app.call('phone.pair', {}).catch((e: Error) => console.warn('  phone.pair', e.message));
+    // no pairing code: its link and its QR code both read sable://, the upstream name the film never shows
     await evalJs(page, `sable.actions.openSettings('phone');`);
     await sleep(1800);
     await look(page, 'phone', '[role=dialog]', 12);
-    await stillShot(c, 'app-m-phone', 'Phone remote (fallback: the phone app\'s web build cannot be built here): Settings › Phone with phone access on and the one-time pairing code.', { focus: '.phone-pair, [role=dialog]', qr: '.phone-qr' });
+    await stillShot(c, 'app-m-phone', 'Phone remote (fallback: the phone app\'s web build cannot be built here): Settings › Phone with phone access on, before a pairing code is asked for.', { focus: '[role=dialog]' });
     await app.app.call('phone.pair', { cancel: true }).catch(() => {});
     await app.app.call('phone.setEnabled', { on: false }).catch(() => {});
   } finally {

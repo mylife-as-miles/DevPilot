@@ -49,7 +49,7 @@
   {"t":22,"kind":"impact","about":"the app window lands on the field"},
   {"t":24,"kind":"cut","about":"app-type"},
   {"t":26,"kind":"cut","about":"app-send"},
-  {"t":26.25,"kind":"impact","about":"the send: signal leaves the key (moment set by the capture; check against app-send)"},
+  {"t":26.31,"kind":"impact","about":"the send: signal leaves the key (app-send frame 15, 0.50 s, played at 1.6x from 26.0)"},
   {"t":28,"kind":"cut","about":"app-turn"},
   {"t":28.5,"kind":"caption","about":"app.2","t1":31.6},
   {"t":32,"kind":"cut","about":"app-done"},

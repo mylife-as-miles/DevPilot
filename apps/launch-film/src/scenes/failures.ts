@@ -16,6 +16,9 @@ import { T } from '../kit/relate-world';
 
 const F = T.failures;
 const BOX: [number, number, number, number] = [1000, 150, 860, 640];
+/** the key lines the cards push in on (capture CSS px): failed, the verified attempt, passed; then the search's find */
+const EPISODE: [number, number, number, number] = [905, 395, 392, 225];
+const FOUND: [number, number, number, number] = [905, 200, 392, 170];
 
 export function build(s: SceneCtx) {
   const L = links(s);
@@ -26,9 +29,9 @@ export function build(s: SceneCtx) {
     out: F.cardOut,
     from: [0, 0.5],
     box: [[F.card, BOX]],
-    view: [[F.card, [917, 96, 498, 400]]],
+    view: [[F.card, [905, 96, 510, 400]], [F.card + 0.8, EPISODE, 'settle']],
   });
-  L.add({ node: 'ep', card: episode, region: [917, 96, 498, 400], at: F.card + 0.2, out: F.cardOut });
+  L.add({ node: 'ep', card: episode, region: EPISODE, at: F.card + 0.2, out: F.cardOut });
   sync(F.card, 'cut', 'Capture: the episode (failed, the verified attempt, passed)');
 
   const search = card(s, {
@@ -38,10 +41,10 @@ export function build(s: SceneCtx) {
     cut: 'out',
     from: [0, 0.5],
     box: [[F.card2, BOX]],
-    view: [[F.card2, [917, 0, 498, 380]]],
+    view: [[F.card2, [905, 0, 510, 380]], [F.card2 + 0.45, FOUND, 'settle']],
     play: { from: 2.3 },
   });
-  L.add({ node: 's6', card: search, region: [917, 0, 498, 120], at: F.card2 + 0.3, out: s.t1 });
+  L.add({ node: 's6', card: search, region: FOUND, at: F.card2 + 0.3, out: s.t1 });
   sync(F.card2, 'cut', 'Capture: the later Claude Code chat finds the failure Codex hit and fixed');
 
   const at1 = s.t0 + 0.15;

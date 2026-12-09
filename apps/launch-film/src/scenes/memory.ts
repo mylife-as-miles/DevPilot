@@ -24,7 +24,18 @@ import { T } from '../kit/relate-world';
 const M = T.memory;
 
 const RIGHT: [number, number, number, number] = [1150, 180, 710, 580];
+/**
+ * The key lines each card pushes in on (capture CSS px): the app's 13 px words read 26 px at 1080p, about 14 px on a
+ * phone; the panel is shown whole first.
+ */
+const SAVED_ROW: [number, number, number, number] = [905, 462, 352, 140];
+const DELIVERED_ROW: [number, number, number, number] = [905, 262, 352, 125];
+const EVIDENCE: [number, number, number, number] = [905, 727, 352, 130];
+/** the save plays at half speed from 1.4 s: the decision lands at 46.97 and the window leaves before the second memory (2.2 s) pushes it down */
+const SAVE_OUT = M.save + 1.6;
 const LEFT: [number, number, number, number] = [60, 170, 700, 560];
+/** the rows' second lines run past these narrow views: a wider fade on the right lets them dissolve, not stop */
+const WIDE: [number, number, number, number] = [44, 44, 12, 72];
 
 export function build(s: SceneCtx) {
   const { film } = s;
@@ -34,13 +45,14 @@ export function build(s: SceneCtx) {
   const save = card(s, {
     name: 'relate-memory-save',
     at: M.save,
-    out: M.saveOut,
+    out: SAVE_OUT,
     from: [0, 0.5],
     box: [[M.save, RIGHT]],
-    view: [[M.save, [917, 330, 498, 407]], [M.save + 0.55, 'list', 'settle']],
-    play: { from: 1.05 },
+    view: [[M.save, [905, 330, 510, 407]], [M.save + 0.45, [905, 440, 510, 180], 'settle'], [M.save + 0.75, SAVED_ROW, 'settle']],
+    play: { from: 1.4, speed: 0.5 },
+    fade: WIDE,
   });
-  L.add({ node: 'm1', card: save, region: 'list', at: M.save + 0.25, out: M.saveOut });
+  L.add({ node: 'm1', card: save, region: SAVED_ROW, at: M.save + 0.25, out: SAVE_OUT });
   sync(M.save, 'cut', 'Capture: Claude Code saves the decision; the row arrives in Project memory');
 
   // the fresh Codex chat with what it received with its first message
@@ -51,9 +63,10 @@ export function build(s: SceneCtx) {
     cut: 'out',
     from: [1, 0.5],
     box: [[M.card2, LEFT]],
-    view: [[M.card2, 'delivered']],
+    view: [[M.card2, 'delivered'], [M.card2 + 0.45, DELIVERED_ROW, 'settle']],
+    fade: WIDE,
   });
-  L.add({ node: 's2', card: delivered, region: 'delivered', at: M.card2 + 0.15, out: M.inspect });
+  L.add({ node: 's2', card: delivered, region: DELIVERED_ROW, at: M.card2 + 0.15, out: M.inspect });
   sync(M.card2, 'cut', 'Capture: the fresh Codex chat, the decision delivered with its first message');
 
   // the source, inspected: the decision opened with its evidence (agent, session, time)
@@ -63,9 +76,10 @@ export function build(s: SceneCtx) {
     out: s.t1,
     cut: true,
     box: [[M.inspect, RIGHT]],
-    view: [[M.inspect, 'detail'], [M.inspect + 0.5, 'detail'], [M.inspect + 0.9, 'provenance', 'settle']],
+    view: [[M.inspect, 'detail'], [M.inspect + 0.5, 'detail'], [M.inspect + 0.9, EVIDENCE, 'settle']],
+    fade: WIDE,
   });
-  L.add({ node: 's1', card: detail, region: 'provenance', at: M.inspect + 0.5, out: s.t1 });
+  L.add({ node: 's1', card: detail, region: EVIDENCE, at: M.inspect + 0.5, out: s.t1 });
   sync(M.inspect, 'cut', 'Hard cut: the decision opened, its evidence names the source session');
 
   // the real retrieval path, once, lit as the lookup walks it (SCHEMA.md, the actual Cypher)

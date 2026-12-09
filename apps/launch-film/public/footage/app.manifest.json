@@ -168,7 +168,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 70,
+    "frames": 90,
     "about": "Before and after: the Demo agent (as Claude Code) restyled a real local page; Devpilot captured it headless before the first edit and after the turn, outlined what changed, and the slider compares them.",
     "regions": {
       "focus": [
@@ -321,19 +321,13 @@
     "w": 1440,
     "h": 900,
     "scale": 2,
-    "about": "Phone remote (fallback: the phone app's web build cannot be built here): Settings › Phone with phone access on and the one-time pairing code.",
+    "about": "Phone remote (fallback: the phone app's web build cannot be built here): Settings › Phone with phone access on, before a pairing code is asked for.",
     "regions": {
       "focus": [
         260,
         122,
         920,
         656
-      ],
-      "qr": [
-        525,
-        380,
-        176,
-        176
       ]
     }
   },

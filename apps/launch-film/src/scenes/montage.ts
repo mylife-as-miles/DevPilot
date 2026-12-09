@@ -38,7 +38,18 @@ const RING = { cx: 960, cy: 905, rx: 1000, ry: 95 };
 const TILE = 80;
 
 /** the part of a capture a window shows: its `focus` region with a margin, grown to the window's shape */
-function framing(c: Clip) {
+/**
+ * Exact frames (x, y, width; the height is the window's aspect) where the manifest's focus would show a lane's
+ * branch name: `sable/...` is the upstream's name, so the race and the lanes are framed below their lane lines.
+ */
+const FRAME: Record<string, [number, number, number]> = {
+  'app-m-race': [304, 210, 1104],
+  'app-m-lanes': [290, 175, 1150],
+};
+
+function framing(c: Clip, name = '') {
+  const f = FRAME[name];
+  if (f) return { x: f[0], y: f[1], k: WIN[0] / f[2] };
   const r = regionOr(c, 'focus', [0, 0, 1440, 900]);
   const pad = Math.min(r[2], r[3]) * 0.06;
   const asp = WIN[0] / WIN[1];
@@ -147,7 +158,7 @@ export function build(s: SceneCtx) {
   // ── the windows ──
   slots.forEach((sl, i) => {
     const c = clip(`app-m-${sl.id}`);
-    const fr = framing(c);
+    const fr = framing(c, `app-m-${sl.id}`);
     const card = el('div', 'm-card', cards);
     card.style.width = `${WIN[0]}px`;
     card.style.height = `${WIN[1]}px`;
