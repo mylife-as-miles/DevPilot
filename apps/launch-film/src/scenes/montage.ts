@@ -5,8 +5,9 @@
  * do, finally in view." and the three after it), and under each its features as floating windows in
  * three lanes. A window lands on a beat in the next lane, replacing the oldest, so three stand at once
  * and every label holds at least two seconds; the windows of a chapter that has ended step back a
- * little. Below, a ring of the website's own pixel tiles orbits in perspective and steps one place on
- * every cut; a tile lights while its feature is up. At 106.5 every feature stands on one wall (the last
+ * little. Below, a ring of pixel tiles (the website's own set, and the same grid for the features it has
+ * none for) orbits in perspective and steps one place on every cut, so the newest feature's tile stands
+ * at its front; a tile lights while its feature is up, and every tile while the wall stands. At 106.5 every feature stands on one wall (the last
  * three windows glide into it, the rest resolve in dither order from the centre), and at 107.6 the wall
  * and the ring fold into the centre, where the end card's mark lights on 108.0.
  */
@@ -14,7 +15,7 @@ import { clamp, ease, lerp, seg } from '@devpilot/cines';
 import { clip, type Clip } from '../clip';
 import { el, type SceneCtx } from '../stage';
 import { END, MONTAGE } from '../kit/story-plan';
-import { FEATURE_TILE, RING_TILES, tileCanvas } from '../kit/story-icons';
+import { featureTile, tileCanvas } from '../kit/story-icons';
 import { capKeys, storyCap } from '../kit/story-text';
 import { dither } from '../kit/story-dither';
 import { fieldLayer, fieldShade } from '../kit/story-field';
@@ -79,9 +80,9 @@ export function build(s: SceneCtx) {
   const cards = el('div', 'layer', s.root);
   const words = el('div', 'layer', s.root);
 
-  // ── the ring: the website's pixel tiles ──
-  const tiles = RING_TILES.map((_, i) => {
-    const c = tileCanvas(i);
+  // ── the ring: one pixel tile per feature, in the order they come (the site's own where it has one) ──
+  const tiles = slots.map((sl) => {
+    const c = tileCanvas(featureTile(sl.id));
     c.className = 'm-tile';
     ringLayer.append(c);
     return c;
@@ -96,14 +97,10 @@ export function build(s: SceneCtx) {
     }
     return p;
   };
-  /** how lit a tile is: while a feature it names stands in a lane */
+  /** how lit a tile is: while its feature stands in a lane, and all of them on the wall */
   const lit = (j: number, t: number) => {
-    let v = 0;
-    for (const sl of slots) {
-      if (FEATURE_TILE[sl.id] !== j) continue;
-      v = Math.max(v, seg(t, sl.at, sl.at + 0.24) * (1 - seg(t, sl.gone - 0.2, sl.gone)));
-    }
-    return v;
+    const sl = slots[j];
+    return Math.max(seg(t, sl.at, sl.at + 0.24) * (1 - seg(t, sl.gone - 0.2, sl.gone)), seg(t, wall[0], wall[0] + 0.4));
   };
   film.on((t) => {
     const p = phase(t);

@@ -116,10 +116,10 @@ export const APP = {
  * capture `app-m-<id>`.
  */
 export const MONTAGE_CHAPTERS: { id: string; features: string[] }[] = [
-  { id: 'montage.ch1', features: ['navigator', 'until', 'race', 'lanes', 'compare', 'review', 'widget', 'browser', 'terminal', 'pulls'] },
+  { id: 'montage.ch1', features: ['navigator', 'until', 'race', 'lanes', 'compare', 'review', 'widget', 'browser', 'terminal', 'pulls', 'customize'] },
   { id: 'montage.ch2', features: ['subagents', 'tracked', 'steer', 'check', 'triage'] },
   { id: 'montage.ch3', features: ['accounts', 'usage', 'spare', 'away', 'stopall'] },
-  { id: 'montage.ch4', features: ['phone', 'customize'] },
+  { id: 'montage.ch4', features: ['phone'] },
 ];
 
 /** the first feature lands a beat after the drop, under the first chapter's title */
@@ -128,7 +128,8 @@ const MONTAGE_FIRST = 90.5;
 const MONTAGE_LAST_HOLD = 2.0;
 
 /**
- * Three lanes, each window replaced by the fourth after it: a label is up for three gaps. The gaps are one
+ * Three lanes, each window replaced by the fourth after it: a label is up for three gaps. The lanes turn
+ * so that the first and the last window stand in the centre (the phone, the calm last card). The gaps are one
  * or two beats, two on every third (2, 1, 1, ...), so every label holds two seconds or more and each cut
  * lands on a beat. A chapter's title comes a beat before its first feature and holds through its chapter.
  */
@@ -147,7 +148,8 @@ export const MONTAGE = (() => {
   for (let i = 0; extra > 0 && gaps.length; i = (i + 1) % gaps.length, extra--) gaps[i]++;
   const at: number[] = [MONTAGE_FIRST];
   gaps.forEach((g) => at.push(at[at.length - 1] + g * 0.5));
-  const slots = order.map((o, i) => ({ id: o.id, ch: o.ch, at: at[i], lane: i % 3, gone: i + 3 < n ? at[i + 3] : wall[0], beats: gaps[i] ?? 0 }));
+  const turn = (((1 - (n - 1)) % 3) + 3) % 3;
+  const slots = order.map((o, i) => ({ id: o.id, ch: o.ch, at: at[i], lane: (i + turn) % 3, gone: i + 3 < n ? at[i + 3] : wall[0], beats: gaps[i] ?? 0 }));
   const chapters = MONTAGE_CHAPTERS.map((c, ch) => ({ id: c.id, in: (slots.find((sl) => sl.ch === ch)?.at ?? t0) - 0.5, out: 0 }));
   chapters.forEach((c, i) => (c.out = (i + 1 < chapters.length ? chapters[i + 1].in : wall[0]) - 0.15));
   return { t0, t1, wall, fold, slots, chapters };

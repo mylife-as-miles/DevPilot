@@ -64,7 +64,7 @@ export const P: Record<string, [number, number]> = {
 
 // ── the moments every section is cut to (global seconds) ─────────────────────────────────────────────────────────
 export const T = {
-  relate: { at: 40, window: 41.75, pullBack: 42.0, pushIn: 43.3, end: 44 },
+  relate: { at: 40, cap1: 40.35, window: 41.75, cap2: 42.15, pullBack: 42.0, pushIn: 43.3, end: 44 },
   memory: { at: 44, link: 46.0, save: 46.5, card: 48.3, cardOut: 49.75, restart: 50.0, search: 51.0, deliver: 51.8, card2: 52.4, end: 54 },
   codebase: { at: 54, bloom: 54.0, history: 56.3, card: 57.4, cardOut: 59.7, impact: 60.3, card2: 61.6, end: 64 },
   handover: { at: 64, gather: 66.7, hand: 67.9, card: 68.6, cardOut: 71.3, restart: 72.2, end: 74 },

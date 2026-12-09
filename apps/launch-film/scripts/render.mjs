@@ -40,7 +40,8 @@ let server;
 let url = opts.url;
 if (!url) {
   const { createServer } = await import('vite');
-  server = await createServer({ root, logLevel: 'error', server: { port: 0, strictPort: false } });
+  // No HMR and no watching: the scene agents edit while a render runs, and a reload mid-render loses it.
+  server = await createServer({ root, logLevel: 'error', server: { port: 0, strictPort: false, hmr: false, watch: null } });
   await server.listen();
   url = `http://127.0.0.1:${server.httpServer.address().port}/`;
 }

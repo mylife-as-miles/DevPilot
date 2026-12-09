@@ -3,20 +3,25 @@
 
 .rel-layer { position: absolute; inset: 0; }
 .rel-field { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; image-rendering: pixelated; }
+/* captions stand on a low ink shade at the foot of the frame, over the graph */
+.rel-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 360px; background: linear-gradient(to top, rgb(12 12 14 / 0.92) 0%, rgb(12 12 14 / 0.72) 38%, rgb(12 12 14 / 0) 100%); }
+.rel-paper { image-rendering: auto; }
 
 /* the app's window round the graph, on paper (42 s) */
 .rel-window {
   position: absolute; left: 0; top: 0; border-radius: 16px; pointer-events: none;
   box-shadow: 0 1px 0 rgb(0 0 0 / 0.25), 0 30px 80px -20px rgb(0 0 0 / 0.45), 0 80px 160px -40px rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.09);
 }
-.rel-chrome { position: absolute; left: 0; top: 0; height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; color: var(--ivory-3); }
-.rel-chrome .mark { width: 14px; height: 14px; display: block; color: var(--ivory-2); }
-.rel-chrome .ctl { display: flex; gap: 26px; }
+.rel-chrome { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; color: var(--ivory-3); }
+.rel-chrome .brand { display: flex; align-items: center; gap: 10px; font: 580 15px/1 var(--font); color: var(--ivory-2); letter-spacing: -0.01em; }
+.rel-chrome .mark { width: 14px; height: 14px; display: block; color: var(--ivory); }
+.rel-chrome .ctl { display: flex; gap: 30px; }
 .rel-chrome .ctl svg { width: 12px; height: 12px; display: block; }
 
 /* captions: the film's voice, a little larger than the stage's default */
 .rcap { font-size: 40px; font-weight: 620; letter-spacing: -0.022em; color: var(--ivory); }
 .rcap.big { font-size: 60px; font-weight: 640; letter-spacing: -0.034em; }
+.rcap.mid { font-size: 50px; font-weight: 630; letter-spacing: -0.03em; }
 .rcap.paper { color: var(--paper-ink); }
 .rcap.hero { font-size: 72px; font-weight: 650; letter-spacing: -0.04em; }
 
