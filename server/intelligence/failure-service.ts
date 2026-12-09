@@ -203,7 +203,7 @@ export class FailureLearning {
     if (!policy.capture || !this.policyData[scope.id]?.capture) return;
     const observation: FailureObservation = { ...source, ...candidate, at: sample.at, turnId: anchor.turnId, itemId: sample.id,
       id: digest('settled failure observation', scope.id, rt.id, sample.id), commit: scope.commitSha, environment: ENVIRONMENT,
-      source: 'observed', outcome: sample.exitCode === 0 ? 'passed' : 'failed', exitCode: sample.exitCode };
+      source: 'observed', outcome: sample.exitCode === 0 ? 'passed' : 'failed', exitCode: sample.exitCode, testsExecuted: sample.testsExecuted };
     const result = await this.query<{ id: string } | null>(scope, { type: 'failure.observe', observation, signature: sample.signature }, check);
     if (result && sample.signature) {
       this.recent.set(rt, { scope, fingerprint: sample.signature.fingerprint, at: sample.at });

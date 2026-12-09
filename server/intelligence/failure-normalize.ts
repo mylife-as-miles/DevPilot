@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { lstat, realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { FAILURE_FINGERPRINT_VERSION, FAILURE_INTERRUPTION, type FailureCategory, type FailureSignature } from '../../shared/failures';
+import { FAILURE_FINGERPRINT_VERSION, FAILURE_INTERRUPTION, TEST_FAILURE_CATEGORIES, type FailureCategory, type FailureSignature } from '../../shared/failures';
 import type { ToolItem } from '../../shared/protocol';
 import { digest, relativeFile, safeText, visibleText } from './scope';
 import { handoverFile, handoverWorkspacePath } from './handover-workspace';
@@ -62,7 +62,7 @@ function readDiagnostic(output: string, fallback: FailureCategory) {
       if (diagnostic) return { category, diagnostic, file: ts[1] } as const;
     }
     const test = /^(?:not ok\s+\d+\s+-\s+|FAIL\s+|[×✖]\s+)(.{1,130}?)(?:\s+\(\d+(?:\.\d+)?ms\))?$/.exec(line);
-    if (test && ['unit_test', 'integration_test', 'end_to_end_test'].includes(fallback)) {
+    if (test && TEST_FAILURE_CATEGORIES.has(fallback)) {
       const diagnostic = concise(`Failed check: ${test[1]}`);
       const candidate = line.startsWith('FAIL ') ? test[1].split(/\s/, 1)[0] : undefined;
       if (diagnostic) return { category: fallback, diagnostic, file: candidate && sourcePath.test(candidate) ? candidate : undefined };
@@ -79,6 +79,17 @@ function readDiagnostic(output: string, fallback: FailureCategory) {
   return { category: fallback, diagnostic: `Nonzero exit from a ${fallback.replace(/_/g, ' ')} command` };
 }
 
+/** Recognize a passing test count or an individual Go test result, never a passing suite count. */
+function observedPassingTests(output: string) {
+  const lines = output.replace(ANSI, '').split(/\r?\n/).map(line => line.trim());
+  return lines.some(line => /^(?:#|ℹ)\s+pass\s+[1-9]\d*$/.test(line) ||
+    /^Tests:?\s+(?:\d+ (?:skipped|todo|pending)\s*[,|]\s*)*[1-9]\d* passed(?:[,|\s]|$)/.test(line) ||
+    /^test result: ok\. [1-9]\d* passed;/.test(line) ||
+    /^--- PASS: Test\S* \([\d.]+s\)$/.test(line) ||
+    /^(?:=+\s*)?[1-9]\d* passed(?:, \d+ (?:skipped|deselected|warnings?|xfailed|xpassed))* in [\d.]+s(?:\s*=+)?$/.test(line) ||
+    /^[1-9]\d* passed \([\d.]+(?:ms|s|m)\)$/.test(line));
+}
+
 export function sampleCommand(item: ToolItem) {
   const command = item.detail.command?.trim();
   const exitCode = item.result?.exitCode;
@@ -89,13 +100,16 @@ export function sampleCommand(item: ToolItem) {
       exitCode === 0 && item.result?.isError) return;
   const category = categoryForCommand(command);
   if (!category) return;
-  const output = [item.result?.stderr, item.result?.text ?? item.output].filter(Boolean).map(text => text!.slice(0, 16_384)).join('\n');
+  const streams = [item.result?.stderr, item.result?.text ?? item.output].filter((text): text is string => !!text);
+  const output = streams.map(text => text.slice(0, 16_384)).join('\n');
   if (/\b(?:not authenticated|authentication failed|usage limit|permission denied by (?:the )?user|interrupted by user|context (?:window|limit) exceeded)\b/i.test(output)) return;
   const diagnostic = exitCode === 0 ? undefined : readDiagnostic(output, category);
+  const testsExecuted = exitCode === 0 && TEST_FAILURE_CATEGORIES.has(category)
+    ? streams.some(stream => observedPassingTests(stream.slice(-16_384))) : undefined;
   const files = command.split(/\s+/).map(word => word.replace(/^['"]|['"]$/g, '')).filter(word => sourcePath.test(word));
   if (diagnostic && 'file' in diagnostic && diagnostic.file) files.unshift(diagnostic.file);
   return { id: item.id, exitCode: exitCode!, command, cwd: item.detail.cwd, at: item.endedAt ?? item.ts, files: files.slice(0, 8),
-    signature: diagnostic ? failureSignature(diagnostic.category, diagnostic.diagnostic) : undefined };
+    testsExecuted, signature: diagnostic ? failureSignature(diagnostic.category, diagnostic.diagnostic) : undefined };
 }
 
 export async function scopedCheck(root: string, fallbackCwd: string, sample: NonNullable<ReturnType<typeof sampleCommand>>) {

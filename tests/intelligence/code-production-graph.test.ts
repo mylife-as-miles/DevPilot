@@ -213,7 +213,7 @@ describe('production semantic code graph', () => {
       db.checkpoint();
     `, store], { timeout: 10_000 });
     const reopened = open();
-    expect(await reopened.execute(scope, { type: 'status' })).toMatchObject({ schema: 5, total: 1 });
+    expect(await reopened.execute(scope, { type: 'status' })).toMatchObject({ schema: 6, total: 1 });
     expect(await reopened.execute(scope, { type: 'code.file', path: checkoutPath })).toMatchObject({
       symbols: [{ name: 'legacyQuote' }], memoryIds: ['shared-memory'],
     });

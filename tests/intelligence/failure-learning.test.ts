@@ -1,6 +1,8 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFile, spawnSync } from 'node:child_process';
+import { mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FailureAttempt, FailureDetail, FailureMatch, FailureObservation } from '../../shared/failures';
 import type { ToolItem } from '../../shared/protocol';
@@ -65,6 +67,25 @@ describe('failure diagnostic normalization', () => {
     expect(sampleCommand(command({ result: { exitCode: 1, text: 'FAIL Authorization: Bearer test-value-12345678' } }))?.signature?.diagnostic)
       .toEqual('Nonzero exit from a unit test command');
   });
+
+  it.each([
+    ['node --test', '# tests 0\n# pass 0', false],
+    ['node --test', 'ℹ tests 1\nℹ pass 0\nℹ skipped 1', false],
+    ['node --test', 'ℹ tests 2\nℹ pass 1\nℹ skipped 1', true],
+    ['pnpm test', 'Test Files  1 passed (1)\n      Tests  2 skipped (2)', false],
+    ['pnpm test', 'Test Files  1 passed (1)\n      Tests  2 passed (2)', true],
+    ['jest', 'Test Suites: 1 passed, 1 total\nTests: 1 passed, 1 total', true],
+    ['jest', 'Tests: 1 skipped, 1 passed, 2 total', true],
+    ['pytest', '==== 2 passed, 1 skipped in 0.10s ====', true],
+    ['cargo test', 'test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out', false],
+    ['go test', 'ok  example.com/project  0.002s [no tests to run]', false],
+    ['go test -v', '--- PASS: TestCheckout (0.00s)\nPASS', true],
+    ['pnpm build', 'Build finished', undefined],
+  ])('reads executed tests for %s with %j', (line, summary, executed) => {
+    const sample = sampleCommand(command({ status: 'done', detail: { command: line }, result: { exitCode: 0, text: summary } }));
+    expect(sample?.exitCode).toBe(0);
+    expect(sample?.testsExecuted).toBe(executed);
+  });
 });
 
 describe('native failure graph', () => {
@@ -86,16 +107,82 @@ describe('native failure graph', () => {
     expect(await observe(foreign)).toBeNull();
     for (const evidence of [wrong.id, foreign.id, 'bogus']) expect(await db.execute(scope, { type: 'failure.attempt', id: episode, attempt: { ...proposed, at: 27 }, evidence })).toBeNull();
     expect((await detail()).episode.verification).toBeUndefined();
-    const passed = observation('pass', 30, { sessionId: 'codex-chat', exitCode: 0, outcome: 'passed' });
+    const passed = observation('pass', 30, { sessionId: 'codex-chat', exitCode: 0, outcome: 'passed', testsExecuted: true });
     expect(await observe(passed)).toEqual(original);
     await db.execute(scope, { type: 'failure.attempt', id: episode, attempt: { ...proposed, at: 40 }, evidence: passed.id });
     expect((await detail()).episode).toMatchObject({ state: 'verified', lesson: proposed.description, verification: { evidenceId: passed.id } });
     const independent = await observe(observation('next', 50, { provider: 'codex', sessionId: 'independent' }));
     expect(await db.execute(scope, { type: 'failure.detail', id: independent!.id })).toMatchObject({ episode: { recurrenceOf: episode } });
-    await observe(observation('returned', 55));
+    await observe(observation('older-than-proof', 25));
+    expect((await detail()).episode.state).toBe('verified');
+    await observe(observation('newer-than-proof-but-older-than-the-verification-record', 35));
     expect((await detail()).episode.state).toBe('reopened');
     await db.dispose();
-    expect(await open().execute(scope, { type: 'failure.detail', id: episode })).toMatchObject({ episode: { state: 'reopened', count: 2 } });
+    expect(await open().execute(scope, { type: 'failure.detail', id: episode })).toMatchObject({ episode: { state: 'reopened', count: 3 } });
+  });
+
+  it('records a real zero-test replay and older receipts as inconclusive', async () => {
+    const { open, root } = await fixture();
+    const db = open();
+    const testFile = path.join(root, 'checkout.test.mjs');
+    await writeFile(testFile, "import test from 'node:test';\ntest('checkout fails', () => { throw Error('bad response'); });\n");
+    const run = () => spawnSync(process.execPath, ['--test'], { cwd: root, encoding: 'utf8', timeout: 8000 });
+    const failure = run();
+    expect(failure.status).toBe(1);
+    const saved = await db.execute<{ id: string }>(scope, { type: 'failure.observe', observation: observation('real-red', 10), signature });
+    await unlink(testFile);
+    const empty = run();
+    expect(empty.status).toBe(0);
+    expect(empty.stdout).toMatch(/tests\s+0/);
+    const sample = sampleCommand(command({ status: 'done', detail: { command: 'node --test' }, result: { exitCode: 0, text: empty.stdout } }));
+    expect(sample?.testsExecuted).toBe(false);
+    for (const [id, testsExecuted] of [['empty-run', sample?.testsExecuted], ['legacy-run', undefined]] as const) {
+      const draft = attempt(id, 20);
+      await db.execute(scope, { type: 'failure.attempt', id: saved.id, attempt: draft });
+      const evidence = observation(id, 30, { sessionId: 'codex-chat', exitCode: 0, outcome: 'passed', testsExecuted });
+      await db.execute(scope, { type: 'failure.observe', observation: evidence });
+      await db.execute(scope, { type: 'failure.attempt', id: saved.id, attempt: { ...draft, at: 40 }, evidence: evidence.id });
+    }
+    const detail = await db.execute<FailureDetail>(scope, { type: 'failure.detail', id: saved.id });
+    expect(detail.episode.state).toBe('open');
+    expect(detail.episode.verification).toBeUndefined();
+    expect(detail.attempts.map(row => row.outcome)).toEqual(['inconclusive', 'inconclusive']);
+  });
+
+  it('reopens automatically verified schema 5 test failures while keeping evidence and user confirmation', async () => {
+    const { open, root } = await fixture();
+    const db = open();
+    const saved = await db.execute<{ id: string }>(scope, { type: 'failure.observe', observation: observation('legacy-red', 10), signature });
+    const draft = attempt('legacy-attempt', 20);
+    await db.execute(scope, { type: 'failure.attempt', id: saved.id, attempt: draft });
+    const evidence = observation('legacy-green', 30, { sessionId: 'codex-chat', exitCode: 0, outcome: 'passed', testsExecuted: true });
+    await db.execute(scope, { type: 'failure.observe', observation: evidence });
+    await db.execute(scope, { type: 'failure.attempt', id: saved.id, attempt: { ...draft, at: 40 }, evidence: evidence.id });
+    const confirmed = await db.execute<{ id: string }>(scope, { type: 'failure.observe', observation: observation('user-red', 50),
+      signature: failureSignature('unit_test', 'Failed check: rejects invalid payment') });
+    await db.execute(scope, { type: 'failure.edit', id: confirmed.id, edit: { action: 'confirm' }, at: 60 });
+    await db.dispose();
+    await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+      import { Database } from '@relate/relate';
+      const db = Database.open(process.argv[1]);
+      const connection = db.connect();
+      const { rows } = await connection.queryAsync("MATCH (o:FailureObservation {id:'legacy-green'}) RETURN o.payload AS payload");
+      const { testsExecuted, ...legacy } = JSON.parse(rows[0].payload);
+      await connection.queryAsync("MATCH (o:FailureObservation {id:'legacy-green'}) SET o.payload=$payload", { payload: JSON.stringify(legacy) });
+      await connection.queryAsync("MATCH (s:Schema {id:'project-memory'}) SET s.version=5");
+      db.checkpoint();
+    `, path.join(root, 'projects', scope.projectId, 'knowledge')], { timeout: 10_000 });
+    for (let i = 0; i < 2; i++) {
+      const reopened = open();
+      expect(await reopened.execute(scope, { type: 'status' })).toMatchObject({ schema: 6 });
+      const detail = await reopened.execute<FailureDetail>(scope, { type: 'failure.detail', id: saved.id });
+      expect(detail.episode.state).toBe('reopened');
+      expect(detail.episode.verification).toBeUndefined();
+      expect(detail.attempts).toMatchObject([{ outcome: 'inconclusive', evidenceId: evidence.id }]);
+      expect(detail.observations).toMatchObject([{ id: evidence.id }, { id: 'legacy-red' }]);
+      expect(await reopened.execute(scope, { type: 'failure.detail', id: confirmed.id })).toMatchObject({ episode: { state: 'confirmed' } });
+      await reopened.dispose();
+    }
   });
 
   it('isolates projects and worktrees, labels changed revisions, and fences deletion and clearing against replay', async () => {
@@ -105,7 +192,7 @@ describe('native failure graph', () => {
     const saved = await db.execute<{ id: string }>(scope, { type: 'failure.observe', observation: original, signature });
     const proposed = attempt('attempt', 20);
     await db.execute(scope, { type: 'failure.attempt', id: saved.id, attempt: proposed });
-    const success = observation('b', 30, { sessionId: 'codex-chat', exitCode: 0, outcome: 'passed' });
+    const success = observation('b', 30, { sessionId: 'codex-chat', exitCode: 0, outcome: 'passed', testsExecuted: true });
     await db.execute(scope, { type: 'failure.observe', observation: success });
     await db.execute(scope, { type: 'failure.attempt', id: saved.id, attempt: { ...proposed, at: 35 }, evidence: success.id });
     const search = { type: 'failure.search', fingerprint: signature.fingerprint, files: [], related: false, environment, sessionId: 'other', limit: 8 } as const;

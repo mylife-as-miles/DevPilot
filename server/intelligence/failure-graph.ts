@@ -1,4 +1,5 @@
 import type { Connection, ParamValue } from '@relate/relate';
+import { TEST_FAILURE_CATEGORIES } from '../../shared/failures';
 import type { FailureAttempt, FailureDetail, FailureEdit, FailureEpisode, FailureMatch, FailureObservation, FailureSignature } from '../../shared/failures';
 import type { GraphScope } from './graph';
 import { digest } from './scope';
@@ -19,7 +20,7 @@ const MAX_EPISODES = 300;
 const MAX_OBSERVATIONS = 64;
 const MAX_ATTEMPTS = 20;
 const VERIFIABLE = new Set(['syntax', 'typecheck', 'missing_symbol', 'invalid_import', 'module_resolution', 'compilation', 'build',
-  'unit_test', 'integration_test', 'end_to_end_test', 'assertion', 'electron_packaging']);
+  ...TEST_FAILURE_CATEGORIES, 'electron_packaging']);
 
 export class FailureGraph {
   private readonly scopeKey: string;
@@ -111,7 +112,8 @@ export class FailureGraph {
       MERGE (f:File {id:file}) ON CREATE SET f.relativePath=file, f.basename=last(split(file, '/'))
       MERGE (e)-[:AFFECTS_FILE]->(f)`, { id, files: observation.files });
     if (outcome !== 'passed') {
-      const reopened = outcome === 'failed' && (episode.state === 'verified' || episode.state === 'confirmed') && at >= episode.updatedAt;
+      const resolutionAt = episode.state === 'verified' ? episode.verification?.at ?? episode.updatedAt : episode.updatedAt;
+      const reopened = outcome === 'failed' && (episode.state === 'verified' || episode.state === 'confirmed') && at >= resolutionAt;
       await this.update({ ...episode, ...(reopened ? { state: 'reopened' as const } : {}), count: episode.count + 1,
         updatedAt: Math.max(at, episode.updatedAt) });
     }
@@ -151,9 +153,12 @@ export class FailureGraph {
           before.configuration === proof!.configuration;
       });
       if (!proof || !comparable) return null;
-      const newer = proof.outcome === 'passed' ? await this.query(`MATCH (o:FailureObservation {scope:$scopeKey, check:$check, environment:$environment, outcome:'failed'})
+      const needsTestEvidence = proof.testsExecuted !== undefined || TEST_FAILURE_CATEGORIES.has(episode.signature.category);
+      const eligible = proof.outcome === 'passed' && proof.exitCode === 0 && VERIFIABLE.has(episode.signature.category) &&
+        episode.state !== 'disputed' && (!needsTestEvidence || proof.testsExecuted === true);
+      const newer = eligible ? await this.query(`MATCH (o:FailureObservation {scope:$scopeKey, check:$check, environment:$environment, outcome:'failed'})
         WHERE o.at > $proofAt RETURN o.id LIMIT 1`, { check: proof.check!, environment: proof.environment, proofAt: proof.at }) : [];
-      const verified = !newer.length && proof.outcome === 'passed' && proof.exitCode === 0 && VERIFIABLE.has(episode.signature.category) && episode.state !== 'disputed';
+      const verified = eligible && !newer.length;
       next = { ...prior, outcome: verified ? 'verified' : proof.outcome === 'failed' ? 'failed' : 'inconclusive', evidenceId: proof.id };
     }
     await this.query(`MATCH ${MATCH}

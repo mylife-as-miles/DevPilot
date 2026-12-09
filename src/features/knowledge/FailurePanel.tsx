@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
-import type { FailureDetail, FailureEdit, FailureMatch, FailureOverview, FailurePolicy } from '@shared/failures';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import type { FailureDetail, FailureEdit, FailureMatch, FailureOverview, FailurePolicy, FailureQuery } from '@shared/failures';
 import { Icon } from '@/icons';
 import { bridge } from '@/lib/bridge';
 import './handover.css';
@@ -13,54 +13,75 @@ export function FailurePanel({ sessionId, active, revision }: { sessionId: strin
   const [overview, setOverview] = useState<FailureOverview>();
   const [selected, setSelected] = useState<string>();
   const [detail, setDetail] = useState<FailureDetail | null>();
-  const [results, setResults] = useState<FailureMatch[]>();
+  const [query, setQuery] = useState<FailureQuery>();
+  const [searchResult, setSearchResult] = useState<{ matches: FailureMatch[]; error?: never } | { matches?: never; error: string }>();
+  const searchRevision = useRef(0);
   const [diagnostic, setDiagnostic] = useState('');
   const [file, setFile] = useState('');
   const [hypothesis, setHypothesis] = useState<string>();
   const [confirm, setConfirm] = useState<'delete' | 'clear'>();
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [overviewError, setOverviewError] = useState('');
+  const [detailError, setDetailError] = useState('');
+  const [actionError, setActionError] = useState('');
   const visible = expanded && active;
+  const enabled = overview?.policy.enabled;
 
   useEffect(() => {
-    if (!visible) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = bridge.on(event => {
-      if (event.type !== 'intelligence.updated' || event.sessionId !== sessionId) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => setRefresh(value => value + 1), 120);
+      if (event.type !== 'intelligence.updated') return;
+      // Other sessions can change or clear the shared graph. Refresh through this session's scoped RPCs.
+      searchRevision.current++;
+      setSearchResult(previous => previous?.matches ? undefined : previous);
+      if (visible) timer ??= setTimeout(() => { timer = undefined; setRefresh(value => value + 1); }, 120);
     });
     return () => { clearTimeout(timer); unsubscribe(); };
-  }, [sessionId, visible]);
+  }, [visible]);
 
   useEffect(() => {
     if (!visible || busy) return;
     let current = true;
     bridge.call('failures.overview', { sessionId }).then(value => {
-      if (current) { setOverview(value); setError(''); }
-    }).catch(err => { if (current) { setOverview(undefined); setError((err as Error).message); } });
+      if (current) { setOverview(value); setOverviewError(''); }
+    }).catch(err => { if (current) { setOverview(undefined); setOverviewError((err as Error).message); } });
     return () => { current = false; };
   }, [sessionId, visible, refresh, revision, busy]);
 
   useEffect(() => {
-    if (!visible || !selected || !overview?.policy.enabled || busy) return;
+    if (!visible || !selected || !enabled || busy) return;
     let current = true;
-    bridge.call('failures.detail', { sessionId, id: selected }).then(value => { if (current) setDetail(value); })
-      .catch(err => { if (current) { setDetail(undefined); setError((err as Error).message); } });
+    bridge.call('failures.detail', { sessionId, id: selected }).then(value => {
+      if (current) { setDetail(value); setDetailError(''); }
+    }).catch(err => { if (current) { setDetail(undefined); setDetailError((err as Error).message); } });
     return () => { current = false; };
-  }, [sessionId, selected, visible, overview?.policy.enabled, refresh, revision, busy]);
+  }, [sessionId, selected, visible, enabled, refresh, revision, busy]);
+
+  useEffect(() => {
+    if (!visible || !enabled || !query || busy) return;
+    const requestedRevision = searchRevision.current;
+    let current = true;
+    bridge.call('failures.search', { sessionId, query }).then(matches => {
+      if (current && requestedRevision === searchRevision.current) setSearchResult({ matches });
+    }).catch(err => {
+      if (current && requestedRevision === searchRevision.current) setSearchResult({ error: (err as Error).message });
+    });
+    return () => { current = false; };
+  }, [sessionId, visible, enabled, query, refresh, revision, busy]);
 
   async function run(work: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
-    setError('');
-    try { await work(); } catch (err) { setError((err as Error).message); }
+    setActionError('');
+    try { await work(); } catch (err) { setActionError((err as Error).message); }
     finally { setBusy(false); }
   }
 
   function select(id: string) {
+    if (id === selected) return;
     setDetail(undefined);
+    setDetailError('');
     setHypothesis(undefined);
     setConfirm(undefined);
     setSelected(id);
@@ -68,33 +89,36 @@ export function FailurePanel({ sessionId, active, revision }: { sessionId: strin
 
   const configure = (policy: Partial<FailurePolicy>) => run(async () => {
     setOverview(await bridge.call('failures.configure', { sessionId, policy }));
-    if (policy.enabled === false) { setSelected(undefined); setDetail(undefined); setResults(undefined); }
+    if (policy.enabled === false) { setSelected(undefined); setDetail(undefined); setDetailError(''); setQuery(undefined); setSearchResult(undefined); }
   });
   const edit = (change: FailureEdit) => selected && run(async () => {
     await bridge.call('failures.edit', { sessionId, id: selected, edit: change });
-    if (change.action === 'delete') { setSelected(undefined); setDetail(undefined); }
+    if (change.action === 'delete') { setSelected(undefined); setDetail(undefined); setDetailError(''); }
     setHypothesis(undefined);
     setConfirm(undefined);
-    setResults(undefined);
+    setSearchResult(undefined);
     setRefresh(value => value + 1);
   });
   const search = (event: FormEvent) => {
     event.preventDefault();
-    void run(async () => {
-      if (!diagnostic.trim() && !file.trim()) { setResults(undefined); return; }
-      setResults(await bridge.call('failures.search', { sessionId, query: {
-        ...(diagnostic.trim() ? { diagnostic: diagnostic.trim() } : {}), ...(file.trim() ? { files: [file.trim()] } : {}),
-      } }));
-    });
+    const text = diagnostic.trim();
+    const filePath = file.trim();
+    searchRevision.current++;
+    setActionError('');
+    setSearchResult(undefined);
+    setQuery(text || filePath ? { diagnostic: text || undefined, files: filePath ? [filePath] : undefined } : undefined);
   };
+  const readError = overviewError || detailError || searchResult?.error;
+  const matches = query ? searchResult?.matches : overview?.matches;
 
   return <section className="cx-sec intelligent-handover failure-panel" aria-label="Engineering experience">
     <h3 className="ho-heading"><button type="button" className="ho-toggle" aria-expanded={expanded} aria-controls={body} onClick={() => setExpanded(value => !value)}>
       <Icon name="caret-right" size={13} /> Engineering experience
     </button></h3>
     {expanded && <div id={body} className="ho-body">
-      {error && <div role="alert" className="cx-note">{error} <button type="button" className="ho-reference" onClick={() => setRefresh(value => value + 1)}>Retry</button></div>}
-      {!overview && !error && <p className="cx-note" role="status">Loading engineering experience…</p>}
+      {actionError && <p role="alert" className="cx-note">{actionError}</p>}
+      {readError && <div role="alert" className="cx-note">{readError} <button type="button" className="ho-reference" onClick={() => setRefresh(value => value + 1)}>Retry</button></div>}
+      {!overview && !overviewError && <p className="cx-note" role="status">Loading engineering experience…</p>}
       {overview && !overview.policy.enabled && <><p className="cx-note">Failure learning is off for this project.</p>
         <button type="button" className="ho-reference ho-fit" disabled={busy} onClick={() => void configure({ enabled: true })}>Enable failure learning</button></>}
       {overview?.policy.enabled && <>
@@ -107,13 +131,14 @@ export function FailurePanel({ sessionId, active, revision }: { sessionId: strin
           <input type="text" className="ho-input" aria-label="Filter by project file" placeholder="project/file.ts" value={file} maxLength={300} onChange={event => setFile(event.target.value)} />
           <button className="ho-reference ho-fit" disabled={busy}>Search experience</button>
         </form>
-        {!(results ?? overview.matches).length && <p className="cx-note">{results ? 'No matching episodes.' : 'No failure episodes captured yet.'}</p>}
-        <ul className="ho-list">{(results ?? overview.matches).map(({ episode, via, applicability }) => <li key={episode.id}>
+        {query && !searchResult && <p className="cx-note" role="status">Searching experience…</p>}
+        {matches?.length === 0 && <p className="cx-note">{query ? 'No matching episodes.' : 'No failure episodes captured yet.'}</p>}
+        <ul className="ho-list">{matches?.map(({ episode, via, applicability }) => <li key={episode.id}>
           <button type="button" className="ho-reference failure-diagnostic" aria-pressed={selected === episode.id} onClick={() => select(episode.id)}>{episode.signature.diagnostic}</button>
           <span className="cx-note">{label(episode.state)} · {episode.count} observation{episode.count === 1 ? '' : 's'} · {label(episode.signature.category)}</span>
           <span className="cx-note">{via !== 'recent' ? `${label(via)} match · ` : ''}{label(applicability)}{episode.recurrenceOf ? ' · recurrence' : ''}</span>
         </li>)}</ul>
-        {selected && detail === undefined && <p className="cx-note" role="status">Loading failure evidence…</p>}
+        {selected && detail === undefined && !detailError && <p className="cx-note" role="status">Loading failure evidence…</p>}
         {selected && detail === null && <p className="cx-note">This episode is unavailable in the current workspace.</p>}
         {detail && selected && <div className="ho-transfer" aria-label="Failure episode details">
           <h4>{detail.episode.signature.diagnostic}</h4>
@@ -148,7 +173,7 @@ export function FailurePanel({ sessionId, active, revision }: { sessionId: strin
           <p>{confirm === 'clear' ? 'Clear engineering experience for every worktree in this project?' : 'Delete this episode and its observed evidence?'}</p>
           <div className="ho-row"><button type="button" className="ho-reference" disabled={busy} onClick={() => confirm === 'delete' ? void edit({ action: 'delete' }) : void run(async () => {
             await bridge.call('failures.clear', { sessionId, confirm: true });
-            setSelected(undefined); setDetail(undefined); setResults(undefined); setConfirm(undefined); setRefresh(value => value + 1);
+            setSelected(undefined); setDetail(undefined); setDetailError(''); setSearchResult(undefined); setConfirm(undefined); setRefresh(value => value + 1);
           })}>Confirm deletion</button><button type="button" className="ho-reference" onClick={() => setConfirm(undefined)}>Cancel</button></div>
         </div>}
       </>}

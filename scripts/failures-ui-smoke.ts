@@ -77,18 +77,52 @@ test('checkout preserves the total for legacy clients', () => assert.equal(quote
   await panel.getByRole('button', { name: 'Enable failure learning' }).click();
   await panel.getByText('No failure episodes captured yet.').waitFor();
   assert((await wire.app.call('session.send', { sessionId, text: 'Check checkout compatibility.' })).ok);
-  await panel.getByRole('button', { name: /checkout preserves the total/ }).click();
-  await panel.getByText(/failed · exit 1/).waitFor();
+  const episode = panel.getByRole('button', { name: /checkout preserves the total/ });
+  const failureEvidence = panel.getByText(/failed · exit 1/);
+  await episode.click();
+  await failureEvidence.waitFor();
+  await page.waitForTimeout(350); // Wait out the update notification from the initial capture.
+  await episode.click();
+  assert(await failureEvidence.isVisible());
   await panel.getByRole('button', { name: 'Correct diagnosis' }).click();
   await panel.getByRole('textbox', { name: 'Corrected hypothesis' }).fill('The discount path may be applying rounding too early.');
   await panel.getByRole('button', { name: 'Save correction' }).click();
   await panel.getByText(/Diagnosis under review/).waitFor();
   if (process.env.DEVPILOT_FAILURE_SCREENSHOT) await panel.screenshot({ path: process.env.DEVPILOT_FAILURE_SCREENSHOT, animations: 'disabled' });
   if (process.env.DEVPILOT_FAILURE_WINDOW_SCREENSHOT) await page.screenshot({ path: process.env.DEVPILOT_FAILURE_WINDOW_SCREENSHOT, animations: 'disabled' });
+
+  const search = panel.getByRole('button', { name: 'Search experience' });
+  const fileFilter = panel.getByRole('textbox', { name: 'Filter by project file' });
+  const diagnostic = panel.getByRole('searchbox', { name: 'Search failure diagnostics' });
+  const pathError = panel.getByRole('alert').filter({ hasText: 'Use eligible project-relative failure paths.' });
+  await fileFilter.fill('../outside.ts');
+  await search.click();
+  await pathError.waitFor();
+  await wire.app.call('failures.configure', { sessionId, policy: { advisories: false } });
+  await page.waitForTimeout(400); // The unrelated overview read must have had time to refresh.
+  assert(await pathError.isVisible());
+
+  await fileFilter.clear();
+  await diagnostic.fill('checkout');
+  await search.click();
+  await pathError.waitFor({ state: 'hidden' });
+  await episode.waitFor();
+  const other = (await wire.app.call('session.create', { cwd, provider: 'demo', title: 'Clear from a second session' })).session.id;
+  assert((await wire.app.call('failures.clear', { sessionId: other, confirm: true })).ok);
+  await panel.getByText('No matching episodes.').waitFor();
+  await episode.waitFor({ state: 'hidden' });
+  await panel.getByText('This episode is unavailable in the current workspace.').waitFor();
+
+  await diagnostic.clear();
+  await search.click();
+  await panel.getByText('No failure episodes captured yet.').waitFor();
+  assert((await wire.app.call('session.send', { sessionId, text: 'Check checkout compatibility again.' })).ok);
+  await episode.click();
+  await failureEvidence.waitFor();
   await panel.getByRole('button', { name: 'Delete episode' }).click();
   await panel.getByRole('button', { name: 'Confirm deletion' }).click();
   await panel.getByText('No failure episodes captured yet.').waitFor();
-  console.log('Chromium verified real Git/RelateDB failure capture, evidence inspection, correction and deletion.');
+  console.log('Chromium verified failure capture, reselection, persistent search errors, cross-session clearing, correction and deletion.');
 } finally {
   await browser?.close();
   await wire?.dispose();

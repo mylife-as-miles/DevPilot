@@ -8,6 +8,7 @@ export const FAILURE_CATEGORIES = [
   'authentication', 'usage_limit', 'context_exhaustion', 'transport', 'tool_execution', 'permission', 'cancellation', 'unknown',
 ] as const;
 export type FailureCategory = typeof FAILURE_CATEGORIES[number];
+export const TEST_FAILURE_CATEGORIES: ReadonlySet<FailureCategory> = new Set(['unit_test', 'integration_test', 'end_to_end_test', 'assertion']);
 export const FAILURE_INTERRUPTION = ['authentication', 'usage_limit', 'context_exhaustion', 'transport', 'permission', 'cancellation'] as const;
 export const FAILURE_FINGERPRINT_VERSION = 1;
 
@@ -32,6 +33,8 @@ export interface FailureObservation {
   configuration?: string;
   check?: string;
   exitCode?: number;
+  /** Present on successful test invocations. True requires an observed passing test. */
+  testsExecuted?: boolean;
   source: 'observed' | 'reported';
   outcome: 'failed' | 'passed' | 'reported';
   files: string[];

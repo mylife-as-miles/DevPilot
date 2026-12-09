@@ -1,6 +1,6 @@
 # RelateDB schema
 
-The current schema is version 5 on RelateDB 1.5.0. The project store carries its version in `Schema {id:'project-memory'}`. Initialization reruns incomplete additive migration statements and advances the version only after all statements succeed. A store created by a newer version reports a compatibility error and is preserved.
+The current schema is version 6 on RelateDB 1.5.0. The project store carries its version in `Schema {id:'project-memory'}`. Initialization reruns incomplete migration steps and advances the version only after all steps succeed. A store created by a newer version reports a compatibility error and is preserved.
 
 ## Schema 1 and project memory
 
@@ -67,3 +67,7 @@ Work items, checkpoints and transfer receipts share the same store. A checkpoint
 ## Schema 5 failure experience
 
 Scoped episodes link signatures, source observations, work items, commits, shared files and comparable verification attempts. Unique identifiers prevent replay duplicates. Scoped indexes support fingerprint lookup and evidence selection. Per-episode tombstones and the project clearing fence preserve logical deletion. [Failure schema and production queries](FAILURE-LEARNING.md#architecture)
+
+## Schema 6 test verification
+
+Schema 6 requires evidence of a passing test before a test invocation can verify a resolution. Migration reopens automatically verified test episodes from schema 5 and marks their prior verified attempts as inconclusive. It preserves the original observations, attempts, and explicit user confirmations.
