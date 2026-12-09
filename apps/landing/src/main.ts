@@ -13,7 +13,7 @@ import './css/sections.css';
 import { reducedMotion } from '@devpilot/cines';
 import { initFloat, initNav, initReveals, initSpeed, initToast } from './chrome';
 import { initEdges, initFinal, initFleet, initPhone } from './dark';
-import { heroArt, heroParallax } from './hero';
+import { heroArt, heroLive, heroParallax } from './hero';
 import { fillIcons } from './icons';
 import { buildIntro, clearFilm, INTRO_DUR, quickReveal } from './intro';
 import { lazyScenes } from './paint';
@@ -82,6 +82,8 @@ const start = () => {
     document.body.removeAttribute('data-intro');
     hero.querySelector('.intro')!.replaceChildren();
     heroParallax(hero);
+    // the layers are painted in quiet moments, then fade in over the still picture
+    heroLive(hero);
     floatUpdate();
     if (!filmMode) showToast();
   };

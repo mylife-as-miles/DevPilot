@@ -71,6 +71,7 @@ export function mixHex(a: string, b: string, t: number) {
 }
 
 let grainTile: HTMLCanvasElement | null = null;
+let grainData: Uint8ClampedArray | null = null;
 function grain() {
   if (grainTile) return grainTile;
   const c = makeCanvas(160, 160);
@@ -191,20 +192,37 @@ function paintRange(g: CanvasRenderingContext2D, w: number, h: number, R: Range,
   }
 }
 
-function paintClouds(g: CanvasRenderingContext2D, w: number, h: number, C: CloudSea, seed: number) {
+interface CloudPass {
+  /** Rows to draw (of 4, far to near); the others still take their random numbers. */
+  rows?: readonly number[];
+  /** The soft band under the puffs. */
+  band?: boolean;
+}
+
+/** Draws `fn` at x, and again a width to either side where it reaches over an edge: a tile that wraps. */
+function wrapped(x: number, reach: number, w: number, fn: (x: number) => void) {
+  fn(x);
+  if (x - reach < 0) fn(x + w);
+  if (x + reach > w) fn(x - w);
+}
+
+function paintClouds(g: CanvasRenderingContext2D, w: number, h: number, C: CloudSea, seed: number, pass: CloudPass = {}) {
   const r = rng(seed * 7 + 11);
   const top = h * C.top;
   const depth = h * C.depth;
   const size = h * (C.size ?? 0.06);
   // the body of the sea: a soft band that hides the ranges' feet
-  const band = g.createLinearGradient(0, top - size * 0.4, 0, top + depth);
-  band.addColorStop(0, rgba(C.light, 0));
-  band.addColorStop(0.18, rgba(C.light, 0.9));
-  band.addColorStop(1, C.shade);
-  g.fillStyle = band;
-  g.fillRect(0, top - size * 0.4, w, depth + size);
+  if (pass.band !== false) {
+    const band = g.createLinearGradient(0, top - size * 0.4, 0, top + depth);
+    band.addColorStop(0, rgba(C.light, 0));
+    band.addColorStop(0.18, rgba(C.light, 0.9));
+    band.addColorStop(1, C.shade);
+    g.fillStyle = band;
+    g.fillRect(0, top - size * 0.4, w, depth + size);
+  }
   const n = Math.round(((C.density ?? 16) * w) / 1000) + 6;
   const rows = 4;
+  const drawn = pass.rows ?? [0, 1, 2, 3];
   for (let row = 0; row < rows; row++) {
     const yRow = top + (row / rows) * depth * 0.6;
     const k = 1 + row * 0.55; // nearer rows: bigger puffs
@@ -212,29 +230,31 @@ function paintClouds(g: CanvasRenderingContext2D, w: number, h: number, C: Cloud
       const x = (i / n) * w + (r() - 0.5) * (w / n) * 1.6;
       const rad = size * k * (0.6 + r() * 0.8);
       const y = yRow + (r() - 0.5) * size * 0.6 + vnoise(x * 0.004, row, seed) * size * 0.8;
-      // shade under the puff, then its lit top
-      const sh = g.createRadialGradient(x + rad * 0.15, y + rad * 0.35, 0, x + rad * 0.15, y + rad * 0.35, rad * 1.1);
-      sh.addColorStop(0, rgba(C.shade, 0.55));
-      sh.addColorStop(1, rgba(C.shade, 0));
-      g.fillStyle = sh;
-      g.beginPath();
-      g.arc(x + rad * 0.15, y + rad * 0.35, rad * 1.1, 0, Math.PI * 2);
-      g.fill();
-      const lit = g.createRadialGradient(x - rad * 0.2, y - rad * 0.25, rad * 0.1, x, y, rad);
-      lit.addColorStop(0, rgba(C.light, 0.95));
-      lit.addColorStop(0.6, rgba(C.light, 0.55));
-      lit.addColorStop(1, rgba(C.light, 0));
-      g.fillStyle = lit;
-      g.beginPath();
-      g.arc(x, y, rad, 0, Math.PI * 2);
-      g.fill();
+      if (!drawn.includes(row)) continue;
+      // shade under the puff, then its lit top; a puff over an edge comes in again at the other,
+      // so the sea tiles and can drift for ever
+      wrapped(x, rad * 1.3, w, (x) => {
+        const sh = g.createRadialGradient(x + rad * 0.15, y + rad * 0.35, 0, x + rad * 0.15, y + rad * 0.35, rad * 1.1);
+        sh.addColorStop(0, rgba(C.shade, 0.55));
+        sh.addColorStop(1, rgba(C.shade, 0));
+        g.fillStyle = sh;
+        g.beginPath();
+        g.arc(x + rad * 0.15, y + rad * 0.35, rad * 1.1, 0, Math.PI * 2);
+        g.fill();
+        const lit = g.createRadialGradient(x - rad * 0.2, y - rad * 0.25, rad * 0.1, x, y, rad);
+        lit.addColorStop(0, rgba(C.light, 0.95));
+        lit.addColorStop(0.6, rgba(C.light, 0.55));
+        lit.addColorStop(1, rgba(C.light, 0));
+        g.fillStyle = lit;
+        g.beginPath();
+        g.arc(x, y, rad, 0, Math.PI * 2);
+        g.fill();
+      });
     }
   }
 }
 
-/** Paints a scene into `g` at w x h. */
-export function paintScene(g: CanvasRenderingContext2D, w: number, h: number, S: SceneSpec) {
-  const r = rng(S.seed);
+function paintSky(g: CanvasRenderingContext2D, w: number, h: number, S: SceneSpec, r: () => number) {
   const sky = g.createLinearGradient(0, 0, 0, h);
   for (const [at, c] of S.sky) sky.addColorStop(at, c);
   g.fillStyle = sky;
@@ -252,73 +272,217 @@ export function paintScene(g: CanvasRenderingContext2D, w: number, h: number, S:
   }
 
   if (S.light) {
-    const L = S.light;
-    const lx = L.x * w;
-    const ly = L.y * h;
-    const gr = (L.glowR ?? 0.6) * Math.max(w, h);
-    const glow = g.createRadialGradient(lx, ly, 0, lx, ly, gr);
-    glow.addColorStop(0, rgba(L.glow, 0.75));
-    glow.addColorStop(0.25, rgba(L.glow, 0.28));
-    glow.addColorStop(1, rgba(L.glow, 0));
-    g.fillStyle = glow;
-    g.fillRect(0, 0, w, h);
-    if (L.disc !== false) {
-      g.fillStyle = L.color;
+    paintGlow(g, w, h, S.light);
+    if (S.light.disc !== false) {
+      g.fillStyle = S.light.color;
       g.beginPath();
-      g.arc(lx, ly, L.r * h, 0, Math.PI * 2);
+      g.arc(S.light.x * w, S.light.y * h, S.light.r * h, 0, Math.PI * 2);
       g.fill();
     }
   }
+}
 
-  if (S.streaks) {
-    const [y0, y1] = S.streaks.y ?? [0.08, 0.4];
-    for (let i = 0; i < S.streaks.n; i++) {
-      const x = r() * w;
-      const y = h * lerp(y0, y1, r());
-      const len = w * (0.15 + r() * 0.35);
-      const th = h * (0.006 + r() * 0.018);
+function paintGlow(g: CanvasRenderingContext2D, w: number, h: number, L: NonNullable<SceneSpec['light']>) {
+  const lx = L.x * w;
+  const ly = L.y * h;
+  const gr = (L.glowR ?? 0.6) * Math.max(w, h);
+  const glow = g.createRadialGradient(lx, ly, 0, lx, ly, gr);
+  glow.addColorStop(0, rgba(L.glow, 0.75));
+  glow.addColorStop(0.25, rgba(L.glow, 0.28));
+  glow.addColorStop(1, rgba(L.glow, 0));
+  g.fillStyle = glow;
+  g.fillRect(0, 0, w, h);
+}
+
+function paintStreaks(g: CanvasRenderingContext2D, w: number, h: number, S: SceneSpec, r: () => number) {
+  if (!S.streaks) return;
+  const [y0, y1] = S.streaks.y ?? [0.08, 0.4];
+  for (let i = 0; i < S.streaks.n; i++) {
+    const x0 = r() * w;
+    const y = h * lerp(y0, y1, r());
+    const len = w * (0.15 + r() * 0.35);
+    const th = h * (0.006 + r() * 0.018);
+    const a = 0.32 + r() * 0.25;
+    wrapped(x0, len, w, (x) => {
       g.save();
       g.translate(x, y);
       g.scale(len / th, 1);
       const s = g.createRadialGradient(0, 0, 0, 0, 0, th);
-      s.addColorStop(0, rgba(S.streaks.color, 0.32 + r() * 0.25));
-      s.addColorStop(1, rgba(S.streaks.color, 0));
+      s.addColorStop(0, rgba(S.streaks!.color, a));
+      s.addColorStop(1, rgba(S.streaks!.color, 0));
       g.fillStyle = s;
       g.beginPath();
       g.arc(0, 0, th, 0, Math.PI * 2);
       g.fill();
       g.restore();
-    }
+    });
   }
+}
 
-  S.ranges.forEach((R, i) => {
-    paintRange(g, w, h, R, R.seed ?? S.seed + i * 101, S.light);
-    if (S.clouds && S.clouds.after === i) paintClouds(g, w, h, S.clouds, S.seed + i);
-    if (S.haze && i < S.ranges.length - 1) {
-      // from nothing at `from` to full at `to`, and full to the bottom: no edge anywhere
-      const z = g.createLinearGradient(0, h * S.haze.from, 0, h);
-      z.addColorStop(0, rgba(S.haze.color, 0));
-      z.addColorStop(clamp((S.haze.to - S.haze.from) / (1 - S.haze.from), 0.01, 1), rgba(S.haze.color, S.haze.alpha));
-      z.addColorStop(1, rgba(S.haze.color, S.haze.alpha));
-      g.fillStyle = z;
-      g.fillRect(0, h * S.haze.from, w, h * (1 - S.haze.from));
-    }
-  });
+/** The haze in front of range i: from nothing at `from` to full at `to`, and full to the bottom. */
+function paintHaze(g: CanvasRenderingContext2D, w: number, h: number, S: SceneSpec) {
+  if (!S.haze) return;
+  const z = g.createLinearGradient(0, h * S.haze.from, 0, h);
+  z.addColorStop(0, rgba(S.haze.color, 0));
+  z.addColorStop(clamp((S.haze.to - S.haze.from) / (1 - S.haze.from), 0.01, 1), rgba(S.haze.color, S.haze.alpha));
+  z.addColorStop(1, rgba(S.haze.color, S.haze.alpha));
+  g.fillStyle = z;
+  g.fillRect(0, h * S.haze.from, w, h * (1 - S.haze.from));
+}
 
-  if (S.vignette) {
-    const v = g.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.3, w / 2, h * 0.5, Math.max(w, h) * 0.75);
-    v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(1, `rgba(0,0,0,${S.vignette})`);
-    g.fillStyle = v;
-    g.fillRect(0, 0, w, h);
-  }
-  if (S.grain) {
+function paintVignette(g: CanvasRenderingContext2D, w: number, h: number, S: SceneSpec) {
+  if (!S.vignette) return;
+  const v = g.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.3, w / 2, h * 0.5, Math.max(w, h) * 0.75);
+  v.addColorStop(0, 'rgba(0,0,0,0)');
+  v.addColorStop(1, `rgba(0,0,0,${S.vignette})`);
+  g.fillStyle = v;
+  g.fillRect(0, 0, w, h);
+}
+
+/**
+ * Grain over what is there, as an overlay of the noise tile. On a layer with clear parts (`clear`)
+ * it is laid on each pixel's own colour and leaves its alpha alone, with the tile in step with the
+ * whole frame (`dy`: where the layer starts), so the layers stacked read as the one picture.
+ */
+function paintGrain(g: CanvasRenderingContext2D, w: number, h: number, amount: number, clear = false, dy = 0) {
+  if (!amount) return;
+  if (!clear) {
     g.save();
-    g.globalAlpha = S.grain;
+    g.globalAlpha = amount;
     g.globalCompositeOperation = 'overlay';
     g.fillStyle = g.createPattern(grain(), 'repeat')!;
     g.fillRect(0, 0, w, h);
     g.restore();
+    return;
+  }
+  const c = g.canvas as HTMLCanvasElement;
+  const img = g.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  const tile = (grainData ??= grain().getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, 160, 160).data);
+  // overlay at `amount` for every pair (noise, value), looked up instead of worked out per pixel
+  const lut = new Uint8Array(65536);
+  for (let n = 0; n < 256; n++) {
+    const s = n / 255;
+    for (let b = 0; b < 256; b++) {
+      const v = b / 255;
+      const o = v < 0.5 ? 2 * v * s : 1 - 2 * (1 - v) * (1 - s);
+      lut[(n << 8) | b] = Math.round((v + (o - v) * amount) * 255);
+    }
+  }
+  const cw = c.width;
+  for (let y = 0; y < c.height; y++) {
+    const row = ((y + dy) % 160) * 160;
+    let i = y * cw * 4;
+    for (let x = 0; x < cw; x++, i += 4) {
+      if (!d[i + 3]) continue;
+      const n = tile[(row + (x % 160)) * 4] << 8;
+      d[i] = lut[n | d[i]];
+      d[i + 1] = lut[n | d[i + 1]];
+      d[i + 2] = lut[n | d[i + 2]];
+    }
+  }
+  g.putImageData(img, 0, 0);
+}
+
+/** Paints a scene into `g` at w x h. */
+export function paintScene(g: CanvasRenderingContext2D, w: number, h: number, S: SceneSpec) {
+  const r = rng(S.seed);
+  paintSky(g, w, h, S, r);
+  paintStreaks(g, w, h, S, r);
+  S.ranges.forEach((R, i) => {
+    paintRange(g, w, h, R, R.seed ?? S.seed + i * 101, S.light);
+    if (S.clouds && S.clouds.after === i) paintClouds(g, w, h, S.clouds, S.seed + i);
+    if (i < S.ranges.length - 1) paintHaze(g, w, h, S);
+  });
+  paintVignette(g, w, h, S);
+  paintGrain(g, w, h, S.grain ?? 0);
+}
+
+export type LayerName = 'sky' | 'glow' | 'streaks' | 'far' | 'clouds' | 'near' | 'front';
+
+/** One layer of a scene: a canvas for the band [y0, y1] of the frame (fractions of its height). */
+export interface SceneLayer {
+  name: LayerName;
+  canvas: HTMLCanvasElement;
+  y0: number;
+  y1: number;
+  /** Seamless across its width: it can drift sideways for ever with a copy beside it. */
+  tile: boolean;
+}
+
+/**
+ * The same scene as separate layers, back to front, so its parts can move: the sky with its light,
+ * the light's glow alone (to breathe), high streaks of cloud, the far ranges, the far and the near
+ * rows of the cloud sea, and the near ranges. Laid over each other at no offset they are the
+ * picture `paintScene` paints. Soft layers that drift are painted at `soft` of the resolution.
+ */
+export function sceneLayers(w: number, h: number, S: SceneSpec, opts: { soft?: number } = {}): SceneLayer[] {
+  return [...paintLayers(w, h, S, opts)];
+}
+
+/** `sceneLayers`, one layer at a time, waiting on `pause` between them (an idle moment, a frame). */
+export async function sceneLayersSoon(w: number, h: number, S: SceneSpec, opts: { soft?: number; pause?: () => Promise<void> } = {}) {
+  const out: SceneLayer[] = [];
+  const pause = opts.pause ?? (() => new Promise<void>((done) => setTimeout(done, 0)));
+  for (const L of paintLayers(w, h, S, opts)) {
+    out.push(L);
+    await pause();
+  }
+  return out;
+}
+
+function* paintLayers(w: number, h: number, S: SceneSpec, opts: { soft?: number }): Generator<SceneLayer> {
+  const soft = opts.soft ?? 1;
+  const layer = (name: LayerName, y0: number, y1: number, tile: boolean, k: number, paint: (g: CanvasRenderingContext2D, w: number, h: number, dy: number) => void, grained = false) => {
+    y0 = clamp(y0, 0, 1);
+    y1 = clamp(y1, y0 + 0.01, 1);
+    const lw = Math.max(2, Math.round(w * k));
+    const lh = Math.max(2, Math.round(h * k));
+    const c = makeCanvas(lw, Math.max(2, Math.round(lh * (y1 - y0))));
+    const g = c.getContext('2d', { willReadFrequently: grained })!;
+    g.translate(0, -y0 * lh);
+    paint(g, lw, lh, Math.round(y0 * lh));
+    if (grained) paintGrain(g, lw, lh, S.grain ?? 0, true, Math.round(y0 * lh));
+    return { name, canvas: c, y0, y1, tile } as SceneLayer;
+  };
+  const r = rng(S.seed);
+  const after = S.clouds ? S.clouds.after : S.ranges.length - 1;
+  const crest = (from: number, to: number) => Math.min(...S.ranges.slice(from, to).map((R) => R.base - R.amp), 1) - 0.02;
+
+  yield layer('sky', 0, 1, false, 1, (g, w, h) => {
+    paintSky(g, w, h, S, r);
+    paintGrain(g, w, h, S.grain ?? 0);
+  });
+  if (S.light) yield layer('glow', 0, 1, false, 0.5, (g, w, h) => paintGlow(g, w, h, S.light!));
+  if (S.streaks) {
+    const [a, b] = S.streaks.y ?? [0.08, 0.4];
+    yield layer('streaks', a - 0.03, b + 0.03, true, soft, (g, w, h) => paintStreaks(g, w, h, S, r));
+  }
+  const hazeFrom = S.haze ? S.haze.from : 1;
+  yield layer('far', Math.min(crest(0, after + 1), after > 0 ? hazeFrom : 1), 1, false, 1, (g, w, h) => {
+    for (let i = 0; i <= after; i++) {
+      paintRange(g, w, h, S.ranges[i], S.ranges[i].seed ?? S.seed + i * 101, S.light);
+      if (i < after) paintHaze(g, w, h, S);
+    }
+  }, true);
+  if (S.clouds) {
+    const C = S.clouds;
+    const reach = (C.size ?? 0.06) * 4.2;
+    const seed = S.seed + after;
+    yield layer('clouds', C.top - reach, 1, true, soft, (g, w, h) => paintClouds(g, w, h, C, seed, { rows: [0, 1] }));
+    yield layer('near', C.top - reach, 1, true, soft, (g, w, h) => paintClouds(g, w, h, C, seed, { rows: [2, 3], band: false }));
+  }
+  const last = S.ranges.length - 1;
+  const frontTop = S.vignette ? 0 : Math.min(after < last ? hazeFrom : 1, crest(after + 1, S.ranges.length));
+  if (after < last || S.vignette) {
+    yield layer('front', frontTop, 1, false, 1, (g, w, h) => {
+      if (after < last) paintHaze(g, w, h, S);
+      for (let i = after + 1; i <= last; i++) {
+        paintRange(g, w, h, S.ranges[i], S.ranges[i].seed ?? S.seed + i * 101, S.light);
+        if (i < last) paintHaze(g, w, h, S);
+      }
+      paintVignette(g, w, h, S);
+    }, true);
   }
 }
 

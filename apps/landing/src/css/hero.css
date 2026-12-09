@@ -26,6 +26,47 @@
   image-rendering: pixelated;
   opacity: 0;
 }
+/* the painting as drifting layers (hero.ts heroLive), faded in over the still one */
+.hero-live {
+  position: absolute;
+  left: 0;
+  top: -6%;
+  width: 100%;
+  height: 112%;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  will-change: transform;
+}
+.hero-live[data-on] {
+  opacity: 1;
+}
+.hero-bg .hero-live canvas.hl {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  will-change: auto;
+}
+.hero-bg .hero-live canvas.hl-glow {
+  opacity: 0;
+  will-change: opacity;
+}
+.hl-strip {
+  position: absolute;
+  left: 0;
+  width: 200%;
+  will-change: transform;
+}
+.hero-bg .hl-strip canvas {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  will-change: auto;
+}
+.hero-bg .hl-strip canvas + canvas {
+  left: 50%;
+}
 .hero[data-stage='film'] .hero-paint {
   opacity: 0;
 }

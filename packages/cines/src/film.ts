@@ -57,6 +57,8 @@ export function applyKeys(el: HTMLElement | SVGElement, k: ElKeys, t: number, me
 export interface PlayOptions {
   from?: number;
   speed?: number;
+  /** Plays round and round: t runs on past the end from 0 again, and the film never ends. */
+  loop?: boolean;
   onEnd?: () => void;
 }
 
@@ -68,6 +70,7 @@ export class Film {
   private start = 0;
   private from = 0;
   private speed = 1;
+  private loop = false;
   private onEnd?: () => void;
   /** The last instant drawn. */
   t = 0;
@@ -126,12 +129,14 @@ export class Film {
     this.stop();
     this.from = opts.from ?? 0;
     this.speed = opts.speed ?? 1;
+    this.loop = opts.loop ?? false;
     this.onEnd = opts.onEnd;
     this.playing = true;
     this.start = performance.now();
     const tick = (now: number) => {
       if (!this.playing) return;
-      const t = this.from + ((now - this.start) / 1000) * this.speed;
+      let t = this.from + ((now - this.start) / 1000) * this.speed;
+      if (this.loop) t %= this.dur;
       this.renderAt(t);
       if (t >= this.dur) {
         this.playing = false;
@@ -147,6 +152,7 @@ export class Film {
 
   /** Hurries from where it stands to the end in `ms`, then ends as if it had played through. */
   finish(ms = 450) {
+    this.loop = false;
     if (!this.playing) {
       this.renderAt(this.dur);
       return;
