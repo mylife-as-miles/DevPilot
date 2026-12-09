@@ -16,7 +16,7 @@
         var q = location.search;
         var film = /[?&]film\b/.test(q);
         var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (film || (!calm && !/[?&]nointro\b/.test(q) && (/[?&]intro\b/.test(q) || !sessionStorage.getItem('dp-intro'))))
+        if (film || (!calm && location.hash !== '#project-memory' && !/[?&]nointro\b/.test(q) && (/[?&]intro\b/.test(q) || !sessionStorage.getItem('dp-intro'))))
           document.documentElement.setAttribute('data-intro', '');
       } catch (e) {}
     </script>
@@ -74,6 +74,7 @@
 
       <!-- 2 · The tour: a window that changes as you scroll -->
       <section class="tour" id="tour" aria-label="A tour of Devpilot">
+        <span id="project-memory" aria-hidden="true"></span>
         <div class="tour-stick">
           <div class="tour-stage">
             <div class="tour-window" data-spot></div>
@@ -81,31 +82,12 @@
           <ol class="tour-steps">
             <li class="on"><button type="button">A conversation you can actually follow</button></li>
             <li><button type="button">Claude Code and Codex in one chat</button></li>
+            <li><button type="button">One project memory across chats</button></li>
             <li><button type="button">Answers that draw charts and tools</button></li>
             <li><button type="button">Walk away. Your phone keeps you in the loop.</button></li>
             <li><button type="button">Every account, every limit, in view</button></li>
             <li><button type="button">Your backdrop, your colours, your styles</button></li>
           </ol>
-        </div>
-      </section>
-
-      <section id="project-memory" aria-labelledby="memory-title">
-        <div class="wrap memory-layout">
-          <div>
-            <h2 class="h2" id="memory-title">Why did we build it this way?</h2>
-            <p class="lede">Turn on project memory and Devpilot keeps a local knowledge graph on your computer. It connects decisions to the tasks, files and sessions they came from.</p>
-            <p class="lede">Say Claude Code records why checkout must return both total and currency. When you ask Codex to add discounts in a fresh chat, it can find that decision through the checkout file, even after you restart Devpilot.</p>
-          </div>
-          <figure class="memory-example">
-            <figcaption>How a checkout decision is found</figcaption>
-            <ol class="memory-path">
-              <li><small>File</small><code>checkout.ts</code></li>
-              <li><small>Task that touched this file</small>Update the checkout response</li>
-              <li><small>Decision recorded during the task</small>Keep total and currency for older clients</li>
-              <li><small>Source of the decision</small>The original Claude Code session</li>
-            </ol>
-            <p>Open <strong>Context → Project memory</strong> to inspect the evidence, correct a decision or delete it.</p>
-          </figure>
         </div>
       </section>
 

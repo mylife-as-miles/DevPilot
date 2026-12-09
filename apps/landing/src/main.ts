@@ -73,7 +73,7 @@ if (!filmMode)
 // ── the hero ──
 const hero = document.querySelector<HTMLElement>('.hero')!;
 const root = document.documentElement;
-const wantsFilm = filmMode || (!reducedMotion() && (q.has('intro') || !sessionStorage.getItem('dp-intro')) && !q.has('nointro'));
+const wantsFilm = filmMode || (location.hash !== '#project-memory' && !reducedMotion() && (q.has('intro') || !sessionStorage.getItem('dp-intro')) && !q.has('nointro'));
 
 const start = () => {
   const art = heroArt(hero);
