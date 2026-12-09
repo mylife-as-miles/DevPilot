@@ -30,14 +30,15 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FILM = path.resolve(HERE, '../..');
 const REPO = path.resolve(FILM, '../..');
 const FOOTAGE = path.join(FILM, 'public/footage');
-const SCRATCH = '/tmp/claude-0/s/651551482268/scratchpad/capture-relate';
-const LOCK = '/tmp/claude-0/s/651551482268/scratchpad/heavy.lock';
+// Outside the git tree. Another container: point both at its own scratch folder.
+const SCRATCH = process.env.RELATE_SCRATCH ?? '/tmp/claude-0/s/651551482268/scratchpad/capture-relate';
+const LOCK = process.env.RELATE_LOCK ?? path.join(path.dirname(SCRATCH), 'heavy.lock');
 const DIST = path.join(SCRATCH, 'dist');
 const RUN = path.join(SCRATCH, 'run');
 const HOME = path.join(RUN, 'home');
 const PROFILE = path.join(RUN, 'profile');
 const CWD = path.join(HOME, 'projects', PROJECT);
-const CHROME = ['/opt/pw-browsers/chromium-1243/chrome-linux64/chrome', '/usr/bin/google-chrome'].find(existsSync);
+const CHROME = [process.env.RELATE_CHROME ?? '', '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome', '/usr/bin/google-chrome'].find((p) => p && existsSync(p));
 
 const W = 1440;
 const H = 900;
@@ -386,7 +387,7 @@ async function still(page: Page, name: string, about: string, regions: Region) {
   await guardModels(page);
   const file = path.join(FOOTAGE, `${name}.png`);
   await page.screenshot({ path: file, animations: 'allow', scale: 'device' });
-  manifest.push({ name, kind: 'still', w: W, h: H, scale: SCALE, about, regions });
+  manifest.push({ name, kind: 'still', w: W, h: H, scale: SCALE, about, regions: inView(name, regions) });
   writeManifest();
   log(`still ${name}`);
 }
@@ -433,8 +434,18 @@ async function sequence(page: Page, name: string, about: string, act: () => Prom
 }
 
 function addSeq(name: string, about: string, count: number, regions: Region) {
-  manifest.push({ name, kind: 'seq', w: W, h: H, scale: SCALE, fps: FPS, frames: count, about, regions });
+  manifest.push({ name, kind: 'seq', w: W, h: H, scale: SCALE, fps: FPS, frames: count, about, regions: inView(name, regions) });
   writeManifest();
+}
+
+/** Only regions a scene can zoom to: one clipped to nothing (scrolled out of the view) is left out and logged. */
+function inView(name: string, regions: Region): Region {
+  const out: Region = {};
+  for (const [id, r] of Object.entries(regions)) {
+    if (r[2] > 0 && r[3] > 0) out[id] = r;
+    else log(`${name}: region ${id} is out of view, left out`);
+  }
+  return out;
 }
 
 function writeManifest() {

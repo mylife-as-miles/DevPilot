@@ -73,7 +73,27 @@ runs with `--force-device-scale-factor` as well as the emulated scale: with emul
 frames in CSS pixels (1440x900). Regions are measured with `getBoundingClientRect()` and clipped to the viewport. The
 side panel is widened to 540 px.
 
-SHOT_TABLE
+| Shot | Kind | Size | Frames | Painted | What it holds |
+| --- | --- | --- | --- | --- | --- |
+| `relate-context` | still | 2880x1800 | | | the Context tab with all four sections |
+| `relate-enable` | seq | 2880x1800 | 120 (4.0 s, cut from 5.0) | 12.8 fps | Project memory switched on, the panel comes alive |
+| `relate-memory-save` | seq | 2880x1800 | 142 (4.7 s) | 18.1 fps | Claude Code's turn; the decision row lands at frames 60 to 72 |
+| `relate-memory` | still | 2880x1800 | | | the list, the decision opened with provenance |
+| `relate-memory-search` | seq | 2880x1800 | 131 (4.4 s) | 13.9 fps | a search narrowing the list |
+| `relate-delivered` | still | 2880x1800 | | | Codex's chat with the decision delivered |
+| `relate-codebase` | still | 2880x1800 | | | the graph's status and counts |
+| `relate-codebase-build` | seq | 2880x1800 | 111 (3.7 s) | 15.1 fps | Refresh graph to the new counts |
+| `relate-codebase-explore` | still | 2880x1800 | | | `discountFor`, its linked rule, incoming impact |
+| `relate-codebase-impact` | seq | 2880x1800 | 164 (5.5 s) | 16.7 fps | symbol typed at 14, opened at about 56, paths from about 112 |
+| `relate-handover` | still | 2880x1800 | | | the task, its checkpoint |
+| `relate-handover-preview` | still | 2880x1800 | | | the transfer package inspected |
+| `relate-handover-continue` | seq | 2880x1800 | 83 (2.8 s) | 14.4 fps | Codex continues; its answer from about 63 |
+| `relate-failures` | still | 2880x1800 | | | the episode, the failure and what fixed it |
+| `relate-failures-search` | seq | 2880x1800 | 152 (5.1 s) | 13.7 fps | the search, the episode's detail open from about 91 |
+
+Frame numbers are 0-based from the sequence's start. The scenes' `play.from` offsets (`notes-scenes-relate.md`: save
+1.57 s, build 0.87 s, impact 1.5 s, failures search 2.6 s) were set on an earlier capture at scale 1 and need checking
+against these frames: the save's row now lands at about 2.0 to 2.4 s, the failure's detail at about 3.0 s.
 
 ## Changed from the list, and why
 
@@ -87,6 +107,44 @@ SHOT_TABLE
   checkpoint), which is what the panel says of a task that moved on after its checkpoint.
 - No mouse pointer is drawn in headless frames. A click shows only by its effect; `relate-enable` gives the button's
   region so a pointer can be drawn over it in the film if wanted.
+
+## Scale of the sequences: for the director
+
+At scale 2 Chromium paints only 13 to 18 frames a second in these sequences on this shared machine (at scale 1 the
+same acts painted 18 to 45; streaming text suffered most: 44.5 to 18.1 in `relate-memory-save`). A test page painted
+33 fps at 2x, 58 at 1.5x, 60 at 1x. Two ways, not built:
+
+- `RELATE_SCALE=1.5`: everything at 2160x1350, smoother sequences, stills lose the 2x.
+- Mixed, tested on a test page only (`tools/clip-test.mjs` in the scratch folder): Chromium forced to 1.5 paints the
+  screencast at 2160x1350 and 55 fps, and a still taken with CDP `Page.captureScreenshot` and
+  `clip: { x: 0, y: 0, width: 1440, height: 900, scale: 2 / 1.5 }` comes out a true 2880x1800, its text as sharp as
+  a forced-2x screenshot. To build it: launch at 1.5, take stills that way in `still()`, record `scale: 1.5` on
+  sequences and 2 on stills.
+
+## Status at the handover
+
+- Captured (run 6, 9 Dec): every shot above, all from one run made after the wording change, so every shot that
+  shows the decision or the first chat carries the website's words: the chat "Update the checkout response" (sidebar
+  in every shot), the decision "Keep total and currency for older clients" (memory-save, memory, delivered,
+  handover-continue's delivered memories). Codebase shots show the other two memories, as before.
+- Reviewed: every still and every sequence's contact sheet, and every region drawn over its frame. Fixed after the
+  run: `relate-codebase-explore` had a `tests` region scrolled out of view (zero height); the script now leaves out
+  any region clipped to nothing, and the manifest was corrected to match.
+- Left: the director's re-shoot after the new robot logo lands (the script needs no change for it); choosing the
+  sequence scale (above); re-pinning the scenes' `play.from` offsets on the new frames.
+
+## Re-run from a fresh container
+
+The script's scratch folder and lock default to this container's paths. Elsewhere:
+
+    cd <repo>                      # pnpm install done; no network needed after
+    export RELATE_SCRATCH=/tmp/<scratch>/capture-relate RELATE_LOCK=/tmp/<scratch>/heavy.lock
+    node_modules/.bin/tsx apps/launch-film/scripts/capture/relate-capture.ts --rebuild
+
+`--rebuild` builds the UI into `$RELATE_SCRATCH/dist` (once; later runs reuse it, so after the logo lands use
+`--rebuild` once). Chromium: `RELATE_CHROME=<path>`, else `/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`, else
+`/usr/bin/google-chrome` (the script stops with "no Chromium found" otherwise). A whole run takes 10 to 40 minutes, most of it waiting for the lock; run it in the background and watch its
+log. It writes `public/footage/relate-*` and `relate.manifest.json` only.
 
 ## Known
 

@@ -2228,7 +2228,7 @@ section {
   font-size: 20px;
   letter-spacing: -0.03em;
 }
-.footer-logo .tile {
+.footer-logo .footer-tile {
   display: grid;
   place-items: center;
   width: 34px;
@@ -2237,7 +2237,7 @@ section {
   background: var(--ivory);
   color: var(--ink);
 }
-.footer-logo .tile svg {
+.footer-logo .footer-tile svg {
   width: 24px;
   height: 24px;
 }
