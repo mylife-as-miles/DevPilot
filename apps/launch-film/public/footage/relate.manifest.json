@@ -435,7 +435,7 @@
         917,
         96,
         498,
-        653
+        654
       ],
       "failure": [
         925,
@@ -470,7 +470,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 143,
+    "frames": 152,
     "about": "In a later Claude Code chat, a search of engineering experience for \"discount\" finds the failure Codex hit and fixed, and opens it.",
     "regions": {
       "field": [
@@ -489,7 +489,7 @@
         917,
         96,
         498,
-        653
+        654
       ]
     }
   }
