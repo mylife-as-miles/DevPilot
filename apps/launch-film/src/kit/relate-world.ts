@@ -86,7 +86,7 @@ const dimUntil = (on: number, dim = 0.42): readonly Key[] => [[on - 0.01, dim], 
 
 // ── relate (40 to 44): one graph, both agents in it ──────────────────────────────────────────────────────────────
 const R = T.relate;
-node('project', R.at, 'checkout', 'Project', { size: 5, keep: true, side: 'left' });
+node('project', R.at, 'checkout', 'Project', { size: 5, keep: true, side: 'below' });
 sync(R.at, 'node', 'The Project node ignites at the centre (one cell, then the square)');
 node('claude', R.at + 0.25, 'Claude Code', undefined, { agent: 'claude', size: 6, shape: 'disc', font: 22, keep: true, side: 'left' });
 node('codex', R.at + 0.5, 'Codex', undefined, { agent: 'codex', size: 6, shape: 'disc', font: 22, keep: true, side: 'right' });
