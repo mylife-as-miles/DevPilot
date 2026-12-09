@@ -238,7 +238,7 @@ export function syncPoints(): SyncPoint[] {
 
   add(APP.enter[0], 'impact', 'the app window lands on the field');
   for (const s of APP.shots.slice(1)) add(s.at, 'cut', `${s.name}${s.cut === 'veil' ? ' (dither cut)' : ''}`);
-  add(26.25, 'impact', 'the send: signal leaves the key (moment set by the capture; check against app-send)');
+  add(26.31, 'impact', 'the send: signal leaves the key (app-send frame 15, 0.50 s, played at 1.6x from 26.0)');
   for (const c of APP.caps) add(c.in, 'caption', c.id, c.out);
   add(APP.exit[0], 'whoosh', 'the window recedes into ink');
 
