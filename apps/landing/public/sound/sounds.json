@@ -1,0 +1,192 @@
+{
+ "sounds": {
+  "bed": {
+   "url": "sound/bed.mp3",
+   "source": "Stable Audio 3.0 Small Music (q8_0 GGUF, audio.cpp on CPU)",
+   "prompt": "a calm ambient pad, slow warm synthesizer chords in D major, airy and spacious, soft shimmering high harmonics, a quiet sunrise over the mountains, gentle and still",
+   "seed": 101,
+   "loop": [
+    0.5,
+    27.0
+   ],
+   "lufs": -26,
+   "dur": 27.5
+  },
+  "send": {
+   "url": "sound/send.mp3",
+   "source": "Stable Audio 3.0 Small SFX (q8_0 GGUF, audio.cpp on CPU)",
+   "prompt": "a soft short airy whoosh, a breath of air passing close, smooth and gentle",
+   "seed": 202,
+   "dur": 1.902
+  },
+  "veil": {
+   "url": "sound/veil.mp3",
+   "source": "Stable Audio 3.0 Small SFX (q8_0 GGUF, audio.cpp on CPU)",
+   "prompt": "a soft airy riser, a gentle reversed cymbal swelling slowly into a breath of air, smooth and quiet",
+   "seed": 1302,
+   "dur": 2.685
+  },
+  "bloom": {
+   "url": "sound/bloom.mp3",
+   "source": "Stable Audio 3.0 Small SFX (q8_0 GGUF, audio.cpp on CPU)",
+   "prompt": "a slow warm swell of soft light, a gentle airy chord rising and fading, cinematic and calm",
+   "seed": 402,
+   "dur": 3.525
+  },
+  "tick": {
+   "url": "sound/tick.mp3",
+   "source": "earshot pro_hover_tick/air",
+   "dur": 0.055
+  },
+  "click": {
+   "url": "sound/click.mp3",
+   "source": "earshot pro_click/soft",
+   "dur": 0.053
+  },
+  "key": {
+   "url": "sound/key.mp3",
+   "source": "earshot fit/key/lubed",
+   "dur": 0.323
+  },
+  "pluck1": {
+   "url": "sound/pluck1.mp3",
+   "source": "earshot pluck/kalimba_soft at D5",
+   "dur": 2.734
+  },
+  "pluck2": {
+   "url": "sound/pluck2.mp3",
+   "source": "earshot pluck/kalimba_soft at F#5",
+   "dur": 2.734
+  },
+  "pluck3": {
+   "url": "sound/pluck3.mp3",
+   "source": "earshot pluck/kalimba_soft at A5",
+   "dur": 2.639
+  },
+  "done": {
+   "url": "sound/done.mp3",
+   "source": "earshot logo_sting/soft_bloom",
+   "dur": 1.559
+  }
+ },
+ "ui": {
+  "about": "Gains in dB for the page outside the intro.",
+  "bed": -9,
+  "tick": -30,
+  "click": -22,
+  "send": -14,
+  "bloom": -12,
+  "pluck": -18
+ },
+ "intro": {
+  "bed": {
+   "gain": -4,
+   "fade_in": [
+    0,
+    1.2
+   ],
+   "fade_out": [
+    7.4,
+    8.2
+   ]
+  },
+  "cues": [
+   {
+    "t": 0.98,
+    "sound": "key",
+    "gain": -20
+   },
+   {
+    "t": 1.12,
+    "sound": "key",
+    "gain": -22
+   },
+   {
+    "t": 1.27,
+    "sound": "key",
+    "gain": -20
+   },
+   {
+    "t": 1.4,
+    "sound": "key",
+    "gain": -23
+   },
+   {
+    "t": 1.53,
+    "sound": "key",
+    "gain": -21
+   },
+   {
+    "t": 1.66,
+    "sound": "key",
+    "gain": -22
+   },
+   {
+    "t": 1.8,
+    "sound": "click",
+    "gain": -14
+   },
+   {
+    "t": 1.86,
+    "sound": "send",
+    "gain": -8
+   },
+   {
+    "t": 2.1,
+    "sound": "pluck1",
+    "gain": -19
+   },
+   {
+    "t": 2.22,
+    "sound": "pluck2",
+    "gain": -20
+   },
+   {
+    "t": 2.34,
+    "sound": "pluck3",
+    "gain": -21
+   },
+   {
+    "t": 3.38,
+    "sound": "veil",
+    "gain": -9
+   },
+   {
+    "t": 4.0,
+    "sound": "click",
+    "gain": -18
+   },
+   {
+    "t": 4.15,
+    "sound": "click",
+    "gain": -19
+   },
+   {
+    "t": 4.5,
+    "sound": "click",
+    "gain": -19
+   },
+   {
+    "t": 4.85,
+    "sound": "click",
+    "gain": -19
+   },
+   {
+    "t": 5.05,
+    "sound": "click",
+    "gain": -17
+   },
+   {
+    "t": 5.7,
+    "sound": "bloom",
+    "gain": -5
+   },
+   {
+    "t": 6.25,
+    "sound": "done",
+    "gain": -13
+   }
+  ]
+ },
+ "about": "Made by audio/tools/sound.py from audio/plan.json; credits in audio/CREDITS.md."
+}

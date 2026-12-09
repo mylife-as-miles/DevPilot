@@ -1,0 +1,114 @@
+{
+ "bed": {
+  "describe": "a calm warm ambient synthesizer pad, slow and spacious",
+  "ranked": [
+   {
+    "seed": 101,
+    "z": 4.32,
+    "verdict": "strong",
+    "sounds_most_like": "ambient synth pad music (z +3.9)"
+   },
+   {
+    "seed": 102,
+    "z": 4.18,
+    "verdict": "strong",
+    "sounds_most_like": "ambient synth pad music (z +3.9)"
+   },
+   {
+    "seed": 103,
+    "z": 4.04,
+    "verdict": "strong",
+    "sounds_most_like": "ambient synth pad music (z +3.7)"
+   }
+  ],
+  "best": 101,
+  "match": {
+   "verdict": "strong",
+   "z": 4.32
+  }
+ },
+ "send": {
+  "describe": "a soft airy whoosh",
+  "ranked": [
+   {
+    "seed": 202,
+    "z": 4.24,
+    "verdict": "strong",
+    "sounds_most_like": "a soft air whoosh (z +4.3)"
+   },
+   {
+    "seed": 201,
+    "z": 4.01,
+    "verdict": "strong",
+    "sounds_most_like": "a soft air whoosh (z +4.1)"
+   },
+   {
+    "seed": 203,
+    "z": 3.74,
+    "verdict": "strong",
+    "sounds_most_like": "a stick swung fast through the air (z +3.8)"
+   }
+  ],
+  "best": 202,
+  "match": {
+   "verdict": "strong",
+   "z": 4.24
+  }
+ },
+ "veil": {
+  "describe": "a soft reverse cymbal swell rising into air",
+  "ranked": [
+   {
+    "seed": 1302,
+    "z": 5.31,
+    "verdict": "strong",
+    "sounds_most_like": "a reverse cymbal swell (z +4.8)"
+   },
+   {
+    "seed": 1303,
+    "z": 4.86,
+    "verdict": "strong",
+    "sounds_most_like": "a spray can hissing (z +4.2)"
+   },
+   {
+    "seed": 1301,
+    "z": 4.8,
+    "verdict": "strong",
+    "sounds_most_like": "a reverse cymbal swell (z +4.5)"
+   }
+  ],
+  "best": 1302,
+  "match": {
+   "verdict": "strong",
+   "z": 5.31
+  }
+ },
+ "bloom": {
+  "describe": "a slow warm cinematic swell",
+  "ranked": [
+   {
+    "seed": 402,
+    "z": 2.94,
+    "verdict": "plausible",
+    "sounds_most_like": "a reverse cymbal swell (z +3.8)"
+   },
+   {
+    "seed": 403,
+    "z": 2.85,
+    "verdict": "plausible",
+    "sounds_most_like": "a reverse cymbal swell (z +3.8)"
+   },
+   {
+    "seed": 401,
+    "z": 2.77,
+    "verdict": "plausible",
+    "sounds_most_like": "a warm analog synth pad (z +3.4)"
+   }
+  ],
+  "best": 402,
+  "match": {
+   "verdict": "plausible",
+   "z": 2.94
+  }
+ }
+}

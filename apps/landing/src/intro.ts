@@ -7,6 +7,7 @@ import { Film, clamp, dissolveOrder, ease, key, makeCanvas, maskedLayer, seg, ty
 import { FIELD_PALETTES, fieldCanvas } from './field';
 import type { HeroArt } from './hero';
 import { ICONS, markSvg } from './icons';
+import { sound } from './sound';
 
 export const INTRO_DUR = 8.2;
 const PROMPT = 'Ship the release page';
@@ -374,6 +375,9 @@ export function buildIntro(hero: HTMLElement, art: HeroArt, onSkip: () => void) 
   rise($('[data-film="cta1"]'), 6.0, 14, 6);
   rise($('[data-film="cta2"]'), 6.08, 14, 6);
   film.el($('[data-film="nav"]'), { opacity: [[6.15, 0], [6.5, 1]], y: [[6.15, -18], [6.75, 0, 'settle']] });
+
+  // ── sound: the cues of audio/plan.json, when sound is on and the film plays at its own pace ──
+  film.on((t) => sound.filmAt(t));
 
   // ── skip ──
   const skip = html(`<button class="intro-skip" type="button">Skip intro<kbd>Esc</kbd></button>`);

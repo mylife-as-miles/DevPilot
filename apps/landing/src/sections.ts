@@ -2,6 +2,7 @@
 import { bayer4, hexRgb, inView } from '@devpilot/cines';
 import { CHANGELOG, FAQ, FEATURES, TILES, type Feature } from './content';
 import { ICONS } from './icons';
+import { sound } from './sound';
 import { mb, type Release } from './release';
 
 const ic = (name: string, cls = '') => `<span class="i ${cls}">${ICONS[name] ?? ''}</span>`;
@@ -334,6 +335,7 @@ export function initSetup(section: HTMLElement) {
       at(typed + 140, () => {
         box.removeAttribute('data-press');
         box.setAttribute('data-sent', '');
+        sound.play('send');
       });
       at(typed + 1300, () => note.setAttribute('data-in', ''));
       at(typed + 1700, () => (running = false));

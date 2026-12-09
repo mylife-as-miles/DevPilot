@@ -1,0 +1,242 @@
+{
+  "about": "The website's sounds: a quiet dawn bed under the page, a few small effects, and the intro's cues on the film clock. Every sound is made here, from this plan, by tools/sound.py: Stable Audio 3.0 Small (music and SFX, run locally through audio.cpp) for the bed and the soft swells, earshot's coded bank for the small ticks and plucks Stable Audio cannot make. Levels are in dB below the bed's own loudness target. Sound is off until the visitor turns it on.",
+  "loudness": {
+    "bed_lufs": -26,
+    "effects_peak_dbfs": -3,
+    "about": "The bed file is levelled to bed_lufs; every effect file is peak-normalised to effects_peak_dbfs, 3 dB under full scale so MP3 encoding of a short click does not overshoot. How loud each plays is set by its gain in ui and intro."
+  },
+  "sounds": {
+    "bed": {
+      "role": "The page's bed: a calm pad that loops under the hero while sound is on.",
+      "source": "stable_audio_music",
+      "prompt": "a calm ambient pad, slow warm synthesizer chords in D major, airy and spacious, soft shimmering high harmonics, a quiet sunrise over the mountains, gentle and still",
+      "dur": 32,
+      "seeds": [
+        101,
+        102,
+        103
+      ],
+      "loop": {
+        "crossfade": 4
+      },
+      "describe": "a calm warm ambient synthesizer pad, slow and spacious",
+      "alts": [
+        "drums and a beat",
+        "a piano melody",
+        "people talking"
+      ]
+    },
+    "send": {
+      "role": "The send key: a breath of air as a message leaves.",
+      "source": "stable_audio_sfx",
+      "prompt": "a soft short airy whoosh, a breath of air passing close, smooth and gentle",
+      "dur": 2,
+      "seeds": [
+        201,
+        202,
+        203
+      ],
+      "describe": "a soft airy whoosh",
+      "alts": [
+        "a gunshot",
+        "a door closing",
+        "a bell ringing"
+      ]
+    },
+    "veil": {
+      "role": "The dither veil: the dark home dissolves into paper, cell by cell.",
+      "source": "stable_audio_sfx",
+      "prompt": "a soft airy riser, a gentle reversed cymbal swelling slowly into a breath of air, smooth and quiet",
+      "dur": 3,
+      "seeds": [
+        1301,
+        1302,
+        1303
+      ],
+      "describe": "a soft reverse cymbal swell rising into air",
+      "alts": [
+        "coins dropping",
+        "a spray can hissing",
+        "a car engine",
+        "a dog barking"
+      ],
+      "retake": "The first prompt (a rising shimmer of tiny glass grains, seeds 301-303) read as coins dropping in earshot (z +3.3 to +3.5): too busy under a soft dissolve. Of the retakes, 1303 also read as a spray can hissing (z +4.2), so 1302 is picked: a reverse cymbal swell (z +4.8), >99% in the forced choice.",
+      "pick": 1302
+    },
+    "bloom": {
+      "role": "Colour comes into the sky, and sound is turned on: a slow warm swell.",
+      "source": "stable_audio_sfx",
+      "prompt": "a slow warm swell of soft light, a gentle airy chord rising and fading, cinematic and calm",
+      "dur": 4,
+      "seeds": [
+        401,
+        402,
+        403
+      ],
+      "describe": "a slow warm cinematic swell",
+      "alts": [
+        "a gunshot",
+        "a man speaking",
+        "a drum roll"
+      ]
+    },
+    "tick": {
+      "role": "A pointer resting on a control that does something: the smallest tick.",
+      "source": "earshot",
+      "design": "pro_hover_tick/air"
+    },
+    "click": {
+      "role": "A press, and an agent's cursor laying a placeholder.",
+      "source": "earshot",
+      "design": "pro_click/soft"
+    },
+    "key": {
+      "role": "Keys in the composer while the prompt is typed.",
+      "source": "earshot",
+      "design": "fit/key/lubed"
+    },
+    "pluck1": {
+      "role": "The first agent starts.",
+      "source": "earshot",
+      "design": "pluck/kalimba_soft",
+      "pitch": "D5"
+    },
+    "pluck2": {
+      "role": "The second agent starts.",
+      "source": "earshot",
+      "design": "pluck/kalimba_soft",
+      "pitch": "F#5"
+    },
+    "pluck3": {
+      "role": "The third agent starts.",
+      "source": "earshot",
+      "design": "pluck/kalimba_soft",
+      "pitch": "A5"
+    },
+    "done": {
+      "role": "The page stands whole: a soft sting at the end of the intro.",
+      "source": "earshot",
+      "design": "logo_sting/soft_bloom"
+    }
+  },
+  "intro": {
+    "about": "Cues on the intro film's clock (src/intro.ts): t in seconds, gain in dB. The live page plays them when sound is on and the film plays at its own pace; film.mjs mixes them into the exported video with the bed.",
+    "bed": {
+      "gain": -4,
+      "fade_in": [
+        0,
+        1.2
+      ],
+      "fade_out": [
+        7.4,
+        8.2
+      ]
+    },
+    "cues": [
+      {
+        "t": 0.98,
+        "sound": "key",
+        "gain": -20
+      },
+      {
+        "t": 1.12,
+        "sound": "key",
+        "gain": -22
+      },
+      {
+        "t": 1.27,
+        "sound": "key",
+        "gain": -20
+      },
+      {
+        "t": 1.4,
+        "sound": "key",
+        "gain": -23
+      },
+      {
+        "t": 1.53,
+        "sound": "key",
+        "gain": -21
+      },
+      {
+        "t": 1.66,
+        "sound": "key",
+        "gain": -22
+      },
+      {
+        "t": 1.8,
+        "sound": "click",
+        "gain": -14
+      },
+      {
+        "t": 1.86,
+        "sound": "send",
+        "gain": -8
+      },
+      {
+        "t": 2.1,
+        "sound": "pluck1",
+        "gain": -19
+      },
+      {
+        "t": 2.22,
+        "sound": "pluck2",
+        "gain": -20
+      },
+      {
+        "t": 2.34,
+        "sound": "pluck3",
+        "gain": -21
+      },
+      {
+        "t": 3.38,
+        "sound": "veil",
+        "gain": -9
+      },
+      {
+        "t": 4.0,
+        "sound": "click",
+        "gain": -18
+      },
+      {
+        "t": 4.15,
+        "sound": "click",
+        "gain": -19
+      },
+      {
+        "t": 4.5,
+        "sound": "click",
+        "gain": -19
+      },
+      {
+        "t": 4.85,
+        "sound": "click",
+        "gain": -19
+      },
+      {
+        "t": 5.05,
+        "sound": "click",
+        "gain": -17
+      },
+      {
+        "t": 5.7,
+        "sound": "bloom",
+        "gain": -5
+      },
+      {
+        "t": 6.25,
+        "sound": "done",
+        "gain": -13
+      }
+    ]
+  },
+  "ui": {
+    "about": "Gains in dB for the page outside the intro.",
+    "bed": -9,
+    "tick": -30,
+    "click": -22,
+    "send": -14,
+    "bloom": -12,
+    "pluck": -18
+  }
+}

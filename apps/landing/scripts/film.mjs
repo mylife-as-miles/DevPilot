@@ -7,13 +7,18 @@
  * site with Vite, steps through the film at a fixed rate, takes each frame and pipes it to ffmpeg.
  *
  *   node scripts/film.mjs [--size 1920x1080] [--fps 30] [--scale 1] [--from 0] [--to <end>]
- *                         [--out out/intro.mp4] [--frames out/frames] [--url http://…/?film]
+ *                         [--out out/intro.mp4] [--frames out/frames] [--url http://…/?film] [--sound on|off]
+ *
+ * Sound: when public/sound/sounds.json exists (audio/tools/sound.py finish) the video gets the intro's
+ * soundtrack, mixed from the same cues the live page plays (`intro` in that file: the bed from its loop
+ * point with its fades, each cue at its time and gain), then brought to -16 LUFS with a true peak of
+ * -1.5 dBTP in two loudnorm passes. --sound off leaves the video silent.
  *
  * Needs ffmpeg on PATH (or FFMPEG=<path>) and a Chromium: CHROME=<path>, else Playwright's own,
  * else an installed Chrome or Edge. Output goes to out/, which git ignores.
  */
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -22,7 +27,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 
 // ── options ──
-const opts = { size: '1920x1080', fps: '30', scale: '1', from: '0', to: '', out: 'out/intro.mp4', frames: '', url: '' };
+const opts = { size: '1920x1080', fps: '30', scale: '1', from: '0', to: '', out: 'out/intro.mp4', frames: '', url: '', sound: 'on' };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const key = argv[i].replace(/^--/, '');
@@ -41,6 +46,54 @@ if (!width || !height || !fps || !scale) {
 }
 const outFile = path.resolve(root, opts.out);
 const framesDir = opts.frames ? path.resolve(root, opts.frames) : '';
+const ffmpeg = process.env.FFMPEG || 'ffmpeg';
+const soundIndex = path.join(root, 'public/sound/sounds.json');
+const withSound = opts.sound !== 'off' && existsSync(soundIndex);
+// the picture goes to a file of its own first when a soundtrack follows
+const videoFile = withSound ? outFile.replace(/(\.\w+)?$/, '.picture$1') : outFile;
+
+// ── the soundtrack: the intro's cues from sounds.json, mixed on the film's clock ──
+function soundtrack(t0, t1, count, video) {
+  const index = JSON.parse(readFileSync(soundIndex, 'utf8'));
+  const file = (id) => path.join(root, 'public', index.sounds[id].url);
+  const len = count / fps; // exactly as long as the picture, frame for frame
+  const inputs = [];
+  const chains = [];
+  const bed = index.intro.bed;
+  if (bed && index.sounds.bed?.loop) {
+    const [a] = index.sounds.bed.loop;
+    inputs.push('-ss', String(a + t0), '-i', file('bed'));
+    const [fi0, fi1] = bed.fade_in ?? [0, 0];
+    const [fo0, fo1] = bed.fade_out ?? [len, len];
+    chains.push(`[${inputs.length / 4 - 1}:a]atrim=0:${len.toFixed(3)},asetpts=PTS-STARTPTS,volume=${bed.gain ?? 0}dB`
+      + `,afade=t=in:st=${Math.max(0, fi0 - t0)}:d=${fi1 - fi0},afade=t=out:st=${Math.max(0, fo0 - t0)}:d=${fo1 - fo0}`);
+  }
+  for (const cue of index.intro.cues ?? []) {
+    if (cue.t < t0 || cue.t > t1 || !index.sounds[cue.sound]) continue;
+    inputs.push('-ss', '0', '-i', file(cue.sound));
+    const ms = Math.round((cue.t - t0) * 1000);
+    chains.push(`[${inputs.length / 4 - 1}:a]volume=${cue.gain ?? 0}dB,adelay=${ms}|${ms}`);
+  }
+  if (!chains.length) return false;
+  const mix = chains.map((c, i) => `${c},aformat=sample_rates=48000:channel_layouts=stereo[s${i}]`).join(';')
+    + `;${chains.map((_, i) => `[s${i}]`).join('')}amix=inputs=${chains.length}:normalize=0:duration=longest`
+    + `,apad,atrim=0:${len.toFixed(3)}`;
+  const target = 'I=-16:TP=-1.5:LRA=11';
+  // pass one: measure the mix
+  const probe = spawnSync(ffmpeg, ['-hide_banner', '-nostats', ...inputs, '-filter_complex',
+    `${mix},loudnorm=${target}:print_format=json`, '-f', 'null', '-'], { encoding: 'utf8' });
+  const m = JSON.parse(probe.stderr.slice(probe.stderr.lastIndexOf('{')));
+  // pass two: the same mix, brought to the target in one linear gain, muxed with the picture
+  const measured = `measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}`
+    + `:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
+  const run = spawnSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', video, ...inputs, '-filter_complex',
+    mix.replace(/\[(\d+):a\]/g, (_, n) => `[${Number(n) + 1}:a]`) + `,loudnorm=${target}:${measured},aresample=48000[mix]`,
+    '-map', '0:v', '-map', '[mix]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+    '-movflags', '+faststart', outFile], { stdio: 'inherit' });
+  if (run.status !== 0) throw new Error(`ffmpeg could not mix the soundtrack (exit ${run.status})`);
+  console.log(`Soundtrack: ${chains.length} layers, ${Number(m.input_i).toFixed(1)} LUFS measured, -16 LUFS out.`);
+  return true;
+}
 
 // ── a browser ──
 function browserPath() {
@@ -90,9 +143,9 @@ try {
   mkdirSync(path.dirname(outFile), { recursive: true });
   if (framesDir) mkdirSync(framesDir, { recursive: true });
   ff = spawn(
-    process.env.FFMPEG || 'ffmpeg',
+    ffmpeg,
     ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-i', '-',
-      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'medium', '-movflags', '+faststart', outFile],
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'medium', '-movflags', '+faststart', videoFile],
     { stdio: ['pipe', 'inherit', 'inherit'] },
   );
   const ffDone = new Promise((res, rej) => {
@@ -116,6 +169,10 @@ try {
   ff.stdin.end();
   await ffDone;
   process.stdout.write(`\r  ${count}/${count}\n`);
+  if (withSound) {
+    if (soundtrack(t0, t1, count, videoFile)) rmSync(videoFile);
+    else renameSync(videoFile, outFile);
+  }
   console.log(`Wrote ${path.relative(process.cwd(), outFile)} in ${((Date.now() - started) / 1000).toFixed(1)} s.`);
   if (errors.length) console.warn(`The page reported:\n  ${errors.join('\n  ')}`);
 } catch (e) {

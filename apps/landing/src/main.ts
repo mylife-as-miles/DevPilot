@@ -16,6 +16,7 @@ import { initEdges, initFinal, initFleet, initPhone } from './dark';
 import { heroArt, heroLive, heroParallax } from './hero';
 import { fillIcons } from './icons';
 import { buildIntro, clearFilm, INTRO_DUR, quickReveal } from './intro';
+import { initSound } from './sound';
 import { lazyScenes } from './paint';
 import { applyRelease, BUILT_WITH, detectOS, latestRelease, OS_ICON, OS_LABEL, type Release } from './release';
 import { initCards, initChangelog, initDownload, initFaq, initSetup } from './sections';
@@ -48,6 +49,7 @@ fillIcons();
 applyRelease(release, os);
 
 initNav();
+initSound();
 initTour(document.querySelector('#tour')!);
 initFleet(document.querySelector('#fleet')!);
 initPhone(document.querySelector('#phone')!);

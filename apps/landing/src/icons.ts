@@ -37,6 +37,8 @@ export const ICONS: Record<string, string> = {
   arrowUpRight: line('<path d="M7 17L17 7M8 7h9v9"/>'),
   arrowUp: line('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   plus: line('<path d="M12 5v14M5 12h14"/>'),
+  sound: line('<path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4z"/><path d="M15.6 9.2a4 4 0 010 5.6M18.2 6.6a7.6 7.6 0 010 10.8"/>'),
+  soundOff: line('<path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4z"/><path d="M16 9.8l4.4 4.4M20.4 9.8L16 14.2"/>'),
   hand: line('<path d="M8.5 12.5V5.8a1.4 1.4 0 012.8 0v5.4M11.3 10.6V4.4a1.4 1.4 0 012.8 0v6.4M14.1 10.8V6a1.4 1.4 0 012.8 0v7.6c0 4.2-2.6 7.4-6.6 7.4-2.4 0-4-1-5.3-3.1l-2.3-3.8a1.4 1.4 0 012.3-1.6l2 2.6"/>'),
   ultra: line('<path d="M6.5 12.5L12 7l5.5 5.5M6.5 18L12 12.5l5.5 5.5"/>', ' stroke-width="2.2"'),
   caretDown: line('<path d="M7.5 10l4.5 4.5 4.5-4.5"/>', ' stroke-width="2"'),

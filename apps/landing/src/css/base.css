@@ -366,6 +366,26 @@ code {
   width: 17px;
   height: 17px;
 }
+/* the sound switch: one icon, the speaker with its waves when on */
+.nav-sound {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+.nav-sound .snd-on,
+.nav-sound[aria-pressed='true'] .snd-off {
+  display: none;
+}
+.nav-sound[aria-pressed='true'] .snd-on {
+  display: inline-grid;
+}
+.nav-sound[aria-pressed='true'] {
+  color: currentColor;
+}
+.nav-sound:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
 /* one highlight glides between the links */
 .nav-hl {
   position: absolute;
