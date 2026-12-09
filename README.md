@@ -2,6 +2,14 @@
 
 Devpilot is a desktop app for working with coding agents. It runs the Claude Code and Codex CLIs you already have installed and signed in (and OpenCode, where you have it), and gives them one calm place to work: a conversation that shows what the agent is doing without drowning you in tool calls, answers that can hold charts and small interactive views, a side panel with your changes, files, a browser, a terminal and the agent's sub-agents, and a phone app to follow and steer your chats from anywhere. Devpilot has no model or account of its own. Your agents do the work; Devpilot shows it.
 
+## Download DevPilot 0.2.72 Preview 1
+
+- [Windows x64 installer (.exe)](https://github.com/mylife-as-miles/DevPilot/releases/download/v0.2.72-preview.1/Devpilot-Setup-0.2.72.exe)
+- [Windows x64 portable (.zip)](https://github.com/mylife-as-miles/DevPilot/releases/download/v0.2.72-preview.1/DevPilot-0.2.72-windows-x64-portable.zip)
+- [Linux x64 (.AppImage)](https://github.com/mylife-as-miles/DevPilot/releases/download/v0.2.72-preview.1/DevPilot-0.2.72-linux-x64.AppImage)
+
+This is a preview, not a stable release. The Windows installer is unsigned and has not been tested on Windows. See the [release notes and checksums](https://github.com/mylife-as-miles/DevPilot/releases/tag/v0.2.72-preview.1).
+
 ![A finished turn with a chart in the answer](docs/session.png)
 
 ## What is different
