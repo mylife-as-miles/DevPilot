@@ -131,20 +131,24 @@
   position: absolute;
   right: 20px;
   bottom: 22px;
+  z-index: 3;
   height: 34px;
   padding: 0 14px;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 540;
-  color: var(--ink-2);
-  background: rgba(255, 255, 255, 0.7);
+  color: #aeada9;
+  background: rgba(24, 24, 27, 0.7);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  box-shadow: inset 0 0 0 1px rgba(20, 20, 20, 0.08);
-  transition: background-color 0.15s ease;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 .intro-skip:hover {
-  background: #fff;
+  color: #f2f1ee;
+  background: rgba(39, 39, 44, 0.85);
 }
 .intro-skip kbd {
   font-family: var(--mono);
@@ -152,45 +156,148 @@
   margin-left: 6px;
   padding: 1px 5px;
   border-radius: 5px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #7a7975;
+}
+.intro-skip.on-paper {
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(20, 20, 20, 0.08);
+}
+.intro-skip.on-paper:hover {
+  color: var(--ink);
+  background: #fff;
+}
+.intro-skip.on-paper kbd {
   background: rgba(20, 20, 20, 0.06);
   color: var(--mute);
 }
 
-.ic {
-  /* the intro composer */
+/* act one: the app's home. Values are the desktop app's own tokens (src/styles/tokens.css). */
+.ih {
+  --ih-text: #f2f1ee;
+  --ih-text-2: #aeada9;
+  --ih-text-3: #7a7975;
+  --ih-fill-2: rgb(255 255 255 / 0.06);
+  --ih-rim: rgb(255 255 255 / 0.094);
   position: absolute;
-  left: 50%;
-  top: 44%;
-  width: min(560px, calc(100% - 40px));
-  margin-left: calc(min(560px, calc(100% - 40px)) / -2);
-  height: 118px;
-  border-radius: 24px;
-  background: rgba(255, 255, 255, 0.82);
-  -webkit-backdrop-filter: blur(20px) saturate(1.3);
-  backdrop-filter: blur(20px) saturate(1.3);
-  box-shadow:
-    inset 0 0 0 1px rgba(20, 20, 20, 0.07),
-    var(--shadow-float);
-  padding: 18px 20px;
+  inset: 0;
+  overflow: hidden;
+  background: #0c0c0e;
+  color: var(--ih-text);
+}
+.ih-field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
   transform-origin: 50% 100%;
 }
-.ic-text {
-  font-size: 19px;
-  letter-spacing: -0.02em;
-  color: var(--ink);
+.ih-shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 62% 48% at 50% 40%, rgb(12 12 14 / 0.42) 0%, rgb(12 12 14 / 0.16) 55%, transparent 100%);
+}
+.ih-mark {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  color: var(--ih-text);
+}
+.ih-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ih-glint {
+  /* the mark's missing corner cell, lit for a moment with each key */
+  position: absolute;
+  left: 75%;
+  top: 50%;
+  width: 25%;
+  height: 25%;
+  background: currentColor;
+  opacity: 0;
+}
+.ih-title {
+  position: absolute;
+  margin: 0;
+  text-align: center;
+  font-weight: 600;
+  letter-spacing: -0.032em;
+  line-height: 1.05;
+  text-wrap: balance;
+  color: var(--ih-text);
+}
+.ih-veil {
+  position: absolute;
+  left: 0;
+  top: 0;
+  image-rendering: pixelated;
+}
+
+.ic {
+  /* the app's composer: a glass pane carved round its send key */
+  position: absolute;
+  color: var(--ih-text);
+}
+.cove-glass {
+  position: absolute;
+  inset: 0;
+  background: rgb(15 15 18 / 0.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  backdrop-filter: blur(22px) saturate(1.15);
+}
+.cove {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+.cove-near {
+  fill: rgb(0 0 0 / 0.42);
+  transform: translateY(1px);
+  filter: blur(1.5px);
+}
+.cove-far {
+  fill: rgb(0 0 0 / 0.5);
+  transform: translateY(9px);
+  filter: blur(10px);
+}
+.cove-rim {
+  fill: none;
+  stroke: var(--ih-rim);
+  stroke-width: 1;
+}
+.cove-trace {
+  fill: none;
+  stroke: #f2f1ee;
+  stroke-width: 1.2;
+  stroke-dasharray: 0 1;
+  opacity: 0;
+}
+.ic-text,
+.ic-status {
+  position: absolute;
+  left: 16px;
+  right: 56px;
+  top: 15px;
+  font-size: 14px;
+  line-height: 22px;
   white-space: nowrap;
   overflow: hidden;
 }
 .ic-text .ph {
-  color: var(--mute-2);
+  color: var(--ih-text-3);
 }
 .ic-caret {
   display: inline-block;
-  width: 2px;
-  height: 1.1em;
-  vertical-align: -0.18em;
+  width: 1.5px;
+  height: 17px;
+  vertical-align: -3px;
   margin-left: 1px;
-  background: var(--ink);
+  background: var(--ih-text);
   animation: caret 1s steps(2, jump-none) infinite;
 }
 @keyframes caret {
@@ -198,54 +305,154 @@
     opacity: 0;
   }
 }
+.ic-status {
+  opacity: 0;
+}
 .ic-bar {
   position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 12px;
+  left: 6px;
+  right: 52px;
+  bottom: 6px;
+  height: 28px;
   display: flex;
   align-items: center;
   gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
 }
-.ic-chip {
+.ic-disc,
+.ic-mode {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 11px;
+  justify-content: center;
+  height: 28px;
   border-radius: 999px;
-  font-size: 13px;
-  color: var(--ink-2);
-  background: rgba(20, 20, 20, 0.04);
+  color: var(--ih-text-2);
+  background: var(--ih-fill-2);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 }
-.ic-chip .i {
+.ic-disc {
+  width: 28px;
+}
+.ic-disc .i {
+  width: 16px;
+  height: 16px;
+}
+.ic-mode {
+  gap: 6px;
+  padding: 0 11px 0 9px;
+}
+.ic-mode .i {
+  width: 15px;
+  height: 15px;
+}
+.ic-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ic-ultra {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ih-text-3);
+}
+.ic-ultra .i {
   width: 14px;
   height: 14px;
 }
-.ic-chip .i.claude {
-  color: #d97757;
+.ic-phrase {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 6px;
+  color: var(--ih-text-2);
+  white-space: nowrap;
 }
-.ic-send {
-  margin-left: auto;
-  width: 38px;
-  height: 38px;
-  border-radius: 99px;
-  background: var(--ink);
-  color: var(--ivory);
+.ic-phrase b {
+  font-weight: 500;
+  color: var(--ih-text-3);
+}
+.ic-phrase em {
+  font-style: normal;
+  color: var(--ih-text-3);
+}
+.ic-key {
+  /* the send key: a 40 px disc resting in the cove */
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
+  background: rgb(15 15 18 / 0.6);
+  box-shadow:
+    inset 0 0 0 1px var(--ih-rim),
+    0 0 0 1px rgb(0 0 0 / 0.42);
+  color: var(--ih-text-3);
 }
-.ic-send .i {
+.ic-key .i {
+  grid-area: 1 / 1;
+  width: 21px;
+  height: 21px;
+}
+.ic-key .stop {
+  display: none;
   width: 18px;
   height: 18px;
 }
-.ic-status {
+.ic-key[data-k='send'],
+.ic-key[data-k='stop'] {
+  background: #f2f1ee;
+  color: #0a0a0b;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+}
+.ic-key[data-k='stop'] .arrow {
+  display: none;
+}
+.ic-key[data-k='stop'] .stop {
+  display: block;
+}
+
+.ih-chips {
+  /* the next chat's agent, folder and working tree, under the pane */
   position: absolute;
-  left: 20px;
-  top: 18px;
-  font-size: 19px;
-  letter-spacing: -0.02em;
-  opacity: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 7px;
+}
+.hc {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 9px 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ih-text-2);
+  white-space: nowrap;
+}
+.hc .i {
+  width: 14px;
+  height: 14px;
+  color: var(--ih-text-3);
+}
+.hc .i.claude {
+  color: #d97757;
+}
+.hc .i.caret {
+  width: 12px;
+  height: 12px;
+  margin-left: -2px;
+  opacity: 0.7;
 }
 
 /* words that shine while something works */
@@ -265,59 +472,59 @@
     background-position: -150% 0;
   }
 }
-.dark .shine {
+.dark .shine,
+.ih .shine {
   background-image: linear-gradient(90deg, var(--ivory-3) 0%, var(--ivory-3) 40%, var(--ivory) 50%, var(--ivory-3) 60%, var(--ivory-3) 100%);
 }
 
 .ia {
-  /* an agent card in the intro */
+  /* an agent card in the intro: the app's floating glass */
   position: absolute;
   width: 250px;
   padding: 12px 14px 14px;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.9);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  background: rgb(22 22 26 / 0.72);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   box-shadow:
-    inset 0 0 0 1px rgba(20, 20, 20, 0.07),
-    var(--shadow-float);
+    inset 0 0 0 1px var(--ih-rim),
+    0 0 0 1px rgb(0 0 0 / 0.4),
+    0 4px 10px -4px rgb(0 0 0 / 0.5),
+    0 18px 40px -18px rgb(0 0 0 / 0.7);
   font-size: 13px;
+  color: var(--ih-text);
 }
 .ia-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 600;
+  font-weight: 580;
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 .ia-mark {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
+  width: 22px;
+  height: 22px;
   display: grid;
   place-items: center;
-  background: var(--ink);
-  color: #fff;
+  color: var(--ih-text);
 }
 .ia-mark .i {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 .ia-mark.claude {
-  background: #d97757;
-}
-.ia-mark.opencode {
-  background: #3b3b39;
+  color: #d97757;
 }
 .ia-head small {
   margin-left: auto;
   font-weight: 450;
-  color: var(--mute);
+  color: var(--ih-text-3);
   font-size: 12px;
 }
 .ia-line {
   margin-top: 9px;
-  color: var(--ink-2);
+  color: var(--ih-text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -326,7 +533,7 @@
   margin-top: 10px;
   height: 4px;
   border-radius: 4px;
-  background: rgba(20, 20, 20, 0.07);
+  background: rgb(255 255 255 / 0.07);
   overflow: hidden;
 }
 .ia-bar i {
@@ -334,7 +541,10 @@
   height: 100%;
   width: 100%;
   border-radius: inherit;
-  background: var(--ink);
+  /* the app's meters are dithered: ivory cells, not a gradient */
+  background-color: rgb(242 241 238 / 0.35);
+  background-image: linear-gradient(90deg, #f2f1ee 50%, transparent 50%);
+  background-size: 2px 100%;
   transform-origin: left;
   transform: scaleX(var(--p, 0));
 }
@@ -347,17 +557,17 @@
   width: 18px;
   height: 18px;
   border-radius: 6px;
-  background: rgba(20, 20, 20, 0.06);
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
   position: relative;
 }
 .ia-subs i::after {
   content: '';
   position: absolute;
-  inset: 5px;
+  inset: 6px;
   border-radius: 2px;
-  background: var(--ink);
+  background: #f2f1ee;
   opacity: var(--on, 0.18);
-  transition: opacity 0.2s ease;
 }
 
 .iw {
@@ -370,7 +580,7 @@
 }
 .iw path {
   fill: none;
-  stroke: rgba(20, 20, 20, 0.28);
+  stroke: rgb(242 241 238 / 0.3);
   stroke-width: 1.2;
   stroke-dasharray: 3 5;
 }
@@ -489,7 +699,7 @@
     padding-top: 118px;
   }
   .ia {
-    width: 200px;
+    width: 226px;
     font-size: 12px;
   }
   .btn-dl,
@@ -505,9 +715,17 @@ html[data-intro] .hero-paint {
   opacity: 0;
   animation: intro-fallback 0.6s ease 5s forwards;
 }
-html[data-intro] .hero-bg,
 .hero[data-stage='film'] .hero-bg {
   background: var(--paper);
+}
+html[data-intro] .hero-bg {
+  background: #0c0c0e;
+  animation: intro-paper 0.6s ease 5s forwards;
+}
+@keyframes intro-paper {
+  to {
+    background: var(--paper);
+  }
 }
 @keyframes intro-fallback {
   to {

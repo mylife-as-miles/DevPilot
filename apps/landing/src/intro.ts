@@ -3,9 +3,10 @@
  * placeholders where the page will be, and the placeholders resolve into the hero. One `Film` on
  * cines' clock, so the same instants play live, scrub, and export frame by frame (`?film`).
  */
-import { Film, clamp, ease, key, seg, type Key } from '@devpilot/cines';
+import { Film, clamp, dissolveOrder, ease, key, makeCanvas, maskedLayer, seg, type Key } from '@devpilot/cines';
+import { FIELD_PALETTES, fieldCanvas } from './field';
 import type { HeroArt } from './hero';
-import { ICONS } from './icons';
+import { ICONS, markSvg } from './icons';
 
 export const INTRO_DUR = 8.2;
 const PROMPT = 'Ship the release page';
@@ -48,6 +49,30 @@ const AGENTS: Agent[] = [
   { id: 'opencode', name: 'OpenCode', subs: 2, lines: ['Reading the README', 'Writing the copy', 'Checking the words'] },
 ];
 
+/**
+ * The composer's outline, as the app draws it (composer.css, between cove:begin and cove:end): a
+ * pane of radius 20 whose bottom-right corner is carved round the 40 px send key, a 6 px channel
+ * all round it (the cove, radius 26). Glass, its rim, and two traces for the send: from the cove
+ * both ways round the pane, meeting at the top.
+ */
+function coveSvg(w: number, h: number) {
+  const outline = `M20,0 H${w - 20} A20,20 0 0 1 ${w},20 V${h - 66} A20,20 0 0 1 ${w - 20},${h - 46} A26,26 0 0 0 ${w - 46},${h - 20} A20,20 0 0 1 ${w - 66},${h} H20 A20,20 0 0 1 0,${h - 20} V20 A20,20 0 0 1 20,0 Z`;
+  const px = (w - 20 - 26 * Math.SQRT1_2).toFixed(2);
+  const py = (h - 20 - 26 * Math.SQRT1_2).toFixed(2);
+  const up = `M${px},${py} A26,26 0 0 1 ${w - 20},${h - 46} A20,20 0 0 0 ${w},${h - 66} V20 A20,20 0 0 0 ${w - 20},0 H${w / 2}`;
+  const round = `M${px},${py} A26,26 0 0 0 ${w - 46},${h - 20} A20,20 0 0 1 ${w - 66},${h} H20 A20,20 0 0 1 0,${h - 20} V20 A20,20 0 0 1 20,0 H${w / 2}`;
+  return `<div class="cove-glass" style="clip-path:path('${outline}')"></div>
+    <svg class="cove" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">
+      <mask id="cove-out" maskUnits="userSpaceOnUse" x="-60" y="-60" width="${w + 120}" height="${h + 120}">
+        <rect x="-60" y="-60" width="${w + 120}" height="${h + 120}" fill="#fff"/><path d="${outline}" fill="#000"/>
+      </mask>
+      <g mask="url(#cove-out)"><path class="cove-near" d="${outline}"/><path class="cove-far" d="${outline}"/></g>
+      <path class="cove-rim" d="${outline}"/>
+      <path class="cove-trace" pathLength="1" d="${up}"/>
+      <path class="cove-trace" pathLength="1" d="${round}"/>
+    </svg>`;
+}
+
 /** Builds the film over `hero`. Measure first: every placement is read from the real page. */
 export function buildIntro(hero: HTMLElement, art: HeroArt, onSkip: () => void) {
   const stage = hero.querySelector<HTMLElement>('.intro')!;
@@ -73,47 +98,110 @@ export function buildIntro(hero: HTMLElement, art: HeroArt, onSkip: () => void) 
 
   const film = new Film(INTRO_DUR);
 
-  // ── the composer ──
-  const icTop = narrow ? H * 0.58 : H * 0.46;
-  const ic = html(`<div class="ic" style="top:${icTop}px">
-      <div class="ic-text"><span class="typed"></span><span class="ic-caret"></span><span class="ph">Ask your agents for anything</span></div>
+  // ── act one: Devpilot's own home, as the app opens on it ──
+  // The dark stage, the dither field, the mark, the headline, the composer with its cove, and the
+  // chips for the next chat's agent, folder and branch. Measures follow the app's home
+  // (src/features/home, src/features/composer/composer.css): a column of the pane, 112 px tall.
+  const home = html(`<div class="ih"><canvas class="ih-field"></canvas><div class="ih-shade"></div></div>`);
+  stage.append(home);
+  const field = home.querySelector<HTMLCanvasElement>('.ih-field')!;
+  {
+    const fw = Math.round(W / 2);
+    const fh = Math.round(H / 2);
+    const src = fieldCanvas(fw, fh, FIELD_PALETTES.moss, { cell: 3, seed: 11, ground: '#0c0c0e' });
+    field.width = fw;
+    field.height = fh;
+    field.getContext('2d')!.drawImage(src, 0, 0);
+  }
+
+  const cw = Math.min(narrow ? W - 28 : 700, W - 28);
+  const ch = 112;
+  const titleSize = narrow ? 31 : 42;
+  const mark = html(`<span class="ih-mark">${markSvg()}<i class="ih-glint"></i></span>`);
+  const title = html(`<p class="ih-title" style="font-size:${titleSize}px;width:${cw}px">What are we building?</p>`);
+  home.append(mark, title);
+  const titleH = title.getBoundingClientRect().height;
+  const blockH = 36 + 20 + titleH + 28 + ch + 10 + 28;
+  const blockTop = Math.max(56, (H - blockH) / 2 - H * 0.05);
+  const icLeft = (W - cw) / 2;
+  const icTop = blockTop + 36 + 20 + titleH + 28;
+  mark.style.cssText = `left:${W / 2 - 18}px;top:${blockTop}px`;
+  title.style.left = `${icLeft}px`;
+  title.style.top = `${blockTop + 56}px`;
+
+  const ic = html(`<div class="ic" style="left:${icLeft}px;top:${icTop}px;width:${cw}px;height:${ch}px">
+      ${coveSvg(cw, ch)}
+      <div class="ic-text"><span class="typed"></span><span class="ic-caret"></span><span class="ph">Describe a task or ask a question</span></div>
       <div class="ic-status"><span class="shine">Starting 3 agents…</span></div>
       <div class="ic-bar">
-        <span class="ic-chip"><span class="i claude">${ICONS.claude}</span>Claude Code</span>
-        <span class="ic-chip"><span class="i">${ICONS.codex}</span>Codex</span>
-        <span class="ic-chip"><span class="i">${ICONS.opencode}</span>OpenCode</span>
-        <span class="ic-send"><span class="i">${ICONS.arrowUp}</span></span>
+        <span class="ic-disc"><span class="i">${ICONS.plus}</span></span>
+        <span class="ic-mode"><span class="i">${ICONS.hand}</span>Ask first</span>
+        <span class="ic-right"><span class="ic-ultra"><span class="i">${ICONS.ultra}</span></span><span class="ic-phrase">Claude Code<b>·</b><em>High</em></span></span>
       </div>
+      <span class="ic-key"><span class="i arrow">${ICONS.arrowUp}</span><span class="i stop">${ICONS.stop}</span></span>
     </div>`);
-  stage.append(ic);
+  const chips = html(`<div class="ih-chips" style="left:${icLeft}px;top:${icTop + ch + 10}px;width:${cw}px">
+      <span class="hc"><span class="i claude">${ICONS.claude}</span>Claude Code<span class="i caret">${ICONS.caretDown}</span></span>
+      <span class="hc"><span class="i">${ICONS.folder}</span>devpilot-site<span class="i caret">${ICONS.caretDown}</span></span>
+      <span class="hc"><span class="i">${ICONS.branch}</span>main</span>
+    </div>`);
+  home.append(ic, chips);
+
+  // after the send the composer stays; on a phone it moves down to make room for the agents
+  const icTop2 = narrow ? Math.max(icTop, H * 0.6) : icTop;
   const icCx = W / 2;
-  const icCy = icTop + 59;
+  const icCy = icTop2 + ch / 2;
   const typed = ic.querySelector<HTMLElement>('.typed')!;
   const caret = ic.querySelector<HTMLElement>('.ic-caret')!;
   const ph = ic.querySelector<HTMLElement>('.ph')!;
   const text = ic.querySelector<HTMLElement>('.ic-text')!;
   const status = ic.querySelector<HTMLElement>('.ic-status')!;
   const statusWords = status.querySelector<HTMLElement>('.shine')!;
-  const send = ic.querySelector<HTMLElement>('.ic-send')!;
+  const keyEl = ic.querySelector<HTMLElement>('.ic-key')!;
+  const traces = [...ic.querySelectorAll<SVGPathElement>('.cove-trace')];
+  const glint = mark.querySelector<HTMLElement>('.ih-glint')!;
 
-  film.el(ic, {
-    opacity: [[0.1, 0], [0.5, 1], [3.45, 1], [3.85, 0]],
-    y: [[0.1, 22], [0.6, 0, 'settle'], [3.45, 0], [3.9, 14, 'inCubic']],
-    scale: [[0.1, 0.96], [0.6, 1, 'settle'], [3.45, 1], [3.9, 0.96]],
+  // the stage comes up out of the dark, the mark builds cell by cell
+  film.el(field, { opacity: [[0, 0], [0.9, 1, 'outCubic']], scale: [[0, 1.04], [3.9, 1, 'outCubic']] });
+  mark.querySelectorAll<SVGRectElement>('rect').forEach((r, i) => {
+    film.el(r as unknown as SVGElement, { opacity: [[0.14 + i * 0.028, 0], [0.15 + i * 0.028, 1]] });
   });
+  film.el(title, {
+    opacity: [[0.38, 0], [0.75, 1], [1.92, 1], [2.12, 0]],
+    y: [[0.38, 12], [0.9, 0, 'settle'], [1.92, 0], [2.12, -8, 'inCubic']],
+  });
+  film.el(mark, { opacity: [[1.92, 1], [2.1, 0]], y: [[1.92, 0], [2.12, -8, 'inCubic']] });
+  film.el(ic, {
+    opacity: [[0.3, 0], [0.7, 1]],
+    y: [[0.3, 16], [0.85, 0, 'settle'], [1.98, 0], [2.5, icTop2 - icTop, 'settle']],
+  });
+  film.el(chips, { opacity: [[0.42, 0], [0.8, 1], [1.92, 1], [2.08, 0]], y: [[0.42, 10], [0.95, 0, 'settle']] });
+
+  // the words go in, one key at a time; the mark's missing corner glints with each key
+  const T0 = 0.92;
+  const T1 = 1.72;
   film.on((t) => {
-    const n = Math.round(seg(t, 0.62, 1.6) * PROMPT.length);
+    const n = Math.round(seg(t, T0, T1) * PROMPT.length);
     typed.textContent = PROMPT.slice(0, n);
     ph.style.display = n === 0 ? '' : 'none';
     caret.style.visibility = t < 1.9 ? '' : 'hidden';
+    keyEl.dataset.k = t >= 1.95 ? 'stop' : n > 0 ? 'send' : 'empty';
+    const typing = t >= T0 && t < T1 + 0.08;
+    const phase = ((t - T0) / (T1 - T0)) * PROMPT.length;
+    glint.style.opacity = typing ? (0.55 * (1 - (phase - Math.floor(phase))) ** 2).toFixed(3) : '0';
   });
-  film.el(send, { scale: [[1.76, 1], [1.84, 0.86, 'outQuad'], [2.05, 1, 'outBack']] });
-  film.el(text, { opacity: [[1.9, 1], [2.0, 0]] });
-  film.el(status, { opacity: [[1.98, 0], [2.15, 1]], y: [[1.98, 6], [2.2, 0, 'settle']] });
+  // Send: the key gives, a hairline leaves it and runs round the pane both ways, closing at the top
+  film.el(keyEl, { scale: [[1.8, 1], [1.87, 0.9, 'outQuad'], [2.12, 1, 'outBack']] });
+  for (const tr of traces) {
+    film.el(tr as unknown as SVGElement, { opacity: [[1.9, 0], [1.92, 1], [2.36, 1], [2.62, 0]] });
+    film.on((t) => tr.setAttribute('stroke-dasharray', `${seg(t, 1.9, 2.34, 'inOutCubic').toFixed(4)} 1`));
+  }
+  film.el(text, { opacity: [[1.92, 1], [2.02, 0]] });
+  film.el(status, { opacity: [[2.02, 0], [2.2, 1]], y: [[2.02, 6], [2.3, 0, 'settle']] });
   film.cue(2.95, (on) => (statusWords.textContent = on ? '3 agents working' : 'Starting 3 agents…'));
 
   // ── the agents and their wires ──
-  const cardW = narrow ? 200 : 250;
+  const cardW = narrow ? 226 : 250;
   const spots: [number, number][] = narrow
     ? [
         [W / 2 - cardW / 2 - 20, H * 0.08],
@@ -121,14 +209,13 @@ export function buildIntro(hero: HTMLElement, art: HeroArt, onSkip: () => void) 
         [W / 2 - cardW / 2 - 8, H * 0.36],
       ]
     : [
-        [icCx - cardW / 2 - 300, icTop - 230],
-        [icCx - cardW / 2, icTop - 290],
-        [icCx - cardW / 2 + 300, icTop - 230],
+        [icCx - cardW / 2 - 300, icTop2 - 230],
+        [icCx - cardW / 2, icTop2 - 290],
+        [icCx - cardW / 2 + 300, icTop2 - 230],
       ];
   const wires = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   wires.setAttribute('class', 'iw');
-  stage.prepend(wires);
-  const cardEls: HTMLElement[] = [];
+  home.insertBefore(wires, mark);
   AGENTS.forEach((a, i) => {
     const [x, y] = spots[i];
     const card = html(`<div class="ia" style="left:${x}px;top:${y}px;width:${cardW}px">
@@ -137,16 +224,15 @@ export function buildIntro(hero: HTMLElement, art: HeroArt, onSkip: () => void) 
         <div class="ia-bar"><i></i></div>
         <div class="ia-subs">${'<i></i>'.repeat(a.subs)}</div>
       </div>`);
-    stage.append(card);
-    cardEls.push(card);
+    home.append(card);
     const t0 = 2.1 + i * 0.12;
     const cx = x + cardW / 2;
     const cy = y + 50;
     film.el(card, {
-      opacity: [[t0, 0], [t0 + 0.25, 1], [3.45 + i * 0.05, 1], [3.8 + i * 0.05, 0]],
+      opacity: [[t0, 0], [t0 + 0.25, 1]],
       x: [[t0, (icCx - cx) * 0.7], [t0 + 0.6, 0, 'settle']],
-      y: [[t0, (icCy - cy) * 0.7], [t0 + 0.6, 0, 'settle'], [3.45, 0], [3.85, -10, 'inCubic']],
-      scale: [[t0, 0.8], [t0 + 0.6, 1, 'settle'], [3.45, 1], [3.85, 0.94]],
+      y: [[t0, (icCy - cy) * 0.7], [t0 + 0.6, 0, 'settle']],
+      scale: [[t0, 0.8], [t0 + 0.6, 1, 'settle']],
     });
     const bar = card.querySelector<HTMLElement>('.ia-bar i')!;
     film.el(bar, { vars: { '--p': [[2.45 + i * 0.1, 0], [3.35 + i * 0.04, 1, 'inOutSine']] } });
@@ -164,14 +250,28 @@ export function buildIntro(hero: HTMLElement, art: HeroArt, onSkip: () => void) 
     // a wire from the composer's top to the card
     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     const sx = icCx + (i - 1) * 60;
-    const sy = icTop;
+    const sy = icTop2;
     const ex = cx;
     const ey = y + (narrow ? 96 : 104);
     p.setAttribute('d', `M${sx},${sy} C${sx},${sy - 50} ${ex},${ey + 50} ${ex},${ey}`);
     wires.append(p);
-    film.el(p as unknown as SVGElement, { opacity: [[t0 + 0.1, 0], [t0 + 0.35, 1], [3.4, 1], [3.7, 0]] });
+    film.el(p as unknown as SVGElement, { opacity: [[t0 + 0.1, 0], [t0 + 0.35, 1]] });
     film.on((t) => p.setAttribute('stroke-dashoffset', String((-t * 28).toFixed(1))));
   });
+
+  // ── the veil: the dark home dissolves into the paper the page is built on, cell by cell ──
+  const veil = html(`<canvas class="ih-veil"></canvas>`) as HTMLCanvasElement;
+  veil.width = Math.ceil(W);
+  veil.height = Math.ceil(root.height);
+  home.append(veil);
+  const paperSrc = makeCanvas(veil.width, veil.height);
+  const pg = paperSrc.getContext('2d')!;
+  pg.fillStyle = '#f4f4f1';
+  pg.fillRect(0, 0, veil.width, veil.height);
+  const veilLayer = maskedLayer(veil, paperSrc, 6);
+  veilLayer.setOrder(dissolveOrder(veilLayer.cols, veilLayer.rows, { from: [icCx / W, icCy / root.height], seed: 23, noise: 0.32, spread: 0.3 }));
+  film.span(3.42, 3.98, (u) => veilLayer.at(u), 'inOutSine');
+  film.cue(3.99, (on) => (home.style.visibility = on ? 'hidden' : ''));
 
   // ── placeholders and the cursors that lay them ──
   const boxes: Record<string, HTMLElement> = {};
@@ -279,6 +379,7 @@ export function buildIntro(hero: HTMLElement, art: HeroArt, onSkip: () => void) 
   const skip = html(`<button class="intro-skip" type="button">Skip intro<kbd>Esc</kbd></button>`);
   skip.addEventListener('click', onSkip);
   stage.append(skip);
+  film.cue(3.7, (on) => skip.classList.toggle('on-paper', on));
   film.el(skip, { opacity: [[0.4, 0], [0.8, 1], [6.6, 1], [7.0, 0]] });
 
   return film;
