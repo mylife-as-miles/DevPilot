@@ -1,0 +1,345 @@
+"""The launch film's soundtrack in one command: score, effects from the scenes' sync files, mix and master.
+
+    PY=/root/leonxlnx/earshot/.venv/bin/python
+    $PY audio/tools/mix.py                  -> audio/out/mix.wav (48 kHz stereo, 24-bit, exactly the film's length)
+                                               audio/out/mix.json (loudness, peaks, every effect placed or dropped)
+                                               audio/out/cues.json (the effects as cues, for earshot timeline --cues)
+    $PY audio/tools/mix.py --stems          also audio/out/stems/<stem>.wav at their place in the mix (pre-master)
+    $PY audio/tools/mix.py --picture        also audio/out/mix.png: waveform over spectrogram (ffmpeg)
+
+Light: about half a minute, no models, no lock needed (scripts/audio-mix.sh wraps it). It reads, every time:
+src/timeline.json (sections), audio/plan.json (gains, sends, sidechain, the effects' rules and palette, the master)
+and the sync files plan.json names (design/sync-story.json, design/sync-relate.json; a missing file is no effects).
+A sync file is a list of {t, kind, about} (or {"events": [...]}); optional per event: x (0..1920, pans the effect),
+gain (dB on top of the rule), sound (a palette name instead of the kind's own).
+
+The chain: stems (score.py) at their gains -> the kick's sidechain written as an envelope -> one room (sends) and
+the arp's ping-pong -> the music's stops (silence before a drop) -> effects levelled against the music where they
+land -> the sum, faded at the end and digital silence after silent_from -> gain to the loudness target -> a 4x
+oversampled true-peak limiter -> checked again (BS.1770 integrated, true peak) and written.
+"""
+import argparse, json, os, subprocess, sys, time
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import fx as FX  # noqa: E402
+import score as SC  # noqa: E402
+import synth as S  # noqa: E402
+
+AUDIO = os.path.dirname(HERE)
+FILM = os.path.dirname(AUDIO)
+OUT = os.path.join(AUDIO, 'out')
+SR = S.SR
+
+
+# ── sync ──
+
+def read_sync(plan):
+    """every event of every sync file, fresh, with the file it came from; bad rows are reported and skipped"""
+    events, notes = [], []
+    for rel in plan['fx'].get('sync', []):
+        path = os.path.join(FILM, rel)
+        if not os.path.exists(path):
+            notes.append(f'{rel}: not there yet')
+            continue
+        try:
+            data = json.load(open(path))
+        except Exception as e:  # a file mid-write: say so, mix without it
+            notes.append(f'{rel}: unreadable ({e})')
+            continue
+        rows = data if isinstance(data, list) else (data.get('events') or data.get('cues') or data.get('sync') or [])
+        for k, e in enumerate(rows):
+            try:
+                t, kind = float(e['t']), str(e['kind'])
+            except Exception:
+                notes.append(f'{rel} row {k}: no t or kind')
+                continue
+            events.append({**e, 't': t, 'kind': kind, 'src': rel})
+    events.sort(key=lambda e: e['t'])
+    return events, notes
+
+
+def section_of(tl, t):
+    for s in tl['sections']:
+        if s['t0'] <= t < s['t1']:
+            return s['id']
+    return None
+
+
+def thin(events, plan, tl, kicks, hits, dur):
+    """which effects play: known kinds only, inside the film, the kind's own gap, never on the score's own hits,
+    then no two within thin.gap (the higher priority stays; on a tie the earlier)"""
+    kinds, th = plan['fx']['kinds'], plan['fx']['thin']
+    kick_arr = np.array(sorted(kicks)) if kicks else np.array([-99.0])
+    hit_t = np.array([h[0] for h in hits]) if hits else np.array([-99.0])
+    kept, dropped, last = [], [], {}
+    for e in events:
+        k = kinds.get(e['kind'])
+        why = None
+        if k is None:
+            why = 'unknown kind'
+        elif not (0 <= e['t'] < dur - 0.6):
+            why = 'outside the film'
+        elif section_of(tl, e['t']) in k.get('skip_in', []):
+            why = 'the score plays it'
+        elif k.get('skip_near_score_hit') and np.abs(hit_t - e['t']).min() < th['score_hit']:
+            why = 'on a hit of the score'
+        elif k.get('skip_on_kick') and np.abs(kick_arr - e['t']).min() < th['kick']:
+            why = 'on a kick'
+        elif e['t'] - last.get(e['kind'], -99) < k['min_gap']:
+            why = f"within {k['min_gap']} s of the last {e['kind']}"
+        if why:
+            dropped.append({**e, 'why': why})
+            continue
+        last[e['kind']] = e['t']
+        kept.append(e)
+    out = []
+    for e in kept:
+        pr = kinds[e['kind']]['priority']
+        clash = [o for o in out if abs(o['t'] - e['t']) < th['gap']]
+        if not clash:
+            out.append(e)
+        elif all(kinds[o['kind']]['priority'] < pr for o in clash):
+            for o in clash:
+                out.remove(o)
+                dropped.append({**o, 'why': f"{e['kind']} at {e['t']:.3f} s is near and outranks it"})
+            out.append(e)
+        else:
+            dropped.append({**e, 'why': f"an effect of higher or equal rank within {th['gap']} s"})
+    return out, dropped
+
+
+def bed_level(music, t):
+    """the music's median 50 ms K-weighted level over the second before t (None: no music there)"""
+    b, e = S.n(max(0.0, t - 1.0)), S.n(max(0.0, t))
+    seg = music[b:e]
+    w = S.n(0.05)
+    k = len(seg) // w
+    if k < 1:
+        return None
+    z = (S.kweight(seg) ** 2).sum(1)[: k * w].reshape(k, w).mean(1)
+    lv = float(-0.691 + 10 * np.log10(np.median(z) + 1e-24))
+    return None if lv < -50 else lv
+
+
+def over_bed(bed_db):
+    """the effect's own level for the sum of effect and bed to stand bed_db over the bed (powers add)"""
+    return float(10 * np.log10(max(10 ** (bed_db / 10) - 1.0, 1e-3))) if bed_db > 0 else float(bed_db)
+
+
+def place_fx(events, plan, pal, music, N, seed=5):
+    import soundfile as sf
+    kinds = plan['fx']['kinds']
+    bus = np.zeros((N, 2))
+    rng = np.random.default_rng(seed)
+    turn, rows = {}, []
+    files = {}
+    for e in events:
+        k = kinds[e['kind']]
+        i = turn.get(e['kind'], 0)
+        turn[e['kind']] = i + 1
+        name = e.get('sound') if e.get('sound') in pal else k['sounds'][i % len(k['sounds'])]
+        if k.get('pitched'):
+            midi = k['pitched'][i % len(k['pitched'])]
+            x = FX.blip(midi)
+            x = np.stack([x, x], 1) * S.db(-1.0) / np.abs(x).max()
+            meta = FX.measure(x)
+            name = f'blip {midi}'
+        else:
+            if name not in pal:
+                continue
+            if name not in files:
+                y, _ = sf.read(os.path.join(AUDIO, pal[name]['file']), always_2d=True)
+                files[name] = y if y.shape[1] == 2 else np.repeat(y, 2, 1)
+            x, meta = files[name], pal[name]
+        align = k.get('align', 'onset')
+        start = e['t'] + float(k.get('offset_ms', 0)) / 1000 - (meta['peak_s'] if align == 'peak' else meta['onset_s'])
+        bed = bed_level(music, e['t'])
+        target = (bed + over_bed(k['bed_db'])) if bed is not None else k['quiet_lufs']
+        g = target - meta['l50'] + float(e.get('gain', 0))
+        g = min(g, k['cap_dbfs'] - meta['peak_db'])
+        pan = (float(e['x']) / 1920 * 2 - 1) * 0.6 if 'x' in e else float(rng.uniform(-0.2, 0.2))
+        a = (pan + 1) * np.pi / 4
+        y = x * np.array([np.cos(a), np.sin(a)]) * np.sqrt(2)
+        S.add(bus, y, start, S.db(g))
+        rows.append({'t': round(e['t'], 3), 'kind': e['kind'], 'sound': name, 'start': round(start, 4),
+                     'gain_db': round(g, 2), 'bed_lufs': None if bed is None else round(bed, 1),
+                     'pan': round(pan, 2), 'src': e['src'], 'about': e.get('about', '')})
+    return bus, rows
+
+
+# ── the music bus ──
+
+def music_bus(sc, plan):
+    m = plan['music']
+    N = sc.N
+    dry = {}
+    room_in = np.zeros((N, 2))
+    duck = m['duck']
+    for k, x in sc.st.items():
+        if not np.any(x):
+            continue
+        y = x * S.db(m['gains'].get(k, 0))
+        d = duck['depth'].get(k)
+        if d and sc.kicks:
+            y = y * SC.duck_env(N, sc.kicks, d, duck['release'])[:, None]
+        if k == 'arp':
+            y = y + 0.32 * S.pingpong(y, 0.375, fb=0.4, taps=5, lp=3200)
+        dry[k] = y
+        room_in += y * m['sends'].get(k, 0)
+    ir = S.room_ir(rt60=1.7, seed=11)
+    room = S.convolve(S.biquad(S.biquad(room_in, 'hp', 180), 'lp', 7000), ir) * 0.9
+    # the stops: everything but the risers and swells that lead into them goes quiet before a drop; the room comes
+    # back over half a second after it, so the tail of what stood before the stop is not heard again
+    g, gr = np.ones(N), np.ones(N)
+    f = S.n(0.006)
+    for t0, t1 in sc.stops:
+        i, j = S.n(t0), S.n(t1)
+        g[i:j] = 0
+        g[i:i + f] = np.linspace(1, 0, f)
+        gr[i:j] = 0
+        gr[i:i + f] = np.minimum(gr[i:i + f], np.linspace(1, 0, f))
+        r = S.n(0.5)
+        gr[j:j + r] = np.minimum(gr[j:j + r], np.linspace(0, 1, min(r, N - j)))
+    textures = dry.get('textures', np.zeros((N, 2)))
+    bus = (sum(dry.values()) - textures) * g[:, None] + textures + room * gr[:, None]
+    return bus * ride(sc, plan)[:, None], dry, room
+
+
+def ride(sc, plan):
+    """the music bus's level per section (plan music.section_db), with 40 ms ramps at each section's start"""
+    rides = plan['music'].get('section_db', {})
+    N = sc.N
+    lv = np.zeros(N)
+    secs = SC.timeline()['sections']
+    for s in secs:
+        lv[S.n(s['t0']): S.n(s['t1'])] = float(rides.get(s['id'], 0))
+    if secs:
+        lv[S.n(secs[-1]['t1']):] = float(rides.get(secs[-1]['id'], 0))
+    w = S.n(0.04)
+    lv = np.convolve(np.pad(lv, (w, w), mode='edge'), np.ones(w) / w, 'same')[w:-w]
+    return S.db(lv)
+
+
+
+
+# ── master ──
+
+def master(x, plan):
+    ms = plan['master']
+    N = S.n(ms['dur'])
+    x = x[:N].copy()
+    f0, f1 = ms['fade_out']
+    i0, i1 = S.n(f0), S.n(f1)
+    x[i0:i1] *= (0.5 + 0.5 * np.cos(np.linspace(0, np.pi, i1 - i0)))[:, None]
+    x[i1:] = 0
+    x[S.n(ms['silent_from']):] = 0
+    x = S.biquad(x, 'hp', 22, 0.6)          # nothing under the kick's fundamental that a speaker cannot use
+    if ms.get('tilt'):
+        x = S.biquad(x, 'highshelf', ms['tilt']['f'], 0.7, ms['tilt']['db'])
+    gain = ms['lufs'] - S.lufs(x)
+    report = {'passes': []}
+    ceil = ms['ceiling']
+    for _ in range(4):
+        y, gmin = S.limit(x * S.db(gain), ceil)
+        y[S.n(ms['silent_from']):] = 0
+        L, tp = S.lufs(y), S.true_peak(y)
+        report['passes'].append({'gain_db': round(gain, 2), 'lufs': round(L, 2), 'tp': round(tp, 2),
+                                 'limiter_max_gr_db': round(-S.todb(gmin), 2)})
+        if abs(L - ms['lufs']) <= 0.05 and tp <= ceil + 0.05:
+            break
+        gain += ms['lufs'] - L
+        if tp > ceil + 0.05:
+            ceil -= tp - ms['ceiling'] + 0.02
+    return y, report
+
+
+def ebur128(path):
+    p = subprocess.run(['ffmpeg', '-nostats', '-i', path, '-af', 'ebur128=peak=true', '-f', 'null', '-'],
+                       capture_output=True, text=True)
+    txt = p.stderr[p.stderr.rfind('Summary:'):]
+    import re
+    g = lambda pat: float(re.search(pat, txt).group(1)) if re.search(pat, txt) else None  # noqa: E731
+    return {'I': g(r'I:\s+(-?[\d.]+) LUFS'), 'LRA': g(r'LRA:\s+(-?[\d.]+) LU'), 'TP': g(r'Peak:\s+(-?[\d.]+) dBFS')}
+
+
+def picture(path, png):
+    flt = ('[0:a]aformat=channel_layouts=stereo,showspectrumpic=s=1920x540:legend=1:scale=log:fscale=log:'
+           'color=intensity:start=20:stop=20000[s];'
+           '[0:a]aformat=channel_layouts=mono,showwavespic=s=2040x200:colors=0xE8E6E0:scale=sqrt[w];'
+           '[w]pad=2040:200:0:0:color=0x141414[wp];[wp][s]vstack=inputs=2:shortest=0[o]')
+    # showspectrumpic adds its own legend margins: line the waveform up by padding it to the same width
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', path, '-filter_complex', flt.replace(
+        '[wp][s]vstack=inputs=2:shortest=0[o]', '[s]scale=2040:-1[s2];[wp][s2]vstack=inputs=2[o]'),
+        '-map', '[o]', '-frames:v', '1', png], capture_output=True, text=True)
+    if r.returncode:
+        print(r.stderr[-600:], file=sys.stderr)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--stems', action='store_true')
+    ap.add_argument('--picture', action='store_true')
+    ap.add_argument('--no-fx', action='store_true', help='the music alone (for checks)')
+    a = ap.parse_args()
+    t_start = time.time()
+    import soundfile as sf
+    plan = json.load(open(os.path.join(AUDIO, 'plan.json')))
+    events, notes = read_sync(plan)
+    sc, tl = SC.render(plan, events)
+    dur = float(plan['master']['dur'])
+    if abs(dur - float(tl['dur'])) > 1e-6:
+        notes.append(f"plan master.dur {dur} differs from the timeline's {tl['dur']}: the timeline wins")
+        dur = float(tl['dur'])
+        plan['master']['dur'] = dur
+    music, dry, room = music_bus(sc, plan)
+    pal = FX.load(plan)
+    kept, dropped = thin(events, plan, tl, sc.kicks, sc.hits, dur)
+    fxbus, rows = place_fx([] if a.no_fx else kept, plan, pal, music, sc.N)
+    if np.any(fxbus):
+        fxbus = fxbus + 0.18 * S.convolve(S.biquad(fxbus, 'hp', 300), S.room_ir(rt60=1.2, seed=12))
+    mix = music + fxbus
+    y, rep = master(mix, plan)
+    os.makedirs(OUT, exist_ok=True)
+    wav = os.path.join(OUT, 'mix.wav' if not a.no_fx else 'music.wav')
+    sf.write(wav, y.astype(np.float32), SR, subtype='PCM_24')
+    meas = ebur128(wav)
+    tail = y[S.n(plan['master']['silent_from']):]
+    report = {
+        'file': os.path.relpath(wav, FILM), 'dur_s': len(y) / SR, 'samples': len(y), 'sr': SR,
+        'target': {k: plan['master'][k] for k in ('lufs', 'true_peak', 'ceiling')},
+        'measured_here': {'lufs': round(S.lufs(y), 2), 'true_peak_dbtp': round(S.true_peak(y), 2),
+                          'sample_peak_dbfs': round(S.todb(np.abs(y).max()), 2),
+                          'tail_silent': bool(not np.any(tail)), 'tail_s': len(tail) / SR},
+        'ffmpeg_ebur128': meas, 'master_passes': rep['passes'],
+        'score': {'kicks': len(sc.kicks), 'hits': sc.hits, 'stops': sc.stops,
+                  'takes': {k: v[1] for k, v in sc.takes.items()}},
+        'sync': {'events': len(events), 'placed': len(rows), 'dropped': len(dropped), 'notes': notes},
+        'effects': rows, 'dropped': [{k: d.get(k) for k in ('t', 'kind', 'src', 'why', 'about')} for d in dropped],
+        'seconds': round(time.time() - t_start, 1),
+    }
+    name = 'mix' if not a.no_fx else 'music'
+    json.dump(report, open(os.path.join(OUT, f'{name}.json'), 'w'), indent=1)
+    cues = [{'t': r['t'], 'label': f"{r['kind']} {r['sound']}"} for r in rows]
+    cues += [{'t': h[0], 'label': f'score {h[1]}'} for h in sc.hits]
+    json.dump(sorted(cues, key=lambda c: c['t']), open(os.path.join(OUT, 'cues.json'), 'w'), indent=1)
+    if a.stems:
+        sd = os.path.join(OUT, 'stems')
+        os.makedirs(sd, exist_ok=True)
+        N = S.n(dur)
+        for k, x in list(dry.items()) + [('room', room), ('fx', fxbus)]:
+            sf.write(os.path.join(sd, f'{k}.wav'), x[:N].astype(np.float32), SR, subtype='FLOAT')
+    if a.picture:
+        picture(wav, os.path.join(OUT, f'{name}.png'))
+    print(f"{report['file']}: {report['dur_s']:.3f} s; {report['measured_here']['lufs']} LUFS, "
+          f"{report['measured_here']['true_peak_dbtp']} dBTP here; ffmpeg I {meas['I']} LUFS, LRA {meas['LRA']} LU, "
+          f"true peak {meas['TP']} dBFS; tail silent {report['measured_here']['tail_silent']}; "
+          f"effects {len(rows)} placed, {len(dropped)} dropped of {len(events)}; {report['seconds']} s")
+    for nline in notes:
+        print('  ' + nline)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,61 @@
+/* The story's scenes (open, title, app, montage, end). Tokens from film.css; colour only in the
+   field and the agent marks. Every moving value is written per frame by the film: no transitions,
+   no animations here. */
+
+.s-paper { position: absolute; inset: 0; background: var(--paper); }
+.s-ink { position: absolute; inset: 0; background: var(--ink); }
+.s-cam { position: absolute; inset: 0; transform-origin: 960px 540px; }
+.s-grain { position: absolute; inset: 0; pointer-events: none; background-repeat: repeat; }
+.s-grain.paper { mix-blend-mode: multiply; }
+.s-grain.ink { mix-blend-mode: screen; }
+.s-field { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; image-rendering: pixelated; transform-origin: 50% 100%; }
+.s-shade {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse 58% 46% at 50% 42%, rgb(12 12 14 / 0.5) 0%, rgb(12 12 14 / 0.2) 55%, transparent 100%);
+}
+/* a veil canvas over a whole section: the dither dissolve between paper and ink */
+.s-veil { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; image-rendering: pixelated; }
+
+/* captions: the story's voice, bold and small for its frame, readable on a phone (46 px at 1080p) */
+.cap.scap { font-size: 46px; font-weight: 620; letter-spacing: -0.024em; color: var(--ivory); }
+.cap.scap.paper { color: var(--paper-ink); }
+.cap.scap.soft { color: var(--ivory-2); }
+.cap.scap.name { font-size: 132px; font-weight: 640; letter-spacing: -0.045em; line-height: 1; }
+.cap.scap.line { font-size: 46px; font-weight: 560; color: var(--ivory-2); }
+.cap.scap.url { font-size: 40px; font-weight: 560; letter-spacing: -0.015em; }
+.cap.scap.notice { font-size: 34px; font-weight: 500; letter-spacing: -0.012em; color: var(--ivory-2); white-space: normal; width: 1180px; text-align: center; line-height: 1.3; }
+.cap.scap.mont { font-size: 50px; font-weight: 630; letter-spacing: -0.028em; }
+.cap .w { will-change: auto; }
+
+/* the graph on paper */
+.gnode { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.gsq { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; transform-origin: 12px 12px; }
+.gsq i { position: absolute; width: 5px; height: 5px; background: var(--paper-ink); }
+.gnode.ink .gsq i { background: var(--ivory); }
+.glabel { position: absolute; font-weight: 500; font-size: 21px; line-height: 26px; letter-spacing: -0.01em; white-space: nowrap; color: var(--paper-ink); }
+.glabel .k { color: var(--paper-mute); margin-right: 9px; }
+.glabel.right { left: 28px; top: -13px; }
+.glabel.left { right: 28px; top: -13px; }
+.glabel.above { left: -12px; bottom: 24px; }
+.glabel.below { left: -12px; top: 24px; }
+.gdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 10px; vertical-align: 1px; }
+.s-edges { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+
+/* the mark, built of cells */
+.smark { position: absolute; left: 0; top: 0; color: var(--ivory); }
+.smark i { position: absolute; background: currentColor; transform-origin: 50% 50%; }
+.smark.paper { color: var(--paper-ink); }
+
+/* the app floating in space: a window holding a real capture, moved by the camera */
+.s-space { position: absolute; inset: 0; perspective: 2600px; perspective-origin: 960px 540px; }
+.s-win { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; border-radius: var(--r-xl); overflow: hidden; background: var(--shell);
+  box-shadow: var(--shadow-window), 0 0 0 1px var(--rim); }
+.s-win .clip { left: 0; top: 0; }
+.s-win .s-wveil { position: absolute; inset: 0; background: var(--shell); }
+.s-under { position: absolute; left: 0; right: 0; bottom: 0; height: 380px; background: linear-gradient(to top, rgb(12 12 14 / 0.92) 0%, rgb(12 12 14 / 0.62) 45%, rgb(12 12 14 / 0) 100%); }
+
+/* the montage: a card per feature, a ring of pixel icons round it */
+.m-card { position: absolute; left: 0; top: 0; overflow: hidden; border-radius: var(--r-xl); background: var(--shell);
+  box-shadow: var(--shadow-window), 0 0 0 1px var(--rim); }
+.m-card .clip { left: 0; top: 0; transform-origin: 0 0; }
+.m-icon { position: absolute; left: 0; top: 0; image-rendering: pixelated; transform-origin: 50% 50%; }

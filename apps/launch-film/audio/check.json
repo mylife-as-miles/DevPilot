@@ -1,0 +1,170 @@
+{
+ "boom": {
+  "describe": "a deep cinematic boom with a long low tail",
+  "ranked": [
+   {
+    "seed": 511,
+    "z": 3.92,
+    "verdict": "strong",
+    "sounds_most_like": "a deep cinematic boom (z +3.9)"
+   },
+   {
+    "seed": 512,
+    "z": 3.9,
+    "verdict": "strong",
+    "sounds_most_like": "a deep cinematic boom (z +3.7)"
+   },
+   {
+    "seed": 513,
+    "z": 3.73,
+    "verdict": "strong",
+    "sounds_most_like": "a deep cinematic boom (z +3.8)"
+   }
+  ],
+  "best": 511,
+  "match": {
+   "verdict": "strong",
+   "z": 3.92,
+   "p_vs_alts": 0.978
+  }
+ },
+ "riser": {
+  "describe": "an electronic noise riser sweeping up",
+  "ranked": [
+   {
+    "seed": 523,
+    "z": 4.61,
+    "verdict": "strong",
+    "sounds_most_like": "an uplifter sweep (z +4.6)"
+   },
+   {
+    "seed": 522,
+    "z": 4.44,
+    "verdict": "strong",
+    "sounds_most_like": "an uplifter sweep (z +4.2)"
+   },
+   {
+    "seed": 521,
+    "z": 4.39,
+    "verdict": "strong",
+    "sounds_most_like": "an uplifter sweep (z +4.1)"
+   }
+  ],
+  "best": 523,
+  "match": {
+   "verdict": "strong",
+   "z": 4.61,
+   "p_vs_alts": 1.0
+  }
+ },
+ "swell": {
+  "describe": "a soft reverse cymbal swell rising into air",
+  "ranked": [
+   {
+    "seed": 1531,
+    "z": 5.92,
+    "verdict": "strong",
+    "sounds_most_like": "a reverse cymbal swell (z +5.5)"
+   },
+   {
+    "seed": 1302,
+    "z": 5.31,
+    "verdict": "strong",
+    "sounds_most_like": "a reverse cymbal swell (z +4.8)"
+   },
+   {
+    "seed": 1301,
+    "z": 4.81,
+    "verdict": "strong",
+    "sounds_most_like": "a reverse cymbal swell (z +4.5)"
+   }
+  ],
+  "best": 1531,
+  "match": {
+   "verdict": "strong",
+   "z": 5.92,
+   "p_vs_alts": 1.0
+  }
+ },
+ "shimmer": {
+  "describe": "a soft glittering digital shimmer",
+  "ranked": [
+   {
+    "seed": 542,
+    "z": 3.39,
+    "verdict": "strong",
+    "sounds_most_like": "a glissando on bar chimes (z +3.7)"
+   },
+   {
+    "seed": 543,
+    "z": 3.1,
+    "verdict": "strong",
+    "sounds_most_like": "a reverse cymbal swell (z +3.6)"
+   },
+   {
+    "seed": 541,
+    "z": 3.03,
+    "verdict": "strong",
+    "sounds_most_like": "a reverse cymbal swell (z +3.7)"
+   }
+  ],
+  "best": 542,
+  "match": {
+   "verdict": "strong",
+   "z": 3.39,
+   "p_vs_alts": 0.999
+  }
+ },
+ "glitch": {
+  "describe": "digital glitch stutters and electronic clicks",
+  "ranked": [
+   {
+    "seed": 553,
+    "z": 4.91,
+    "verdict": "strong",
+    "sounds_most_like": "a digital glitch (z +3.6)"
+   },
+   {
+    "seed": 552,
+    "z": 4.41,
+    "verdict": "strong",
+    "sounds_most_like": "a digital glitch (z +3.0)"
+   },
+   {
+    "seed": 551,
+    "z": 3.8,
+    "verdict": "strong",
+    "sounds_most_like": "a stutter glitch transition (z +2.7)"
+   }
+  ],
+  "best": 553,
+  "match": {
+   "verdict": "strong",
+   "z": 4.91,
+   "p_vs_alts": 0.98
+  }
+ },
+ "air": {
+  "describe": "quiet tape hiss and soft vinyl crackle",
+  "ranked": [
+   {
+    "seed": 561,
+    "z": 3.16,
+    "verdict": "strong",
+    "sounds_most_like": "a match being struck (z +2.9)"
+   },
+   {
+    "seed": 562,
+    "z": 2.63,
+    "verdict": "plausible",
+    "sounds_most_like": "a match being struck (z +2.3)"
+   }
+  ],
+  "best": 561,
+  "match": {
+   "verdict": "strong",
+   "z": 3.16,
+   "p_vs_alts": 0.997
+  }
+ }
+}

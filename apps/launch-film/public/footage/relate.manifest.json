@@ -1,1 +1,212 @@
-[]
+[
+  {
+    "name": "relate-enable",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 106,
+    "about": "Enabling project memory in the Context tab of a Claude Code chat: the click, then the RelateDB store opens and the panel comes alive (saved count, RelateDB version, search, Add memory).",
+    "regions": {
+      "button": [
+        917,
+        318,
+        498,
+        26
+      ],
+      "panel": [
+        917,
+        238,
+        498,
+        254
+      ]
+    }
+  },
+  {
+    "name": "relate-memory-save",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 101,
+    "about": "Claude Code saves an architectural decision through its project memory tool while the Context tab is open: the steps land in the chat and the decision arrives in the Project memory list.",
+    "regions": {
+      "chat": [
+        284,
+        8,
+        608,
+        884
+      ],
+      "panel": [
+        917,
+        238,
+        498,
+        499
+      ],
+      "list": [
+        917,
+        464,
+        498,
+        273
+      ]
+    }
+  },
+  {
+    "name": "relate-delivered",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "A new Codex chat beside its Context tab: Project memory shows the memories delivered to Codex with its first message, saved earlier by Claude Code (the API-compatibility decision).",
+    "regions": {
+      "delivered": [
+        917,
+        98,
+        498,
+        293
+      ],
+      "list": [
+        917,
+        257,
+        498,
+        134
+      ],
+      "chat": [
+        284,
+        8,
+        608,
+        884
+      ],
+      "agent-mark": [
+        331,
+        24,
+        15,
+        15
+      ],
+      "rail": [
+        892,
+        8,
+        540,
+        884
+      ]
+    }
+  },
+  {
+    "name": "relate-codebase",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The codebase graph built in RelateDB for the checkout project: files, symbols and relationships counted, the indexed commit and time.",
+    "regions": {
+      "panel": [
+        917,
+        98,
+        498,
+        259
+      ],
+      "status": [
+        917,
+        168,
+        498,
+        58
+      ],
+      "counts": [
+        917,
+        168,
+        498,
+        17
+      ],
+      "rail": [
+        892,
+        8,
+        540,
+        884
+      ]
+    }
+  },
+  {
+    "name": "relate-codebase-build",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 95,
+    "about": "Building the codebase graph of the checkout project from the Context tab: discovery, analysis and publication progress, then files, symbols and relationships counted.",
+    "regions": {
+      "panel": [
+        917,
+        98,
+        498,
+        259
+      ],
+      "button": [
+        917,
+        234,
+        99,
+        26
+      ]
+    }
+  },
+  {
+    "name": "relate-codebase-explore",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The code graph explorer on the discountFor symbol: its declaration and signature, and the incoming impact paths (callers through checkout and the API route) and related tests, from static analysis stored in RelateDB.",
+    "regions": {
+      "explorer": [
+        917,
+        0,
+        498,
+        900
+      ],
+      "symbol": [
+        917,
+        108,
+        498,
+        26
+      ],
+      "impact": [
+        917,
+        528,
+        498,
+        372
+      ],
+      "tests": [
+        917,
+        1390,
+        498,
+        0
+      ],
+      "rail": [
+        892,
+        8,
+        540,
+        884
+      ]
+    }
+  },
+  {
+    "name": "relate-codebase-impact",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 114,
+    "about": "The code graph explorer: the discountFor symbol opened from a search, then its incoming impact traced through checkout and the API route to the tests that cover it.",
+    "regions": {
+      "explorer": [
+        917,
+        0,
+        498,
+        900
+      ]
+    }
+  }
+]

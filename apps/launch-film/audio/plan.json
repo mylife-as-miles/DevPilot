@@ -1,0 +1,398 @@
+{
+  "about": "The launch film's sound: a score written in code on the film's 120 BPM grid (tools/score.py), Stable Audio textures for air, booms, risers, swells, shimmer and glitch (takes, made by tools/gen.py), a small palette of effects for the scenes' sync points (fx, read from the sync files on every mix), mixed and mastered by tools/mix.py into audio/out/mix.wav. Gains are in dB.",
+  "master": {
+    "sr": 48000,
+    "dur": 116.0,
+    "lufs": -14.0,
+    "true_peak": -1.0,
+    "ceiling": -1.6,
+    "fade_out": [
+      114.7,
+      115.5
+    ],
+    "silent_from": 115.5,
+    "about": "The master is levelled to lufs with gain, then a true-peak limiter (4x oversampled, 1.5 ms lookahead) holds it under ceiling, 0.6 dB under true_peak so an AAC encode of the film stays at or under -1 dBTP. Everything after silent_from is digital silence.",
+    "tilt": {
+      "about": "a high shelf on the master: the synthesised metal of hats and crash stays out of the top octave",
+      "f": 9000,
+      "db": -2.0
+    }
+  },
+  "music": {
+    "about": "Stem gains in dB before the bus (0 is the level each stem is written at in score.py). sends are the share of each stem sent to the shared room.",
+    "gains": {
+      "kick": 0,
+      "clap": -5,
+      "hats": -11,
+      "perc": -11,
+      "bass": -3,
+      "pad": -5,
+      "keys": -4,
+      "arp": -12,
+      "pluck": -10,
+      "lead": -8,
+      "pulse": -2,
+      "textures": 0
+    },
+    "sends": {
+      "clap": 0.18,
+      "hats": 0.06,
+      "perc": 0.12,
+      "pad": 0.28,
+      "keys": 0.25,
+      "arp": 0.22,
+      "pluck": 0.34,
+      "lead": 0.3,
+      "textures": 0.1
+    },
+    "duck": {
+      "about": "Sidechain written as an envelope from the kick's own times: depth in dB per stem, release in seconds.",
+      "release": 0.22,
+      "depth": {
+        "bass": 7,
+        "pad": 5,
+        "keys": 3,
+        "arp": 3,
+        "lead": 2,
+        "textures": 3
+      }
+    },
+    "section_db": {
+      "about": "a ride on the whole music bus per section (dB, 40 ms ramps at the section's start), so the film has a shape: quieter in the first chapters, up at the peak",
+      "open": 0,
+      "title": 0,
+      "app": -1.0,
+      "relate": 0,
+      "memory": -1.2,
+      "codebase": -0.6,
+      "handover": 0,
+      "failures": 0.3,
+      "graph": 1.0,
+      "montage": 0.3,
+      "end": 0
+    }
+  },
+  "textures": {
+    "about": "Stable Audio takes placed on the clock by score.py: id of the take, where it plays, gain. align: start (the take starts at t), end (the take's loudest moment lands on t). pick: the seed chosen (else check.json's best).",
+    "cues": []
+  },
+  "takes": {
+    "boom": {
+      "role": "The drops (14 s, 84 s) and the end's last hit (108 s): a deep soft boom with a dark tail, under the kick and the sub.",
+      "source": "stable_audio_sfx",
+      "prompt": "a deep cinematic boom, a soft heavy low impact with a long dark warm rumbling tail",
+      "dur": 5,
+      "seeds": [
+        511,
+        512,
+        513
+      ],
+      "describe": "a deep cinematic boom with a long low tail",
+      "alts": [
+        "a gunshot",
+        "a door slamming",
+        "thunder",
+        "a drum hit"
+      ]
+    },
+    "riser": {
+      "role": "Into the title drop (10 to 14 s) and into the peak (82 to 84 s): airy filtered noise rising.",
+      "source": "stable_audio_sfx",
+      "prompt": "a smooth rising white noise sweep, an airy electronic riser building tension and getting brighter",
+      "dur": 5,
+      "seeds": [
+        521,
+        522,
+        523
+      ],
+      "describe": "an electronic noise riser sweeping up",
+      "alts": [
+        "a jet engine",
+        "wind",
+        "a vacuum cleaner",
+        "rain"
+      ]
+    },
+    "swell": {
+      "role": "The breath of the turn into the features (42.5 to 44 s) and the end's last lift: a reverse cymbal swell.",
+      "source": "stable_audio_sfx",
+      "prompt": "a soft airy riser, a gentle reversed cymbal swelling slowly into a breath of air, smooth and quiet",
+      "dur": 3,
+      "seeds": [
+        1301,
+        1302,
+        1531
+      ],
+      "describe": "a soft reverse cymbal swell rising into air",
+      "alts": [
+        "coins dropping",
+        "a spray can hissing",
+        "a car engine",
+        "a dog barking"
+      ]
+    },
+    "shimmer": {
+      "role": "The mark building in dither cells: a delicate glitter.",
+      "source": "stable_audio_sfx",
+      "prompt": "a soft glittering shimmer of tiny bright digital sparkles, delicate airy twinkling, rising gently",
+      "dur": 3,
+      "seeds": [
+        541,
+        542,
+        543
+      ],
+      "describe": "a soft glittering digital shimmer",
+      "alts": [
+        "coins dropping",
+        "rain",
+        "a bell ringing",
+        "glass breaking"
+      ]
+    },
+    "glitch": {
+      "role": "Under the montage at a low level: data stutters that thicken the fastest part.",
+      "source": "stable_audio_sfx",
+      "prompt": "short digital glitch bursts, stuttering data clicks and tiny bit crushed electronic chirps, rhythmic",
+      "dur": 6,
+      "seeds": [
+        551,
+        552,
+        553
+      ],
+      "describe": "digital glitch stutters and electronic clicks",
+      "alts": [
+        "a typewriter",
+        "rain",
+        "a dial-up modem",
+        "insects"
+      ]
+    },
+    "air": {
+      "role": "The open's paper and grain: a quiet room of tape hiss and soft crackle under the pulse.",
+      "source": "stable_audio_sfx",
+      "prompt": "quiet warm analog tape hiss with soft sparse vinyl crackle, a still intimate room tone",
+      "dur": 10,
+      "seeds": [
+        561,
+        562
+      ],
+      "describe": "quiet tape hiss and soft vinyl crackle",
+      "alts": [
+        "rain",
+        "a fire crackling",
+        "frying food",
+        "applause"
+      ]
+    }
+  },
+  "fx": {
+    "about": "Effects for the scenes' sync points, read fresh from the sync files on every mix. Each kind has its sounds (taken in turn), where it lines up (onset: the sound starts on t; peak: its loudest 50 ms lands on t), bed_db (its loudest 50 ms this many dB over the music's median 50 ms level in the second before it; quiet_lufs where there is no music), a cap (its sample peak never over cap_dbfs before the master) and min_gap (seconds since the last of its own kind). thin.gap: no two effects closer than this; the higher priority stays. skip: kinds the score already plays near its own hits (seconds).",
+    "sync": [
+      "design/sync-story.json",
+      "design/sync-relate.json"
+    ],
+    "thin": {
+      "gap": 0.12,
+      "score_hit": 0.15,
+      "kick": 0.04
+    },
+    "kinds": {
+      "drop": {
+        "sounds": [
+          "subdrop"
+        ],
+        "align": "onset",
+        "bed_db": 4,
+        "quiet_lufs": -22,
+        "cap_dbfs": -8,
+        "min_gap": 2.0,
+        "priority": 9,
+        "skip_near_score_hit": true
+      },
+      "impact": {
+        "sounds": [
+          "impact",
+          "boom"
+        ],
+        "align": "peak",
+        "offset_ms": 40,
+        "bed_db": 5,
+        "quiet_lufs": -22,
+        "cap_dbfs": -8,
+        "min_gap": 1.0,
+        "priority": 8,
+        "skip_near_score_hit": true
+      },
+      "build": {
+        "sounds": [
+          "shimmer_d",
+          "shimmer_take"
+        ],
+        "align": "onset",
+        "bed_db": 1,
+        "quiet_lufs": -30,
+        "cap_dbfs": -16,
+        "min_gap": 1.5,
+        "priority": 7
+      },
+      "whoosh": {
+        "sounds": [
+          "whoosh",
+          "swish"
+        ],
+        "align": "peak",
+        "bed_db": 1,
+        "quiet_lufs": -30,
+        "cap_dbfs": -14,
+        "min_gap": 0.6,
+        "priority": 6
+      },
+      "hairline": {
+        "sounds": [
+          "hair",
+          "glide"
+        ],
+        "align": "onset",
+        "bed_db": -1,
+        "quiet_lufs": -33,
+        "cap_dbfs": -20,
+        "min_gap": 0.25,
+        "priority": 5
+      },
+      "node": {
+        "sounds": [
+          "blip"
+        ],
+        "align": "onset",
+        "bed_db": 0,
+        "quiet_lufs": -32,
+        "cap_dbfs": -18,
+        "min_gap": 0.18,
+        "priority": 4,
+        "pitched": [
+          86,
+          89,
+          91,
+          93,
+          96
+        ],
+        "skip_in": [
+          "open"
+        ]
+      },
+      "caption": {
+        "sounds": [
+          "dither",
+          "tick_soft"
+        ],
+        "align": "onset",
+        "bed_db": -1,
+        "quiet_lufs": -34,
+        "cap_dbfs": -20,
+        "min_gap": 0.35,
+        "priority": 3
+      },
+      "tick": {
+        "sounds": [
+          "click",
+          "domino"
+        ],
+        "align": "onset",
+        "bed_db": -2,
+        "quiet_lufs": -35,
+        "cap_dbfs": -22,
+        "min_gap": 0.2,
+        "priority": 2
+      },
+      "cut": {
+        "sounds": [
+          "flick"
+        ],
+        "align": "peak",
+        "bed_db": -4,
+        "quiet_lufs": -36,
+        "cap_dbfs": -24,
+        "min_gap": 0.9,
+        "priority": 1,
+        "skip_on_kick": true
+      }
+    },
+    "palette": {
+      "subdrop": {
+        "source": "earshot",
+        "sound": "pro_sub_drop/soft",
+        "pitch": "D1"
+      },
+      "impact": {
+        "source": "earshot",
+        "sound": "pro_impact/short"
+      },
+      "boom": {
+        "source": "take",
+        "take": "boom"
+      },
+      "shimmer_d": {
+        "source": "earshot",
+        "sound": "pro_shimmer/m0"
+      },
+      "shimmer_take": {
+        "source": "take",
+        "take": "shimmer"
+      },
+      "whoosh": {
+        "source": "earshot",
+        "sound": "whoosh_fast/crisp",
+        "dur": 0.8,
+        "apex": 0.32
+      },
+      "swish": {
+        "source": "earshot",
+        "sound": "swish/soft"
+      },
+      "hair": {
+        "source": "synth",
+        "sound": "hair",
+        "args": {
+          "dur": 0.32,
+          "seed": 3
+        }
+      },
+      "glide": {
+        "source": "earshot",
+        "sound": "swipe/glide",
+        "dur": 0.5,
+        "apex": 0.2
+      },
+      "blip": {
+        "source": "synth",
+        "sound": "blip",
+        "args": {
+          "midi": 86
+        }
+      },
+      "dither": {
+        "source": "synth",
+        "sound": "dither",
+        "args": {
+          "seed": 1
+        }
+      },
+      "tick_soft": {
+        "source": "earshot",
+        "sound": "pro_hover_tick/soft"
+      },
+      "click": {
+        "source": "earshot",
+        "sound": "pro_click/soft"
+      },
+      "domino": {
+        "source": "earshot",
+        "sound": "fit/tick/domino"
+      },
+      "flick": {
+        "source": "earshot",
+        "sound": "swish/flick"
+      }
+    }
+  }
+}

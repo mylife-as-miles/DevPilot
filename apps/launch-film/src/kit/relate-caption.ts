@@ -1,0 +1,39 @@
+/**
+ * Captions of the Relate part: a line from copy.json whose words rise in one after another and leave together,
+ * held at least 0.25 s a word plus 0.6 s (a warning in the console when a line is cut shorter).
+ *
+ *   relateCaption(s, 'memory.1', { x: 120, y: 892, at: 44.1 });   // out defaults to the hold the words need
+ */
+import { caption, say, type SceneCtx } from '../stage';
+import { sync } from './relate-sync';
+
+export interface CaptionOpts {
+  x: number;
+  y: number;
+  at: number;
+  out?: number;
+  align?: 'left' | 'center';
+  cls?: string;
+  parent?: HTMLElement;
+}
+
+export const holdFor = (id: string) => 0.25 * say(id).split(' ').length + 0.6;
+
+export function relateCaption(s: SceneCtx, id: string, o: CaptionOpts) {
+  const c = caption(id, o.parent ?? s.root, { x: o.x, y: o.y, cls: `rcap ${o.cls ?? ''}`, align: o.align });
+  const need = holdFor(id);
+  const out = o.out ?? o.at + need + 0.2;
+  if (out - o.at < need - 1e-6) console.warn(`[relate] caption ${id} holds ${(out - o.at).toFixed(2)} s, needs ${need.toFixed(2)} s`);
+  const n = c.words.length;
+  c.words.forEach((w, i) => {
+    const a = o.at + i * 0.05;
+    const b = out - 0.3 + i * 0.015;
+    s.film.el(w, {
+      opacity: [[a, 0], [a + 0.22, 1, 'outCubic'], [b, 1], [b + 0.22, 0, 'inCubic']],
+      y: [[a, 18], [a + 0.5, 0, 'settle'], [b, 0], [b + 0.25, -10, 'inCubic']],
+    });
+  });
+  s.film.el(c.el, { opacity: [[o.at - 0.01, 0], [o.at, 1], [out + 0.05 + n * 0.015, 1], [out + 0.06 + n * 0.015, 0]] });
+  sync(o.at, 'caption', say(id));
+  return { ...c, at: o.at, out };
+}
