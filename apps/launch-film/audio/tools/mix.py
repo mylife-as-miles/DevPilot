@@ -295,8 +295,8 @@ def ebur128(path):
 
 
 def picture(path, png):
-    flt = ('[0:a]aformat=channel_layouts=stereo,showspectrumpic=s=1920x540:legend=1:scale=log:fscale=log:'
-           'color=intensity:start=20:stop=20000[s];'
+    flt = ('[0:a]aformat=channel_layouts=stereo,showspectrumpic=s=1920x540:legend=1:scale=log:fscale=lin:'
+           'color=intensity:start=0:stop=16000[s];'
            '[0:a]aformat=channel_layouts=mono,showwavespic=s=2040x200:colors=0xE8E6E0:scale=sqrt[w];'
            '[w]pad=2040:200:0:0:color=0x141414[wp];[wp][s]vstack=inputs=2:shortest=0[o]')
     # showspectrumpic adds its own legend margins: line the waveform up by padding it to the same width

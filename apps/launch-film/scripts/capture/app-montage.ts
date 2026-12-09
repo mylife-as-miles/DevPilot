@@ -9,14 +9,14 @@
  * Groups: desk, work, lanes, web (each on its own profile and port).
  */
 import { SCALE, activeId, allowAll, evalJs, look, openChat, sampleProjects, seedChat, seedSidebar, setHome, startChat, until, waitIdle } from './app-lib';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { H, Recorder, W, freshProfile, openBrowser, record, regions, sheet, sleep, startApp, still, union, type Rect, type Running, type Shooter } from './rig';
 
 type Ctx = { app: Running; page: Shooter['page']; shot: Shooter; dirs: { api: string; web: string; docs: string }; sable: string };
 
 /** The person's own look for app-m-customize: a warmer ink for the window's body and its sheets. */
-const STYLES = `/* A warmer ink */\n:root {\n  --shell: #1b1511;\n  --sheet: #120e0b;\n}\n`;
+const STYLES = `/* A warmer ink */\n:root {\n  --shell: #2a1d14;\n  --sheet: #170f0a;\n}\n`;
 
 async function setup(name: string, port: number, o: { seed?: boolean } = {}): Promise<Ctx> {
   const p = freshProfile(name);
@@ -160,7 +160,7 @@ async function desk() {
     // app-m-accounts: the switcher's menu, the pointer on another account with its limits beside.
     await page.click('button.acs-trigger');
     await sleep(900);
-    await page.hover('.acs-row:nth-child(3)').catch(() => {});
+    await page.hover('.acs-row:has-text("Side project")').catch(() => {});
     await sleep(900);
     await look(page, 'accounts', 'body', 14);
     {
@@ -182,15 +182,21 @@ async function desk() {
       const at = Date.now();
       mkdirSync(path.join(c.sable, 'custom'), { recursive: true });
       writeFileSync(path.join(c.sable, 'custom', 'styles.css'), STYLES);
-      await sleep(2100);
-      await rec.stop();
+      await sleep(1100);
       await look(page, 'customize', '[role=dialog]', 10);
-      const n = rec.cut('app-m-customize', { from: at - 800, to: at + 2000, maxS: 3 });
-      const r = await regions(page, { focus: '[role=dialog]', sidebar: 'aside.app-side' });
-      await record({ name: 'app-m-customize', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: n, about: 'Customize the look: Settings › Customize as the person\'s own stylesheet (a warmer ink, written to ~/.sable/custom/styles.css) is saved; the app takes it at once, no reload.', regions: r });
+      const dialog = await regions(page, { dialog: '[role=dialog]' }, true);
+      await page.keyboard.press('Escape');
+      await sleep(1500);
+      await rec.stop();
+      const n = rec.cut('app-m-customize', { from: at - 500, to: at + 2500, maxS: 3 });
+      const r = await regions(page, { sidebar: 'aside.app-side', stage: '.stage' }, true);
+      await record({ name: 'app-m-customize', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: n, about: 'Customize the look: Settings › Customize as the person\'s own stylesheet (a warmer ink, written to ~/.sable/custom/styles.css) is saved; the app takes it at once, no reload, and the dialog closes onto the restyled window. focus is the dialog (first 1.6 s), then the whole window.', regions: { focus: dialog.dialog!, ...r } });
+      await still(page, 'app-m-customize-end');
+      await record({ name: 'app-m-customize-end', kind: 'still', w: W, h: H, scale: SCALE, about: 'The window in the person\'s own warmer ink (Settings › Customize, ~/.sable/custom/styles.css).', regions: { focus: [0, 0, W, H], ...r } });
     }
-    await page.keyboard.press('Escape');
-    await sleep(600);
+    // Back to Devpilot's own look for what follows.
+    rmSync(path.join(c.sable, 'custom', 'styles.css'), { force: true });
+    await sleep(1200);
     await app.app.call('phone.setEnabled', { on: true }).catch((e: Error) => console.warn('  phone.setEnabled', e.message));
     await sleep(800);
     await app.app.call('phone.pair', {}).catch((e: Error) => console.warn('  phone.pair', e.message));
@@ -347,7 +353,7 @@ for (const g of want.length ? want : Object.keys(groups)) {
   await groups[g]();
   console.log(`[${g}] ${Math.round((Date.now() - t) / 1000)} s`);
 }
-for (const n of ['app-m-widget', 'app-m-navigator', 'app-m-triage', 'app-m-spare', 'app-m-accounts', 'app-m-usage', 'app-m-customize', 'app-m-phone', 'app-m-subagents', 'app-m-tracked', 'app-m-steer', 'app-m-away', 'app-m-stopall', 'app-m-stopall-end']) {
+for (const n of ['app-m-widget', 'app-m-navigator', 'app-m-triage', 'app-m-spare', 'app-m-accounts', 'app-m-usage', 'app-m-customize', 'app-m-customize-end', 'app-m-phone', 'app-m-subagents', 'app-m-tracked', 'app-m-steer', 'app-m-away', 'app-m-stopall', 'app-m-stopall-end']) {
   try {
     sheet(n);
   } catch {

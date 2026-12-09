@@ -76,7 +76,7 @@
     "h": 900,
     "scale": 2,
     "fps": 30,
-    "frames": 129,
+    "frames": 131,
     "about": "Claude Code saves an architectural decision through its project memory tool while the Context tab is open: the steps land in the chat and the decision arrives in the Project memory list.",
     "regions": {
       "chat": [
