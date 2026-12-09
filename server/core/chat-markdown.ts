@@ -70,12 +70,21 @@ export function body(text: string): string {
   return text.replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s+$/, '');
 }
 
+function pathsFor(value: string) {
+  if (/^(?:[a-z]:|\\\\)/i.test(value)) return path.win32;
+  if (value.startsWith('/')) return path.posix;
+  return path;
+}
+
 /** A path as the chat shows it: relative to the chat's folder when inside it, with forward slashes. */
 function shownPath(p: string, cwd: string): string {
   if (!p) return p;
-  const abs = path.isAbsolute(p) ? p : path.join(cwd, p);
-  const rel = cwd ? path.relative(cwd, abs) : '';
-  const out = rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : p;
+  const paths = pathsFor(cwd || p);
+  const filePaths = pathsFor(p);
+  const sameStyle = filePaths === paths || !filePaths.isAbsolute(p);
+  const abs = paths.isAbsolute(p) ? p : paths.join(cwd, p);
+  const rel = cwd && sameStyle ? paths.relative(cwd, abs) : '';
+  const out = rel && rel !== '..' && !rel.startsWith('..' + paths.sep) && !paths.isAbsolute(rel) ? rel : p;
   return out.replace(/\\/g, '/');
 }
 
@@ -164,7 +173,7 @@ export function chatMarkdown(meta: Pick<SessionMeta, 'title' | 'provider' | 'cwd
   let agent: ProviderId = firstSwitch?.type === 'notice' && firstSwitch.agentSwitch ? firstSwitch.agentSwitch.from : meta.provider;
 
   const date = new Date(meta.createdAt || Date.now()).toLocaleDateString(opts.locale ?? 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', ...(opts.timeZone ? { timeZone: opts.timeZone } : {}) });
-  const about = [agentName(meta.provider), !meta.chat && cwd ? path.basename(cwd) : '', date].filter(Boolean).join(' · ');
+  const about = [agentName(meta.provider), !meta.chat && cwd ? pathsFor(cwd).basename(cwd) : '', date].filter(Boolean).join(' · ');
   const blocks: string[] = [`# ${meta.title.replace(/\s+/g, ' ').trim() || 'Chat'}`, about];
 
   let turn = newTurn();

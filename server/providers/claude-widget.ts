@@ -6,6 +6,7 @@ import { AGENT_PARAMS, AGENT_TOOLS, agentToolDescription, readAgentCall, type Ag
 import { DEVICE_CORE, DEVICE_DESCRIPTIONS, DEVICE_OPS, DEVICE_PARAMS, DEVICE_TOOLS, runDeviceTool, type DeviceOp, type DeviceToolResult } from './device-tool';
 import { BROWSER_CORE, BROWSER_DESCRIPTIONS, BROWSER_OPS, BROWSER_PARAMS, BROWSER_TOOLS, runBrowserTool, type BrowserOp, type BrowserToolResult } from './browser-tool';
 import { WIDGET_CODE_DESCRIPTION, WIDGET_DESCRIPTION, WIDGET_SERVER, WIDGET_TITLE_DESCRIPTION, WIDGET_TOOL, widgetResult } from './widget-tool';
+import { KNOWLEDGE_TOOLS, type KnowledgeName, type KnowledgeResult } from './knowledge-tool';
 import { PROFILE_DESCRIPTION, PROFILE_FACT_DESCRIPTION, PROFILE_TOOL } from './profile-tool';
 import { TRACK_DESCRIPTION, TRACK_PARAMS, TRACK_TOOL } from './track-tool';
 import { LIMITS_DESCRIPTION, LIMITS_TOOL } from './limits-tool';
@@ -28,6 +29,7 @@ export function widgetServer(
     delegate?: { agents: ProviderId[]; run: (call: AgentCall, signal?: AbortSignal, stepId?: string) => Promise<{ ok: boolean; text: string }> };
     /** remember_about_user (the user's profile is on): merges one fact into it. */
     profile?: (fact: unknown) => { ok: boolean; text: string };
+    knowledge?: { names: readonly KnowledgeName[]; call: (name: KnowledgeName, args: unknown, itemId?: string) => Promise<KnowledgeResult> };
     /** track_work: a process the agent started outside its tools, watched by Sable (`stepId`: the call's own step). */
     track?: (args: unknown, stepId?: string) => { ok: boolean; text: string };
     /** usage_limits: the plan windows of the chat's account, read from what Sable holds. */
@@ -70,6 +72,17 @@ export function widgetServer(
         { annotations: { title: 'Show widget', readOnlyHint: true, destructiveHint: false, openWorldHint: false }, alwaysLoad: true },
       ),
     );
+  }
+  const knowledge = opts.knowledge;
+  if (knowledge) for (const spec of KNOWLEDGE_TOOLS) {
+    if (!knowledge.names.includes(spec.name)) continue;
+    // The shape varies per tool. The shared dispatcher validates the full strict object.
+    const shape: Record<string, z.ZodType> = spec.schema.shape;
+    tools.push(tool(spec.name, spec.description, shape, async (args, extra: unknown) => {
+      const id = (extra as { _meta?: Record<string, unknown> } | undefined)?._meta?.['claudecode/toolUseId'];
+      const result = await knowledge.call(spec.name, args, typeof id === 'string' ? id : undefined);
+      return { content: [{ type: 'text' as const, text: result.text }], isError: !result.ok };
+    }, { annotations: { readOnlyHint: !spec.write, destructiveHint: false, openWorldHint: false }, alwaysLoad: true }));
   }
   const remember = opts.profile;
   if (remember) {

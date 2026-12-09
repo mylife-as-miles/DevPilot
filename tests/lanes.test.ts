@@ -1,10 +1,10 @@
 /** Lanes at the git level, on temporary repositories only. */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createLane, forecastLane, landLane, laneDiff, laneSlug, removeLane, renameLane } from '../server/services/git-lanes';
+import { createLane, forecastLane, landLane, laneDiff, laneSlug, removeLane, renameLane, snapshotLane } from '../server/services/git-lanes';
 import * as gitService from '../server/services/git';
 import { carryClaudeToFolder, claudeFolderKey, worktreesRoot } from '../server/core/lanes';
 import { gitWorktrees, gitStatus } from '../server/services/git';
@@ -19,7 +19,7 @@ afterEach(() => {
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 /** A repository with one commit on `main`, an ignored node_modules, and a lanes folder beside it. */
-function repo() {
+function repo(ignore = 'node_modules/\n') {
   const home = mkdtempSync(path.join(tmpdir(), 'sable lanes '));
   temps.push(home);
   const root = path.join(home, 'app');
@@ -29,7 +29,8 @@ function repo() {
   git(root, 'config', 'user.email', 'test@example.com');
   git(root, 'config', 'commit.gpgsign', 'false');
   git(root, 'config', 'core.autocrlf', 'false');
-  writeFileSync(path.join(root, '.gitignore'), 'node_modules/\n');
+  git(root, 'config', 'core.excludesFile', path.join(home, 'no-global-excludes'));
+  writeFileSync(path.join(root, '.gitignore'), ignore);
   writeFileSync(path.join(root, 'src', 'session.js'), 'export const IDLE = 60;\n');
   writeFileSync(path.join(root, 'src', 'auth.js'), 'export const auth = 1;\n');
   writeFileSync(path.join(root, 'README.md'), '# app\n');
@@ -38,6 +39,11 @@ function repo() {
   mkdirSync(path.join(root, 'node_modules', 'left-pad'), { recursive: true });
   writeFileSync(path.join(root, 'node_modules', 'left-pad', 'index.js'), 'module.exports = 1;\n');
   return { home, root, lanes: path.join(home, 'lanes') };
+}
+
+function stageSymlink(cwd: string, file: string, target: string) {
+  const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd, encoding: 'utf8', input: target }).trim();
+  git(cwd, 'update-index', '--add', '--cacheinfo', `120000,${blob},${file}`);
 }
 
 async function lane(r: ReturnType<typeof repo>, slug = 'refactor-session', folder = r.root): Promise<{ lane: SessionLane; cwd: string }> {
@@ -68,7 +74,7 @@ describe('lanes', { timeout: gitTestTimeout }, () => {
   });
 
   it('makes a worktree on its own branch at HEAD, without the folder’s uncommitted work, sharing node_modules', async () => {
-    const r = repo();
+    const r = repo('node_modules\n');
     writeFileSync(path.join(r.root, 'src', 'session.js'), 'export const IDLE = 5; // the other session, mid-edit\n');
     const { lane: l, cwd } = await lane(r);
     expect(l.branch).toBe('sable/refactor-session');
@@ -86,6 +92,145 @@ describe('lanes', { timeout: gitTestTimeout }, () => {
     // A second lane from the same title gets a branch of its own.
     const second = await createLane({ folder: r.root, dir: path.join(r.lanes, 'second'), slug: 'refactor-session' });
     expect('lane' in second && second.lane.branch).toBe('sable/refactor-session-2');
+  });
+
+  it('keeps a new lane clean and lets it install its own dependencies under a directory-only ignore', async () => {
+    const r = repo();
+    const { lane: l } = await lane(r);
+    const dependencies = path.join(l.path, 'node_modules');
+    expect(l.links).toBeUndefined();
+    expect(existsSync(dependencies)).toBe(false);
+    expect(git(l.path, 'status', '--porcelain')).toBe('');
+    mkdirSync(dependencies);
+    writeFileSync(path.join(dependencies, 'lane-installed'), 'only here');
+    git(l.path, 'add', '-A');
+    expect(git(l.path, 'status', '--porcelain')).toBe('');
+    expect(existsSync(path.join(r.root, 'node_modules', 'lane-installed'))).toBe(false);
+    expect(readFileSync(path.join(r.root, '.gitignore'), 'utf8')).toBe('node_modules/\n');
+  });
+
+  it.each(['fast-forward', 'diverged'])('rejects a committed dependency link despite the ignore rule (%s)', async (route) => {
+    const r = repo('node_modules\n');
+    const { lane: l } = await lane(r);
+    const dependencies = path.join(r.root, 'node_modules');
+    expect(lstatSync(path.join(l.path, 'node_modules')).isSymbolicLink()).toBe(true);
+    expect(git(l.path, 'check-ignore', '--', 'node_modules')).toBe('node_modules');
+    // Git for Windows can treat a junction as a directory. Stage exactly the symlink object
+    // that a force-add on Unix commits, independently of the platform's checkout behavior.
+    if (process.platform === 'win32') stageSymlink(l.path, 'node_modules', dependencies);
+    else git(l.path, 'add', '-f', '--', 'node_modules');
+    git(l.path, 'commit', '-qm', 'Force a shared dependency link into the lane');
+    if (process.platform === 'win32') {
+      rmSync(path.join(l.path, 'node_modules'), { recursive: true });
+      git(l.path, 'config', 'core.symlinks', 'false');
+      git(l.path, 'restore', '--source=HEAD', '--worktree', '--', 'node_modules');
+    }
+    const laneHead = git(l.path, 'rev-parse', 'HEAD');
+    expect(git(l.path, 'ls-tree', 'HEAD', '--', 'node_modules')).toMatch(/^120000 blob /);
+    if (route === 'diverged') {
+      delete l.links;
+      git(r.root, 'commit', '-q', '--allow-empty', '-m', 'Continue on main');
+    }
+    const base = git(r.root, 'rev-parse', 'HEAD');
+    expect(await forecastLane(l)).toMatchObject({ state: 'unavailable', reason: expect.stringMatching(/shared dependency link.*node_modules/) });
+    expect(await landLane(l, 'Land work')).toMatchObject({ ok: false, error: expect.stringMatching(/shared dependency link.*node_modules/) });
+    expect(git(r.root, 'rev-parse', 'HEAD')).toBe(base);
+    expect(git(l.path, 'rev-parse', 'HEAD')).toBe(laneHead);
+    expect(lstatSync(dependencies).isDirectory()).toBe(true);
+    expect(readFileSync(path.join(dependencies, 'left-pad', 'index.js'), 'utf8')).toContain('module.exports');
+  });
+
+  it('uses lane provenance to reject a generated dependency link from a previous checkout location', async () => {
+    const r = repo('node_modules\n');
+    const { lane: l } = await lane(r);
+    expect(l.links).toEqual(['node_modules']);
+    rmSync(path.join(l.path, 'node_modules'), { recursive: true });
+    if (process.platform === 'win32') git(l.path, 'config', 'core.symlinks', 'false');
+    stageSymlink(l.path, 'node_modules', path.join(r.home, 'previous checkout', 'node_modules'));
+    git(l.path, 'commit', '-qm', 'Preserve a link from before relocation');
+    git(l.path, 'restore', '--source=HEAD', '--worktree', '--', 'node_modules');
+    expect(await forecastLane(l)).toMatchObject({ state: 'unavailable', reason: expect.stringMatching(/shared dependency link.*node_modules/) });
+    expect(await landLane(l, 'Land work')).toMatchObject({ ok: false, error: expect.stringMatching(/shared dependency link.*node_modules/) });
+    expect(git(r.root, 'rev-parse', 'HEAD')).toBe(l.base);
+    expect(lstatSync(path.join(r.root, 'node_modules')).isDirectory()).toBe(true);
+  });
+
+  it('lands intentional symlinks, including a dependency path with an unrelated target', async () => {
+    const r = repo('node_modules\n');
+    if (process.platform === 'win32') git(r.root, 'config', 'core.symlinks', 'false');
+    const { lane: l } = await lane(r);
+    expect(l.links).toEqual(['node_modules']);
+    rmSync(path.join(l.path, 'node_modules'), { recursive: true });
+    rmSync(path.join(r.root, 'node_modules'), { recursive: true });
+    stageSymlink(l.path, 'readme-link', 'README.md');
+    stageSymlink(l.path, 'node_modules', 'vendor/dependencies');
+    git(l.path, 'commit', '-qm', 'Track intentional links');
+    // The objects can be staged without OS permission to create symlinks. Populate the
+    // working tree from those objects before forecasting or, on Windows, use plain files.
+    git(l.path, 'restore', '--source=HEAD', '--worktree', '--', 'readme-link', 'node_modules');
+    expect(await forecastLane(l)).toMatchObject({ state: 'clean', files: 2 });
+    expect(await landLane(l, 'Land the links')).toMatchObject({ ok: true, how: 'fast-forward' });
+    expect(git(r.root, 'show', 'HEAD:readme-link')).toBe('README.md');
+    expect(git(r.root, 'show', 'HEAD:node_modules')).toBe('vendor/dependencies');
+  });
+
+  it.each(['dry merge', 'rebase', 'fallback merge'])('checks the resulting tree before changing main (%s)', async (route) => {
+    const r = repo();
+    const { lane: l } = await lane(r);
+    const dependencies = path.join(r.root, 'node_modules');
+    // Only the candidate object carries the unsafe link. Neither real checkout contains it.
+    stageSymlink(l.path, 'node_modules', './node_modules');
+    const unsafeTree = git(l.path, 'write-tree');
+    git(l.path, 'reset', '--quiet', 'HEAD', '--', 'node_modules');
+
+    if (route === 'fallback merge') {
+      writeFileSync(path.join(l.path, 'README.md'), 'intermediate conflict');
+      git(l.path, 'commit', '-qam', 'Intermediate');
+      git(l.path, 'restore', '--source', l.base, '--', 'README.md');
+    }
+    writeFileSync(path.join(l.path, 'work'), 'ready');
+    git(l.path, 'add', '-A');
+    git(l.path, 'commit', '-qm', 'Lane work');
+    writeFileSync(path.join(r.root, 'README.md'), 'base advance');
+    git(r.root, 'commit', '-qam', 'Advance base');
+    const base = git(r.root, 'rev-parse', 'HEAD');
+
+    let candidateWasUsed = false;
+    const runGit = gitService.runGit;
+    const run = vi.spyOn(gitService, 'runGit').mockImplementation(async (cwd, args, options) => {
+      const result = await runGit(cwd, args, options);
+      if (result.code !== 0) return result;
+      if (route === 'rebase' && cwd === l.path && args.includes('--rebase-merges')) {
+        // Simulate a local Git hook writing an additional commit after rebase.
+        stageSymlink(l.path, 'node_modules', './node_modules');
+        git(l.path, 'commit', '-qm', 'Hook adds a dependency link');
+      } else if (args[0] === 'merge-tree' && route === 'dry merge' && args.includes('--name-only')) {
+        candidateWasUsed = true;
+        return { ...result, stdout: unsafeTree + '\0' };
+      } else if (args[0] === 'merge-tree' && route === 'fallback merge' && !args.includes('--name-only')) {
+        candidateWasUsed = true;
+        return { ...result, stdout: unsafeTree + '\n' };
+      } else {
+        return result;
+      }
+      candidateWasUsed = true;
+      return result;
+    });
+    try {
+      if (route === 'dry merge') {
+        expect(await forecastLane(l)).toMatchObject({ state: 'unavailable', reason: expect.stringMatching(/shared dependency link.*node_modules/) });
+        candidateWasUsed = false;
+      }
+      expect(await landLane(l, 'Land work')).toMatchObject({ ok: false, error: expect.stringMatching(/shared dependency link.*node_modules/) });
+      expect(candidateWasUsed).toBe(true);
+      expect(run.mock.calls.some(([cwd, args]) => cwd === r.root && args[0] === 'merge')).toBe(false);
+      expect(git(r.root, 'rev-parse', 'HEAD')).toBe(base);
+      expect(git(r.root, 'status', '--porcelain')).toBe('');
+      expect(lstatSync(dependencies).isDirectory()).toBe(true);
+      expect(readFileSync(path.join(dependencies, 'left-pad', 'index.js'), 'utf8')).toContain('module.exports');
+    } finally {
+      run.mockRestore();
+    }
   });
 
   it('runs a session from a folder inside the repository in the same folder of the lane', async () => {
@@ -136,6 +281,29 @@ describe('lanes', { timeout: gitTestTimeout }, () => {
     expect(readFileSync(path.join(r.root, 'src', 'auth.js'), 'utf8')).toContain('// mine');
   });
 
+  it('snapshots a same-size edit when the file and Git index have the same timestamp', async () => {
+    const r = repo();
+    const { lane: l } = await lane(r);
+    // Model a filesystem where an edit's ctime cannot distinguish two writes in one tick.
+    git(l.path, 'config', 'core.trustctime', 'false');
+    const file = path.join(l.path, 'src', 'session.js');
+    const index = git(l.path, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
+    const sameTick = 1_700_000_000;
+    utimesSync(file, sameTick, sameTick);
+    git(l.path, 'add', '--', 'src/session.js');
+    utimesSync(index, sameTick, sameTick);
+    const originalIndex = readFileSync(index);
+    writeFileSync(file, 'export const IDLE = 30;\n');
+    utimesSync(file, sameTick, sameTick);
+
+    const snapshot = await snapshotLane(l.path);
+    expect(snapshot).toMatchObject({ uncommitted: 1 });
+    if ('error' in snapshot) throw new Error(snapshot.error);
+    expect(git(l.path, 'show', `${snapshot.commit}:src/session.js`)).toBe('export const IDLE = 30;');
+    expect(readFileSync(index)).toEqual(originalIndex);
+    expect(lstatSync(index).mtimeMs).toBe(sameTick * 1_000);
+  });
+
   it('lists conflicts before landing and changes nothing when asked to land anyway', async () => {
     const r = repo();
     const { lane: l } = await lane(r);
@@ -174,7 +342,7 @@ describe('lanes', { timeout: gitTestTimeout }, () => {
   });
 
   it('renames the branch, and discards the lane without touching the shared node_modules', async () => {
-    const r = repo();
+    const r = repo('node_modules\n');
     const { lane: l } = await lane(r, '4f2a');
     const next = await renameLane(l, 'add-login-form');
     expect(next).toBe('sable/add-login-form');

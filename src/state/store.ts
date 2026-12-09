@@ -119,6 +119,8 @@ interface Ui {
   shortcutsOpen: boolean;
   /** A shell command waiting to be run by the panel's terminal (set by "!cmd" in the composer). */
   pendingCommand?: { id: number; sessionId: string; command: string } | null;
+  /** A switch line can open its durable transfer in the current chat's Context panel. */
+  handoverRequest?: { sessionId: string; id: string };
   /** New-session composer choices on the home screen. */
   homeProvider: ProviderId;
   homeCwd: string | null;

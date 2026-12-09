@@ -143,6 +143,21 @@ describe('a Demo conversation as Markdown', () => {
 });
 
 describe('the Markdown builder', () => {
+  it.each([
+    ['\\\\office\\work\\relay-api\\', '\\\\office\\work\\relay-api\\src\\auth.ts'],
+    ['/home/demo/relay-api/', '/home/demo/relay-api/src/auth.ts'],
+  ])('exports only the project name and relative file for %s', (cwd, file) => {
+    const md = chatMarkdown({ ...META, cwd }, [
+      at({ type: 'user', text: 'Fix the login' }),
+      at({ type: 'tool', kind: 'edit', name: 'Edit', title: 'Edit', status: 'done', detail: { path: file },
+        result: { diff: [{ path: file, status: 'modified', additions: 1, deletions: 0, hunks: [] }] } }),
+      at({ type: 'turn', durationMs: 1000 }),
+    ], { timeZone: 'UTC' });
+    expect(md.split('\n')[2]).toBe('Claude Code · relay-api · 21 Nov 2026');
+    expect(md).toContain('Changed `src/auth.ts`');
+    expect(md).not.toMatch(/office|\/home\/demo/);
+  });
+
   it('keeps a steer in its turn, a command the person ran, attachments; leaves out what the harness wrote', () => {
     const items = [
       at({ type: 'user', text: 'Fix the login', attachments: [{ id: 'a', kind: 'image', name: 'screen.png' }] }),

@@ -1,3 +1,7 @@
+import { CodebasePanel } from '@/features/knowledge/CodebasePanel';
+import { HandoverPanel } from '@/features/knowledge/HandoverPanel';
+import { FailurePanel } from '@/features/knowledge/FailurePanel';
+import { MemoryPanel } from '@/features/knowledge/MemoryPanel';
 import { HistoryStatus } from '@/features/session/HistoryStatus';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { ContextBreakdown, ProviderId } from '@shared/protocol';
@@ -11,6 +15,7 @@ import { openUsage, readLimitsNow, refreshLimits, sendMessage } from '@/state/ac
 import { useLimitsTicker } from '@/features/usage/ticker';
 import { accountKey, useStore } from '@/state/store';
 import { IconButton, Tip } from '@/ui';
+import { gitKey, useGit } from './git-state';
 
 /** Context categories in steps of ivory, brightest first: the interface stays monochrome. */
 const STEPS = [0.9, 0.66, 0.48, 0.35, 0.26, 0.19, 0.14, 0.1];
@@ -24,11 +29,17 @@ interface Segment {
 
 export function ContextTab({ sessionId, active }: { sessionId: string; active: boolean }) {
   const session = useStore((s) => s.sessions[sessionId]);
+  const repoKey = gitKey(session?.cwd ?? '');
+  const branch = useGit(s => s.repos[repoKey]?.status?.branch);
+  const gitRevision = useGit(s => s.repos[repoKey]?.rev);
   const caps = useStore((s) => s.data[sessionId]?.caps);
   const reading = useStore(s => !!s.data[sessionId]?.incomplete);
   const provider = session?.provider;
   const [ctx, setCtx] = useState<ContextBreakdown | null | undefined>(undefined);
   const [loading, setLoading] = useState(false);
+  const projectScope = JSON.stringify([sessionId, session?.cwd, branch]);
+  const [memoryRequest, setMemoryRequest] = useState<{ scope: string; id: string }>();
+  const handoverRequest = useStore(s => s.ui.handoverRequest?.sessionId === sessionId ? s.ui.handoverRequest : undefined);
   const status = session?.status;
   const busy = status === 'running' || status === 'starting';
   const usedTokens = session?.usage.contextTokens;
@@ -95,6 +106,19 @@ export function ContextTab({ sessionId, active }: { sessionId: string; active: b
       </div>
     <div className="rail-scroll scroll">
       <div className="rail-stack cx-stack">
+        {!import.meta.env.SABLE_WEB && <>
+          {session.cwd && !session.chat && !session.custom &&
+            <FailurePanel key={`${projectScope}:failures`} sessionId={sessionId} active={active} revision={gitRevision} />}
+          {session.cwd && !session.chat && !session.custom && !session.options?.readOnly &&
+            <HandoverPanel key={`${projectScope}:handover`} sessionId={sessionId} active={active} settled={session.usage.turns}
+              provider={session.provider} working={busy || status === 'awaiting'} requested={handoverRequest}
+              workspaceRevision={gitRevision} pendingId={session.agentHandover?.structuredId ?? session.moveNote?.handoverId}
+              onMemory={id => setMemoryRequest({ scope: projectScope, id })} />}
+          <CodebasePanel key={`${projectScope}:codebase`} sessionId={sessionId} active={active} gitRevision={gitRevision}
+            onMemory={id => setMemoryRequest({ scope: projectScope, id })} />
+          <MemoryPanel key={`${projectScope}:memory`} sessionId={sessionId} active={active} settled={session.usage.turns}
+            requestedMemory={memoryRequest?.scope === projectScope ? memoryRequest : undefined} />
+        </>}
         {/* One flat list on the panel, no card: the ring and its figure at a heading's size, then the
             categories, the session's figures and the plan's limits as rows of label and figure. */}
         <section className="cx-sec" aria-label="Context window">

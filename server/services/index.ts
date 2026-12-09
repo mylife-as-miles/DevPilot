@@ -7,6 +7,7 @@ import { registerDevice } from './device';
 import { registerFiles } from './files';
 import { registerFs } from './fs';
 import { registerGit } from './git';
+import { registerIntelligence } from './intelligence';
 import { registerMemory } from './memory';
 import { registerPhone } from './phone';
 import { registerExport } from './export';
@@ -33,6 +34,7 @@ export function registerServices(app: App, opts: ServiceOptions = {}) {
   registerTerm(app);
   registerScripts(app);
   registerMemory(app, { home: opts.userHome });
+  registerIntelligence(app);
   registerConfig(app, { home: opts.userHome });
   registerBackdrop(app);
   registerUsage(app, { home: opts.userHome });

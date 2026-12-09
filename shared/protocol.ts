@@ -9,6 +9,15 @@
 
 // ───────────────────────────── providers & auth ─────────────────────────────
 
+import type { MemoryDetail, MemoryInput, MemoryMatch, MemoryPolicy, MemorySearch, MemoryStatus } from './intelligence';
+import type { CodeFileResult, CodeSearchResult } from './codebase';
+import type {
+  CodeContextDelivery, CodeExplore, CodeFileInspectionResult, CodeHistoryWindow, CodeImpactResult, CodeIndexPolicy,
+  CodeMemoryFreshness, CodeMode, CodeProductionStatus, CodeSymbolInspection,
+} from './code-intelligence';
+import type { HandoverManifest, HandoverOverview, HandoverPolicy, HandoverTaskEdit } from './handover';
+import type { FailureDetail, FailureEdit, FailureMatch, FailureOverview, FailurePolicy, FailureQuery } from './failures';
+
 export type ProviderId = 'claude' | 'codex' | 'opencode' | 'demo';
 
 export interface AuthState {
@@ -637,6 +646,7 @@ export interface SessionMeta {
    */
   moveNote?: {
     line: string;
+    handoverId?: string;
     /**
      * The move could not carry the conversation: the next message also starts with a summary of the
      * chat before this item (kept here, not in memory, so a restart or a send that never reached the
@@ -679,6 +689,7 @@ export interface AgentLeg {
 export interface AgentHandover {
   from: ProviderId;
   since?: string;
+  structuredId?: string;
 }
 
 /**
@@ -688,6 +699,7 @@ export interface AgentHandover {
 export interface AgentSwitchMark {
   from: ProviderId;
   to: ProviderId;
+  handoverId?: string;
   back?: boolean;
   past?: boolean;
 }
@@ -2116,6 +2128,7 @@ export interface PendingPrompts {
 // ─────────────────────────────────── events ─────────────────────────────────
 
 export type BridgeEvent =
+  | { type: 'intelligence.updated'; sessionId: string }
   | { type: 'provider.updated'; provider: ProviderInfo }
   /** `url`: the sign-in link opened in the browser; `codeUrl`: the one whose page shows a code to paste (`auth.code`). */
   | { type: 'auth.progress'; provider: ProviderId; accountId?: string; state: 'started' | 'url' | 'done' | 'error' | 'cancelled' | 'timeout'; url?: string; codeUrl?: string; message?: string }
@@ -3263,6 +3276,38 @@ export interface RpcMethods {
   /** The folder's scripts (package.json, a simple Makefile, pyproject.toml), read fresh when their files changed (server/services/scripts.ts). */
   'project.scripts': { params: { cwd: string }; result: ProjectScripts };
 
+  'intelligence.status': { params: { sessionId: string }; result: MemoryStatus };
+  'intelligence.policy': { params: { sessionId: string; policy: Partial<MemoryPolicy> }; result: MemoryStatus };
+  'intelligence.search': { params: { sessionId: string; search: MemorySearch }; result: MemoryMatch[] };
+  'intelligence.detail': { params: { sessionId: string; id: string }; result: MemoryDetail | null };
+  'intelligence.freshness': { params: { sessionId: string; id: string }; result: CodeMemoryFreshness };
+  'intelligence.save': { params: { sessionId: string; memory: MemoryInput; replaces?: string }; result: { id: string; disposition: 'created' | 'merged' | 'superseded' } };
+  'intelligence.change': { params: { sessionId: string; id: string; action: 'confirm' | 'archive' | 'forget' | 'dispute' }; result: { ok: boolean } };
+  'intelligence.clear': { params: { sessionId: string; confirm: true }; result: { ok: boolean } };
+  'handover.overview': { params: { sessionId: string }; result: HandoverOverview };
+  'handover.configure': { params: { sessionId: string; policy: Partial<HandoverPolicy> }; result: HandoverOverview };
+  'handover.editTask': { params: { sessionId: string; edit: HandoverTaskEdit }; result: HandoverOverview };
+  'handover.checkpoint': { params: { sessionId: string }; result: HandoverOverview };
+  'handover.preview': { params: { sessionId: string; id?: string }; result: HandoverManifest | null };
+  'handover.cancel': { params: { sessionId: string; id: string }; result: HandoverOverview };
+  'failures.overview': { params: { sessionId: string }; result: FailureOverview };
+  'failures.configure': { params: { sessionId: string; policy: Partial<FailurePolicy> }; result: FailureOverview };
+  'failures.search': { params: { sessionId: string; query: FailureQuery }; result: FailureMatch[] };
+  'failures.detail': { params: { sessionId: string; id: string }; result: FailureDetail | null };
+  'failures.edit': { params: { sessionId: string; id: string; edit: FailureEdit }; result: { ok: boolean } };
+  'failures.clear': { params: { sessionId: string; confirm: true }; result: { ok: boolean } };
+  'codebase.status': { params: { sessionId: string; mode?: CodeMode }; result: CodeProductionStatus };
+  'codebase.build': { params: { sessionId: string; mode?: CodeMode }; result: CodeProductionStatus };
+  'codebase.configure': { params: { sessionId: string; policy: Partial<CodeIndexPolicy> }; result: CodeProductionStatus };
+  'codebase.cancel': { params: { sessionId: string }; result: CodeProductionStatus };
+  'codebase.search': { params: { sessionId: string; query: string; limit?: number; mode?: CodeMode }; result: CodeSearchResult };
+  'codebase.file': { params: { sessionId: string; path: string; mode?: CodeMode }; result: CodeFileResult };
+  'codebase.inspect': { params: { sessionId: string; path: string; mode?: CodeMode }; result: CodeFileInspectionResult };
+  'codebase.symbol': { params: { sessionId: string; id: string; mode?: CodeMode }; result: CodeSymbolInspection };
+  'codebase.impact': { params: { sessionId: string; options: CodeExplore; mode?: CodeMode }; result: CodeImpactResult };
+  'codebase.history': { params: { sessionId: string; path: string; limit?: number }; result: CodeHistoryWindow };
+  'codebase.contextDelivery': { params: { sessionId: string }; result: CodeContextDelivery | null };
+  'codebase.clear': { params: { sessionId: string; confirm: true; mode?: CodeMode }; result: CodeProductionStatus };
   'memory.list': { params: { cwd: string; provider: ProviderId }; result: MemoryFile[] };
 
   /** The user's profile (written once from what is known when there is none yet). */

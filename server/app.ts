@@ -71,6 +71,8 @@ import { DelegateJournal, type DelegateRecord } from './core/delegate-journal';
 import type { DelegateReceipts, Provider, ProviderContext, ProviderSession } from './providers/types';
 import { atCap, findAccountFolders, folderLabel, labelFromAuth, pickNextAccount } from './accounts/folders';
 import { bigContext, changedFiles, COMPACT_OPENER, COMPACT_TIMEOUT_MS, contextClause, isSlashCommand, lostClause, moveContextWords, moveNote, shortTokens, type MoveOutcome } from './core/move-context';
+import { Intelligence } from './intelligence/service';
+import { callKnowledge } from './providers/knowledge-tool';
 import { handoverText } from './accounts/handover';
 import { ConversationCopies } from './accounts/dedupe';
 import { itemsSince, lastSwitch, legOf, rootBefore, undoableSwitch, withLeg, workedIn } from './core/agent-switch';
@@ -537,7 +539,7 @@ export class App {
     },
     stop: (rt) => this.stopForGood(rt),
     forecast: (rt) => this.lanes.forecast(rt),
-    land: (rt, message) => this.lanes.land(rt, message),
+    land: (rt, message) => this.landLane(rt, message),
     discard: async rt => {
       if (this.lazy.has(rt.id)) await this.hydrateAsync(rt);
       return this.lanes.discard(rt);
@@ -574,6 +576,7 @@ export class App {
   private consoles: boolean;
   /** Work agents started outside their tools and asked Sable to watch (`track_work`). */
   private tracker: WorkTracker;
+  readonly intelligence: Intelligence;
 
   constructor(opts: AppOptions) {
     this.consoles = !!opts.openConsole || process.platform === 'win32';
@@ -605,6 +608,14 @@ export class App {
     this.compactTimeoutMs = opts.compactTimeoutMs ?? COMPACT_TIMEOUT_MS;
     this.backgroundLimitMs = opts.backgroundLimitMs;
     this.store = new Store(opts.home, (session, id) => this.sessions.get(session)?.get(id));
+    this.intelligence = new Intelligence(this.store.dir, sessionId => this.emit({ type: 'intelligence.updated', sessionId }), {
+      current: rt => {
+        const owner = this.intelligence.parentOf(rt) ?? rt;
+        return !this.disposed && this.sessions.get(owner.id) === owner;
+      },
+      onScreen: rt => this.isOnScreen(rt.id),
+    });
+    this.onDispose(() => this.intelligence.dispose());
     this.tracker = new WorkTracker({ session: id => this.sessions.get(id), log: (...args) => this.log(...args) }, opts.trackProbe);
     this.delegateJournal = new DelegateJournal(this.store.dir);
     this.phoneReceipts = new PhoneReceipts(this.store.dir);
@@ -984,8 +995,22 @@ export class App {
     const touched = new Set([...(before ?? []), ...(ids ?? [])]);
     for (const id of touched) {
       if (before?.has(id) === ids?.has(id)) continue;
-      try { this.sessions.get(id)?.handle?.screenChanged?.(); } catch (err) { this.log('screen change failed', err); }
+      const rt = this.sessions.get(id);
+      if (rt && ids?.has(id)) {
+        try { this.intelligence.code.activate(rt); } catch (err) { this.log('codebase activation failed', err); }
+      }
+      try { rt?.handle?.screenChanged?.(); } catch (err) { this.log('screen change failed', err); }
     }
+  }
+
+  private async landLane(rt: SessionRuntime, message?: string) {
+    const root = rt.meta.lane?.root;
+    const result = await this.lanes.land(rt, message);
+    if (result.ok) {
+      this.intelligence.code.activate(rt, true);
+      if (root) this.intelligence.code.gitChanged(root);
+    }
+    return result;
   }
 
   private delegateProvider(id: ProviderId, account?: string) {
@@ -1007,6 +1032,12 @@ export class App {
       settings: () => this.store.state.settings,
       otherAgents: () => this.otherAgents(),
       profile: () => profileOf(this),
+      knowledge: (rt, name, input, itemId) => {
+        const parent = this.intelligence.parentOf(rt);
+        const owner = parent ?? rt;
+        if (this.disposed || this.sessions.get(owner.id) !== owner) return Promise.resolve({ ok: false, text: 'No project session is attached.' });
+        return callKnowledge(this.intelligence, rt, name, input, itemId);
+      },
       customBrief: () => customOf(this).brief(),
       trackWork: (session, args, itemId) => {
         const rt = this.sessions.get(session.id);
@@ -1028,6 +1059,7 @@ export class App {
             accountFor: (id) => this.defaultAccountId(id),
             defaultModel: (id) => this.store.state.settings.defaultModels[id],
             modeFor: subAgentMode,
+            intelligence: this.intelligence,
             log: this.log,
           },
           rt,
@@ -1889,7 +1921,13 @@ export class App {
       if (this.fillEffort(rt) && rt.handle) void this.applyEffort(rt, rt.handle);
     };
     rt.canBeginTurn = () => !this.disposed && !this.updates?.installing;
-    rt.onTurnEnd = (r, error, opts) => this.afterTurn(r, error, opts?.hold, opts?.backgroundLimit);
+    rt.onTurnEnd = (r, error, opts) => {
+      if (!this.compacting.has(r.id)) {
+        this.intelligence.end(r, error);
+        this.intelligence.handover.settle(r, opts?.backgroundLimit ? 'limit' : r.stopRequested ? 'interrupted' : error ? 'failed' : 'turn');
+      }
+      this.afterTurn(r, error, opts?.hold, opts?.backgroundLimit);
+    };
     // Background work met a plan limit with no turn running: the chat's limit, decided once (limit-policy.ts).
     rt.onBackgroundLimit = (r, hit) => this.limitInBackground(r, hit);
     rt.onStoppedLimit = (r, notice) => { void this.onLimitHit(r, notice, false, 0, true).catch(err => this.log('stopped limit failed', (err as Error).message)); };
@@ -1945,6 +1983,8 @@ export class App {
       if (r.meta.queuePaused) r.update({ queuePaused: undefined });
       // A compaction before a move is no round of an until loop, nor a turn Spare started.
       if (this.compacting.has(r.id)) return;
+      this.intelligence.begin(r);
+      this.intelligence.handover.begin(r);
       this.until.turnStarted(r);
       this.spare.turnStarted(r);
     };
@@ -2470,7 +2510,7 @@ export class App {
    * Background commands lost with a process since the agent was last told are named right after the
    * person's words (shared/synthetic.ts `lostTasksNote`), before any note.
    */
-  private withHandover(rt: SessionRuntime, item: UserItem): { item: UserItem; personalOffset?: number; count?: number; taken?: () => void; release?: () => void } {
+  private withHandover(rt: SessionRuntime, item: UserItem, structured?: string): { item: UserItem; personalOffset?: number; count?: number; taken?: () => void; release?: () => void } {
     // A slash command takes nothing before or after it (the agent would read it as its words): what
     // is pending waits for the next message.
     if (isSlashCommand(item.text)) return { item };
@@ -2482,9 +2522,9 @@ export class App {
     const lossNotice = rt.lossNotice;
     // What the person stopped themselves from the Agents tab since the agent was last told.
     const stops = rt.pendingPersonStops();
-    if (!pending && !moved && kept === undefined && !lost.length && !stops.names.length) return { item };
+    if (!structured && !pending && !moved && kept === undefined && !lost.length && !stops.names.length) return { item };
     // A summary of the whole conversation covers what a switch would hand over.
-    const summary = kept ?? ((moved?.summary ? this.moveSummaryText(rt, moved.summary, moved.skip) : '') || (pending ? this.agentHandoverText(rt, pending, item.id) : ''));
+    const summary = structured ?? kept ?? ((moved?.summary ? this.moveSummaryText(rt, moved.summary, moved.skip) : '') || (pending ? this.agentHandoverText(rt, pending, item.id) : ''));
     // After a move to another account: a short note after the person's words, once.
     const note = moved ? this.moveNoteText(rt, moved.line, item.id, lost.length > 0) : '';
     // All of it is let go only once the agent took the message (review wave 8, #22): a send that
@@ -2764,7 +2804,7 @@ export class App {
   /** A destination that has not acknowledged its first input still owes the source a rollback. */
   private firstInputs = new Map<string, { missed(): void; rollback(): void }>();
 
-  private async sendFirstInput(rt: SessionRuntime, handle: ProviderSession, item: UserItem, check: () => void, rollback: () => void) {
+  private async sendFirstInput(rt: SessionRuntime, handle: ProviderSession, item: UserItem, check: () => void, rollback: () => void, requireHandover = false) {
     let settle!: (taken: boolean | 'uncertain') => void;
     const received = new Promise<boolean | 'uncertain'>(resolve => { settle = resolve; });
     const finish = (taken: boolean | 'uncertain') => {
@@ -2775,7 +2815,7 @@ export class App {
     const pending = { missed: () => finish(false), rollback };
     this.firstInputs.set(rt.id, pending);
     try {
-      await this.sendWithHandover(rt, handle, item, check, false, finish, () => finish('uncertain'));
+      await this.sendWithHandover(rt, handle, item, check, false, finish, () => finish('uncertain'), false, requireHandover);
       const outcome = await boundedBy(received, 90_000, 'uncertain' as const);
       if (outcome === 'uncertain') throw new DeliveryUncertain();
       if (!outcome) {
@@ -2923,7 +2963,7 @@ export class App {
   }
 
   /** Claude confirms input by UUID. Codex confirms turn/start or turn/steer by RPC. */
-  private async sendWithHandover(rt: SessionRuntime, handle: ProviderSession, item: UserItem, check?: () => void, browser = false, receipt?: (taken: boolean) => void, uncertain?: () => void, steerNow = false) {
+  private async sendWithHandover(rt: SessionRuntime, handle: ProviderSession, item: UserItem, check?: () => void, browser = false, receipt?: (taken: boolean) => void, uncertain?: () => void, steerNow = false, requireHandover = false) {
     const stops = this.stopsOf(rt);
     const reports: string[] = [];
     const reservation = Symbol();
@@ -2933,7 +2973,11 @@ export class App {
       if (this.updates?.installing) throw new NotNow('Devpilot is restarting for an update.');
       check?.();
       if (this.disposed || this.sessions.get(rt.id) !== rt || rt.handle !== handle || this.stopsOf(rt) !== stops) throw new NotNow('The agent was stopped or closed before the message went out.');
+      if (structured && !structured.valid()) throw new NotNow('Project handover changed before the message went out.');
+      if (advisory && !advisory.valid()) throw new NotNow('Engineering experience changed before the message went out.');
     };
+    let structured: Awaited<ReturnType<Intelligence['handover']['offer']>>;
+    let advisory: Awaited<ReturnType<Intelligence['failures']['beforePrompt']>>;
     if (rt.meta.lane) await this.lanes.ready(rt);
     if (this.beforeFirstInput) await this.beforeFirstInput(rt.id);
     maySend();
@@ -2946,14 +2990,24 @@ export class App {
       await rt.persistInput?.();
       maySend();
     }
-    const out = this.withHandover(rt, this.store.promote(rt.id, item) as UserItem);
+    const personal = card?.type === 'user' && !card.until && !syntheticOf(card);
+    const agentChange = rt.meta.agentHandover;
+    const transferId = rt.meta.agentHandover?.structuredId ?? rt.meta.moveNote?.handoverId;
+    const structuredId = (requireHandover || personal && !card.remote && !card.phoneSender && !steerNow && !isSlashCommand(item.text)) ? transferId : undefined;
+    const failureContext = personal && !steerNow && this.intelligence.failures.possible ? this.intelligence.failures.beforePrompt(rt, card, !!agentChange) : undefined;
+    if (structuredId) {
+      structured = await this.intelligence.handover.offer(rt, structuredId, item.id);
+      if (structured && !structured.valid()) { structured.release(true); structured = undefined; }
+      try { maySend(); } catch (error) { structured?.release(true); throw error; }
+    }
+    if (requireHandover && !structured) throw new NotNow('Intelligent handover is unavailable. Continue from the desktop when ready.');
+    const out = this.withHandover(rt, this.store.promote(rt.id, item) as UserItem, structured?.text);
     const wake = !rt.get(item.id) && out.count ? this.pendingLossWake.get(rt) : undefined;
     if (item.text === RESUME_LOST && !rt.get(item.id) && !wake) { out.release?.(); return; }
     const reportWake = item.text === DELEGATE_REPORT && !rt.get(item.id);
     // Reserve before dispatch. A simultaneous personal send cannot claim the same reports.
     const blocks: string[] = [];
     let budget: UserItem | ToolItem | undefined;
-    const personal = card?.type === 'user' && !card.until && !syntheticOf(card);
     // Only a wake Sable sends by itself is counted: a carry-on after a limit, an /until check or Spare
     // carries the waiting reports uncharged.
     const automatic = reportWake || (item.text === RESUME_LOST && !rt.get(item.id));
@@ -2994,7 +3048,7 @@ export class App {
             rt.reservedDelegateReports.set(step.id, reservation);
             reports.push(step.id);
           }
-        } catch (err) { out.release?.(); throw err; }
+        } catch (err) { structured?.release(true); out.release?.(); throw err; }
       }
     }
     if (reportWake && !blocks.length) { out.release?.(); return; }
@@ -3053,18 +3107,22 @@ export class App {
     const resent = this.resendNotes.get(item.id);
     if (resent) blocks.unshift(resentNote(resent));
     if (blocks.length) out.item = { ...out.item, text: [out.item.text, ...blocks].join('\n\n') };
-    const confirms = rt.meta.provider === 'claude' || rt.meta.provider === 'codex' || (rt.meta.provider === 'opencode' && (!!out.count || reports.length > 0));
+    const confirms = rt.meta.provider === 'claude' || rt.meta.provider === 'codex' || (rt.meta.provider === 'opencode' && (!!structured || !!failureContext || !!out.count || reports.length > 0));
     // Where the wake stood: a limit that refuses its turn before the agent did anything means no model read the reports.
     const mark = reportWake && reports.length ? rt.items.findLast((i) => !i.parentId)?.id : undefined;
     const wakeEntry: { ids: string[]; mark: string; refused?: boolean } | undefined = mark ? { ids: [...reports], mark } : undefined;
-    const taken = receipt || reports.length ? () => {
+    const fallback = !structured && personal && !card.remote && !card.phoneSender && agentChange;
+    const taken = receipt || reports.length || structured || fallback || failureContext ? () => {
       settleReports(true);
       // Refused before the receipt came (a provider that confirms after its turn ended): pending again now.
       if (wakeEntry?.refused) this.reportsAgain(rt, wakeEntry.ids);
       out.taken?.();
+      structured?.confirm();
+      advisory?.accept();
+      if (fallback) void this.intelligence.handover.acceptFallback(rt, fallback.from, rt.meta.provider, transferId).catch(() => {});
       receipt?.(true);
     } : out.taken;
-    const release = receipt || reports.length ? (unissued?: true) => {
+    const release = receipt || reports.length || structured ? (unissued?: true) => {
       if (unissued && offered && !settled) {
         try { this.delegateJournal.save(rt.id, offers.map(record => ({ ...record, unissued: true }))); }
         catch (err) { this.log('could not journal the local report refusal', err); }
@@ -3072,6 +3130,7 @@ export class App {
       if (unissued) offered = false;
       settleReports(false);
       out.release?.();
+      structured?.release(unissued);
       receipt?.(false);
       // A report the provider would not take is tried once more after a minute when it was newly held; after that
       // the person's next message takes it, never a timer loop.
@@ -3104,10 +3163,23 @@ export class App {
         this.wakeProcesses.set(rt, { handle, generation: rt.processGeneration, at });
         rt.update({ lossWake: { ...rt.meta.lossWake, attempts: [...recentLossWakes(rt, at), at], ...(survived ? { crashes: 0 } : {}) } });
       }
+      const [knowledge, codeContext, candidate] = await Promise.all([
+        personal && !structuredId && this.intelligence.possible ? this.intelligence.beforePrompt(rt, card) : undefined,
+        personal && !structuredId ? this.intelligence.beforeCodePrompt(rt, card) : undefined,
+        failureContext,
+      ]);
+      const base = (knowledge?.text ?? '') + (codeContext?.text ?? '');
+      if (candidate?.valid() && Buffer.byteLength((structured?.text ?? '') + base + candidate.text) <= (structured?.maxBytes ?? 16_384)) advisory = candidate;
+      maySend();
+      const context = base + (advisory?.text ?? '');
+      if (context) out.item = { ...out.item, text: out.item.text + context };
       if (!confirms) issueReport?.();
       if (wakeEntry) this.refusableWakes.set(rt, wakeEntry);
-      const sending = handle.send(browser ? this.withBrowserPage(rt, out.item) : out.item, { issueReport, steerNow, personal, personalOffset: personal && card.text === item.text ? out.personalOffset ?? 0 : undefined, delegateReport: reportWake, check: maySend, taken: confirms ? taken : undefined, release, uncertain });
+      const sending = handle.send(browser ? this.withBrowserPage(rt, out.item) : out.item, { issueReport, steerNow, personal, personalOffset: personal && card.text === item.text ? out.personalOffset ?? 0 : undefined, delegateReport: reportWake, check: maySend, taken: confirms ? taken : undefined, release,
+        uncertain: structured ? () => { structured?.release(); uncertain?.(); } : uncertain });
       await (reports.length ? withDeadline(sending, 90_000, 'Report offer') : sending);
+      if (knowledge) this.intelligence.delivered(rt, knowledge);
+      if (codeContext) this.intelligence.deliveredCode(rt, codeContext);
       if (!confirms) taken?.();
     } catch (err) {
       release?.();
@@ -3563,6 +3635,7 @@ export class App {
     }
     const active = this.limitDecisions.get(rt.id) ?? new Set<string>();
     if (active.has(notice.id)) return;
+    if (notice.limit) this.intelligence.handover.settle(rt, 'limit', notice.id);
     active.add(notice.id);
     this.limitDecisions.set(rt.id, active);
     if (!manualOnly && this.refusalQueues.has(rt)) this.refusalQueues.set(rt, notice.id);
@@ -3656,6 +3729,8 @@ export class App {
       // queue behind the stop (review wave 17, #5).
       await this.holdSends(rt, this.settleBackground(rt, limit, settleMs));
       if (!open() || stopped()) return;
+      if (selection === undefined && !settings.continueAtReset &&
+          await this.tryLimitHandover(rt, notice, () => open() && !stopped() && rt.meta.provider === provider)) return;
       // No other account takes over: the chat waits for this account's reset and then carries on by itself.
       if (this.store.state.settings.continueAtReset) this.spare.atReset(rt, notice.id);
     }
@@ -3702,6 +3777,49 @@ export class App {
       const card = rt.get<NoticeItem>(notice.id);
       if (card?.limit?.moving) rt.patch<NoticeItem>(notice.id, { limit: { ...card.limit, moving: undefined } });
     }
+  }
+
+  private async tryLimitHandover(rt: SessionRuntime, notice: NoticeItem, check: () => boolean) {
+    const refused = this.refusedMessage(rt, notice);
+    if (!refused || refused.remote || refused.phoneSender || !notice.limit || notice.limit.origin === 'background' ||
+        rt.dangerHeld || rt.queue.length || !check()) return false;
+    const policy = await this.intelligence.handover.automatic(rt);
+    if (!policy || !check()) return false;
+    const stopped = this.stopsOf(rt);
+    for (const provider of policy.fallbackProviders ?? []) {
+      if (provider === rt.meta.provider || !this.providers.has(provider)) continue;
+      const saved = rt.meta.agents?.find(leg => leg.provider === provider);
+      const keeps = !!saved && (!saved.accountId || !!this.findAccount(provider, saved.accountId)) &&
+        !(provider === 'claude' && saved.cwd && !sameDir(saved.cwd, rt.meta.cwd));
+      const accountId = keeps ? saved.accountId ?? DEFAULT_ACCOUNT : this.defaultAccountId(provider);
+      const info = await boundedBy(this.accountAuth(provider, accountId, false).catch(() => undefined), 1500, undefined);
+      if (!check() || rt.queue.length) return false;
+      if (!info?.installed || !info.auth.loggedIn || info.auth.checking || isApiKeyAuth(info.auth) || info.problem) continue;
+      const key = accountKey(provider, accountId);
+      const reading = await boundedBy(this.readLimits(provider, accountId, 'fresh', { requested: true, quiet: true }).catch(() => undefined), 1800, undefined);
+      if (!check() || rt.queue.length) return false;
+      if (!reading?.fresh) continue;
+      const windows = this.limitsPartial.has(key) ? mergeWindows(this.limitsCache.get(key) ?? [], reading.limits) : reading.limits;
+      const model = keeps ? saved.model : this.store.state.settings.defaultModels[provider];
+      const now = Date.now();
+      const full = atCap(windows, now, model) || !!capReached(windows, this.capOf(provider, accountId), model, now);
+      const available = () => (this.signInGen.get(key) ?? 0) === reading.signIn && !runningOnCredits(this.limitsMeta.get(key)) &&
+        !capReached(this.limitsCache.get(key) ?? windows, this.capOf(provider, accountId), model);
+      if (!available() || !readingShowsRoom({ fresh: reading.fresh, limits: reading.limits, model, now, full })) continue;
+      let result;
+      try {
+        result = await this.switchAgent(rt, provider, { accountId, limit: true, canSwitch: () => check() && available() });
+      } catch { return false; }
+      if (!result.ok) return false;
+      const valid = this.stopsOf(rt) === stopped && !rt.stopRequested && this.sessions.get(rt.id) === rt;
+      const current = valid && policy.continueAfterLimit ? await this.intelligence.handover.automatic(rt) : undefined;
+      if (current?.continueAfterLimit && current.fallbackProviders?.includes(provider) && this.stopsOf(rt) === stopped && !rt.stopRequested &&
+          available() && !rt.queue.length && (rt.meta.accountId ?? DEFAULT_ACCOUNT) === accountId) {
+        await this.resumeRefused(rt, 'summary', notice.id, true, true).catch(() => {});
+      }
+      return true;
+    }
+    return false;
   }
 
   /** The model the CLI actually refused, including when its usage rows have not arrived yet. */
@@ -4560,7 +4678,7 @@ export class App {
    * again, or "carry on" when it got partway). `reset`: on the same account, its window having reset.
    * Nothing is sent when no limit notice is open any more (carried on by hand meanwhile).
    */
-  private async resumeRefused(rt: SessionRuntime, carried: 'conversation' | 'summary' | 'none' | 'reset', refusalId?: string, automatic = false) {
+  private async resumeRefused(rt: SessionRuntime, carried: 'conversation' | 'summary' | 'none' | 'reset', refusalId?: string, automatic = false, requireHandover = false) {
     if (this.lazy.has(rt.id)) await this.hydrateAsync(rt);
     const accountId = rt.meta.accountId ?? DEFAULT_ACCOUNT;
     const open = this.openLimit(rt, refusalId);
@@ -4570,7 +4688,7 @@ export class App {
     const valid = () => !(automatic && rt.dangerHeld) && !this.disposed && this.sessions.get(rt.id) === rt && this.stopsOf(rt) === stops && this.closesOf(rt) === closes &&
       (rt.meta.accountId ?? DEFAULT_ACCOUNT) === accountId && this.openLimit(rt, refusalId)?.id === open.id;
     try {
-      await this.dispatchRefused(rt, carried, open, accountId, valid);
+      await this.dispatchRefused(rt, carried, open, accountId, valid, requireHandover);
     } finally { release(); }
   }
 
@@ -4578,7 +4696,7 @@ export class App {
     return rt.items.findLast((i): i is NoticeItem => i.type === 'notice' && !!i.limit && !i.limit.continuedWith && !i.parentId && (!id || i.id === id));
   }
 
-  private async dispatchRefused(rt: SessionRuntime, carried: 'conversation' | 'summary' | 'none' | 'reset', open: NoticeItem, accountId: string, valid: () => boolean) {
+  private async dispatchRefused(rt: SessionRuntime, carried: 'conversation' | 'summary' | 'none' | 'reset', open: NoticeItem, accountId: string, valid: () => boolean, requireHandover = false) {
     const refused = this.refusedMessage(rt, open);
     const item: UserItem = refused
       ? this.resumeMessage(rt, refused, carried, open)
@@ -4597,8 +4715,8 @@ export class App {
         if (!valid()) throw new NotNow('The chat no longer waits for this reset.');
         if (refused) still(this.refusedGuard(rt, refused));
       };
-      if (rt.meta.provider === 'claude') await this.sendFirstInput(rt, handle, item, check, () => {});
-      else await this.sendWithHandover(rt, handle, item, check);
+      if (rt.meta.provider === 'claude') await this.sendFirstInput(rt, handle, item, check, () => {}, requireHandover);
+      else await this.sendWithHandover(rt, handle, item, check, false, undefined, undefined, false, requireHandover);
       rt.patch<NoticeItem>(open.id, { limit: { ...open.limit, continuedWith: accountId, ...(carried === 'reset' ? { atReset: true } : {}) } });
       this.releaseRefusalQueue(rt, open.id);
     } catch (err) {
@@ -4896,7 +5014,7 @@ export class App {
         attempt.liveLine = rt.add<NoticeItem>({ type: 'notice', variant: 'info', text: `Moving to ${toLabel}`, move: { to: toLabel, live: true } }).id;
       }, MOVE_LINE_MS);
       attempt.liveTimer.unref?.();
-      const run = this.moveAccount(rt, accountId, target, opts, attempt);
+      const run = this.moveAccount(rt, accountId, target, opts, attempt, !ctx?.phoneSender);
       this.accountMoves.set(rt.id, run);
       return await run;
     } catch (err) {
@@ -5342,6 +5460,7 @@ export class App {
     target: Provider,
     opts: MoveOptions,
     attempt: MoveAttempt,
+    local: boolean,
   ): Promise<RpcMethods['session.switchAccount']['result']> {
     const provider = rt.meta.provider;
     const fromId = rt.meta.accountId ?? DEFAULT_ACCOUNT;
@@ -5498,6 +5617,11 @@ export class App {
         }
       }
     }
+    const carriedHandover = local && rt.meta.moveNote?.handoverId;
+    const structured = local && summaryAt && !carriedHandover && !rt.meta.agentHandover?.structuredId &&
+      !person?.remote && !person?.phoneSender && !rt.meta.options?.readOnly && this.stopsOf(rt) === stops
+      ? (await this.intelligence.handover.prepare(rt, provider, provider, randomUUID(), 'account'))?.id : undefined;
+    live();
     // A new conversation starts from the summary: the old count says nothing about it (the ring is
     // empty until its first turn says). A carried one keeps its count, compacted or not.
     const usage = carried === 'summary' ? { usage: { ...rt.meta.usage, contextTokens: undefined } } : {};
@@ -5587,7 +5711,9 @@ export class App {
       const prev = rt.meta.moveNote;
       const summary = summaryAt && line ? { summary: line.id, ...(refused ? { skip: refused.id } : {}) } : prev?.summary ? { summary: prev.summary, ...(prev.skip ? { skip: prev.skip } : {}) } : {};
       if (!auto && !opts.line && !opts.sable) this.cancelLossWake(rt);
-      rt.update({ ...destination, ...usage, accountId: accountId === DEFAULT_ACCOUNT ? undefined : accountId, status: 'idle', lastError: undefined, ...(anchor ? { moveNote: { line: anchor, ...summary } } : {}) });
+      const handoverId = structured || carriedHandover;
+      rt.update({ ...destination, ...usage, accountId: accountId === DEFAULT_ACCOUNT ? undefined : accountId, status: 'idle', lastError: undefined,
+        ...(anchor ? { moveNote: { line: anchor, ...summary, ...(handoverId ? { handoverId } : {}) } } : {}) });
       committed = true;
       if (openingCaps) rt.setCaps(openingCaps);
     };
@@ -5704,7 +5830,7 @@ export class App {
    * so they survive a restart). Switching back right after a switch, with nothing sent, undoes it
    * (the switch line goes). Refused while the agent works or background work runs in its process.
    */
-  async switchAgent(rt: SessionRuntime, provider: ProviderId, opts: { model?: string; accountId?: string } = {}): Promise<RpcMethods['session.switchAgent']['result']> {
+  async switchAgent(rt: SessionRuntime, provider: ProviderId, opts: { model?: string; accountId?: string; local?: boolean; limit?: boolean; canSwitch?: () => boolean } = {}): Promise<RpcMethods['session.switchAgent']['result']> {
     if (this.lazy.has(rt.id)) await this.hydrateAsync(rt);
     const from = rt.meta.provider;
     if (provider === from) {
@@ -5726,6 +5852,7 @@ export class App {
     if (provider !== 'demo' && !isDir(cwd)) throw new Error(`Folder not found: ${cwd}`);
     const settings = this.store.state.settings;
     const undo = undoableSwitch(rt.items, from, provider);
+    const previousTransfer = rt.meta.agentHandover?.structuredId ?? rt.meta.moveNote?.handoverId;
     let legs = rt.meta.agents ?? [];
     // Undone: the line goes, and an agent whose conversation reached it covers up to the item before it.
     if (undo) {
@@ -5748,7 +5875,15 @@ export class App {
     // Commands still running live in the process the switch closes (D-lost): marked before it goes.
     const lost = rt.tasksLost('process');
     this.switching.add(rt.id);
+    let transferId: string | undefined;
     try {
+      if (!undo && opts.local !== false && !rt.meta.options?.readOnly) {
+        transferId = (await this.intelligence.handover.prepare(rt, from, provider, randomUUID(), opts.limit ? 'limit' : 'switch'))?.id;
+      }
+      if (opts.limit && (!transferId || opts.canSwitch?.() === false)) {
+        void this.intelligence.handover.supersede(rt, transferId).catch(() => {});
+        return { ok: false };
+      }
       await this.detachWriter(rt, 'switch');
     } finally {
       this.switching.delete(rt.id);
@@ -5757,6 +5892,11 @@ export class App {
     }
     // Closed or moved while the agent closed: nothing switches.
     if (this.sessions.get(rt.id) !== rt) throw new Error('The chat was closed.');
+    if (opts.canSwitch?.() === false) {
+      void this.intelligence.handover.supersede(rt, transferId).catch(() => {});
+      return { ok: false };
+    }
+    if (previousTransfer) void this.intelligence.handover.supersede(rt, previousTransfer).catch(() => {});
     rt.handle = undefined;
     this.modelDue.delete(rt.id);
     this.handovers.delete(rt.id);
@@ -5770,7 +5910,7 @@ export class App {
       if (latest?.agentSwitch?.past) rt.patch<NoticeItem>(latest.id, { agentSwitch: { ...latest.agentSwitch, past: false } });
     } else {
       if (prior?.agentSwitch && !prior.agentSwitch.past) rt.patch<NoticeItem>(prior.id, { agentSwitch: { ...prior.agentSwitch, past: true } });
-      line = rt.add<NoticeItem>({ type: 'notice', variant: 'info', text: `${target ? 'Switched back to' : 'Switched to'} ${this.agentName(provider)}`, agentSwitch: { from, to: provider, ...(target ? { back: true } : {}) } });
+      line = rt.add<NoticeItem>({ type: 'notice', variant: 'info', text: `${target ? 'Switched back to' : 'Switched to'} ${this.agentName(provider)}`, agentSwitch: { from, to: provider, ...(target ? { back: true } : {}), ...(transferId ? { handoverId: transferId } : {}) } });
     }
     // The commands the closed process ran are lost with it: said once, their names on demand (the
     // agent the chat goes on with hears it with its next message).
@@ -5793,6 +5933,7 @@ export class App {
       ultracode: keeps ? target!.ultracode : undefined,
       options: keeps ? target!.options : withDefaultOptions(provider, settings.sessionOptions?.[provider]),
       movedFrom: undefined,
+      ...(opts.limit ? { limitWait: undefined, queuePaused: 'ended' as const } : {}),
       returnModels: undefined,
       returnAt: undefined,
       remote: undefined,
@@ -5802,7 +5943,7 @@ export class App {
       activity: undefined,
       usage: { ...rt.meta.usage, contextTokens: keeps ? target!.context?.tokens : undefined, contextWindow: keeps ? target!.context?.window : undefined },
       agents: withLeg(legs, leaving),
-      agentHandover: { from, ...(knows ? { since: knows } : {}) },
+      agentHandover: { from, ...(knows ? { since: knows } : {}), ...(transferId ? { structuredId: transferId } : {}) },
       // The handover covers a move of account before it: no second note.
       moveNote: undefined,
     };
@@ -5829,6 +5970,7 @@ export class App {
     // A wait for the old agent's limit to reset is over.
     this.spare.movedByHand(rt);
     this.persistSessions();
+    if (transferId) await rt.persistInput?.().catch(() => {});
     return { ok: true, ...(undo ? { undone: true } : {}) };
   }
 
@@ -7454,9 +7596,9 @@ export class App {
       this.setSessionModel(this.runtime(sessionId), typeof model === 'string' ? model : '');
       return { ok: true };
     });
-    this.register('session.switchAgent', async ({ sessionId, provider, model, accountId }) => {
+    this.register('session.switchAgent', async ({ sessionId, provider, model, accountId }, ctx) => {
       const rt = this.runtime(sessionId);
-      const r = await this.switchAgent(rt, provider, { model: typeof model === 'string' && model ? model : undefined, accountId: typeof accountId === 'string' && accountId ? accountId : undefined });
+      const r = await this.switchAgent(rt, provider, { model: typeof model === 'string' && model ? model : undefined, accountId: typeof accountId === 'string' && accountId ? accountId : undefined, local: !ctx.phoneSender });
       this.personSwitched(rt);
       return r;
     });
@@ -7584,7 +7726,7 @@ export class App {
     this.register('git.worktrees', ({ cwd }) => gitWorktrees(cwd));
     this.register('git.draft', ({ sessionId, cwd }) => this.draftCommit(String(sessionId ?? ''), String(cwd ?? '')));
     this.register('lane.forecast', ({ sessionId }) => this.lanes.forecast(this.runtime(sessionId)));
-    this.register('lane.land', ({ sessionId, message }) => this.lanes.land(this.runtime(sessionId), typeof message === 'string' ? message : undefined));
+    this.register('lane.land', ({ sessionId, message }) => this.landLane(this.runtime(sessionId), typeof message === 'string' ? message : undefined));
     this.register('lane.discard', ({ sessionId }) => this.lanes.discard(this.runtime(sessionId)));
     this.register('lane.create', ({ sessionId }) => this.lanes.create(this.runtime(sessionId)));
     this.register('lane.open', ({ sessionId }) => this.lanes.open(this.runtime(sessionId)));

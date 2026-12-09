@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DeadlineExceeded, lateEnd, withDeadline } from '../util/deadline';
 import type { BridgeEvent, NoticeItem, PermissionRequest, ProviderId, Question, SessionMeta, TimelineItem, ToolItem, UserItem } from '../../shared/protocol';
 import { agentToolId, AGENT_TOOLS, callModel, describeAgentCall, type AgentCall } from '../providers/agent-tool';
+import type { Intelligence } from '../intelligence/service';
 import type { Provider } from '../providers/types';
 import { delegateAnswer, MAX_DELEGATE_RESULT } from './delegate-result';
 import { SessionRuntime, type PermissionAnswer } from './runtime';
@@ -91,6 +92,7 @@ export interface SubAgentDeps {
   /** The child's permission mode, from the parent's (full access stays full access). */
   modeFor: (id: ProviderId, parentMode: string) => string;
   log: (...a: unknown[]) => void;
+  intelligence?: Intelligence;
 }
 
 export const DELEGATE_STEER_RESULT = 'The person sent a message, so this call returns early. The sub-agent keeps working in the background. Its report will be delivered to you when it finishes. Answer the person now, then carry on. Do not start the same task again.';
@@ -159,6 +161,8 @@ export async function runSubAgent(
     parent.add<ToolItem>({ type: 'tool', id: itemId, name, ...describeAgentCall(call.agent, call), input: call, status: 'running' });
   }
   const child = new ChildRuntime(meta, parent, itemId, !!opts.readOnly);
+  deps.intelligence?.linkChild(parent, child);
+  child.onTurnStart = rt => deps.intelligence?.begin(rt);
   // The model it starts on, on its step for the Agents tab and the phone (a later word of the child's own replaces it).
   const startModel = callModel(meta.model);
   if (itemId && startModel && parent.get<ToolItem>(itemId)?.model !== startModel) parent.patch<ToolItem>(itemId, { model: startModel });
@@ -173,6 +177,7 @@ export async function runSubAgent(
   child.onTurnEnd = (_rt, error) => {
     if (rootEnded || workEnded) return;
     rootEnded = true;
+    deps.intelligence?.end(child, error);
     const waiting = child.handle?.waitForReceivers?.();
     const cancelled = waiting && new Promise<never>((_, reject) => { endReceiverWait = reject; });
     receivers = waiting && withDeadline(Promise.race([waiting, cancelled!]), 10 * 60_000, 'Sub-agent receiver confirmation').then(() => {
@@ -307,13 +312,25 @@ export async function runSubAgent(
       if (stopped) return { ok: false, text: 'Stopped before the sub-agent started.' };
       opening = true;
       let sent = false;
-      const start = provider.open(child, { loadTranscript: false }).then(handle => {
+      const start = provider.open(child, { loadTranscript: false }).then(async handle => {
         opening = false;
         child.handle = handle;
         if (stopped || workEnded) return;
         const task = child.add<UserItem>({ type: 'user', text: call.prompt, state: 'sent' });
+        const [context, codeContext, continuity] = await Promise.all([
+          deps.intelligence?.possible ? deps.intelligence.beforePrompt(child, task) : undefined,
+          deps.intelligence?.beforeCodePrompt(child, task),
+          !opts.readOnly ? deps.intelligence?.handover.delegation(parent, child, task.text) : undefined,
+        ]);
+        if (stopped || workEnded) return;
         sent = true;
-        return handle.send(task);
+        const base = (continuity ?? '') + (context?.text ?? '');
+        const structural = codeContext && Buffer.byteLength(base + codeContext.text) <= 12_000 ? codeContext : undefined;
+        const supplement = base + (structural?.text ?? '');
+        if (supplement) await handle.send({ ...task, text: task.text + supplement }, { personal: true, personalOffset: 0 });
+        else await handle.send(task);
+        if (context) deps.intelligence?.delivered(child, context);
+        if (structural) deps.intelligence?.deliveredCode(child, structural);
       }, err => { opening = false; throw err; });
       await withDeadline(Promise.race([start, ended]), 90_000, 'Opening and sending the sub-agent task');
       if (!sent) return { ok: false, text: 'Stopped before the sub-agent started.' };
@@ -399,8 +416,12 @@ export async function runSubAgent(
             prepared = undefined;
           }
         }
-        if (late) void late.then(() => { prepared?.(); announce(true); }, err => { unsaved(err, true); announce(true); });
+        const recorded = () => {
+          if (mine(true) && !byPerson) deps.intelligence?.handover.contribution(parent, child, deliveryId, outcome);
+        };
+        if (late) void late.then(() => { recorded(); prepared?.(); announce(true); }, err => { unsaved(err, true); announce(true); });
         else {
+          if (!saveError) recorded();
           prepared?.();
           announce();
         }

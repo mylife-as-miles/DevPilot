@@ -10,7 +10,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Leonxlnx/sable"
+    "url": "https://github.com/mylife-as-miles/DevPilot"
   },
   "main": "dist-electron/main.cjs",
   "scripts": {
@@ -30,6 +30,14 @@
     "desktop:icon": "node scripts/make-icon.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "intelligence:smoke": "node scripts/intelligence-smoke.mjs",
+    "intelligence:demo": "tsx scripts/intelligence-demo.ts",
+    "codebase:demo": "tsx scripts/codebase-production-demo.ts",
+    "codebase:benchmark": "tsx scripts/codebase-production-benchmark.ts",
+    "handover:demo": "tsx scripts/handover-demo.ts",
+    "handover:benchmark": "tsx scripts/handover-benchmark.ts",
+    "failures:demo": "tsx scripts/failures-demo.ts",
+    "failures:benchmark": "tsx scripts/failures-benchmark.ts",
     "test:watch": "vitest"
   },
   "devDependencies": {
@@ -75,10 +83,20 @@
     "files": [
       "dist/**",
       "dist-electron/**",
+      "!dist-electron/intelligence-code-worker.cjs",
       "package.json",
-      "!**/*.map"
+      "!**/*.map",
+      "!node_modules/**"
     ],
     "extraResources": [
+      {
+        "from": "dist-resources/intelligence",
+        "to": "intelligence"
+      },
+      {
+        "from": "dist-resources/intelligence/node_modules",
+        "to": "intelligence/node_modules"
+      },
       {
         "from": "dist-resources/claude",
         "to": "claude"
@@ -166,5 +184,8 @@
       "uninstallDisplayName": "Devpilot",
       "deleteAppDataOnUninstall": false
     }
+  },
+  "dependencies": {
+    "@relate/relate": "1.5.0"
   }
 }

@@ -28,7 +28,7 @@ export interface GitResult {
 export function runGit(
   cwd: string,
   args: string[],
-  opts: { timeoutMs?: number; maxBytes?: number; input?: string; env?: Record<string, string> } = {},
+  opts: { timeoutMs?: number; maxBytes?: number; input?: string; env?: NodeJS.ProcessEnv } = {},
 ): Promise<GitResult> {
   return new Promise((resolve) => {
     const max = opts.maxBytes ?? 16_000_000;
@@ -758,5 +758,9 @@ export function registerGit(app: App) {
   app.register('git.status', ({ cwd }) => gitStatus(cwd));
   app.register('git.diff', ({ cwd, path: file, staged }) => gitDiff(cwd, file, staged));
   app.register('git.branches', ({ cwd }) => gitBranches(cwd));
-  app.register('git.commit', ({ cwd, message }) => gitCommit(cwd, typeof message === 'string' ? message : ''));
+  app.register('git.commit', async ({ cwd, message }) => {
+    const result = await gitCommit(cwd, typeof message === 'string' ? message : '');
+    if (result.ok) app.intelligence.code.gitChanged(cwd);
+    return result;
+  });
 }

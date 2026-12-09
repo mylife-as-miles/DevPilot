@@ -143,6 +143,10 @@ describe('what the windows show (app.onScreen)', () => {
       for (const d of dirs) rmSync(d, { recursive: true, force: true });
     });
     const told: string[] = [];
+    const activation = vi.spyOn(app.intelligence.code, 'activate').mockImplementation(() => {
+      throw new Error('Codebase graph unavailable');
+    });
+    cleanups.push(() => activation.mockRestore());
     const fake = (id: string) => ({ handle: { screenChanged: () => told.push(id) } });
     const sessions = (app as unknown as { sessions: Map<string, unknown> }).sessions;
     sessions.set('a', fake('a'));
@@ -153,6 +157,7 @@ describe('what the windows show (app.onScreen)', () => {
     expect(await app.call('app.onScreen', { sessionIds: ['a'] }, { viewer: one })).toEqual({ ok: true });
     expect(app.isOnScreen('a')).toBe(true);
     expect(told).toEqual(['a']);
+    expect(activation).toHaveBeenCalledTimes(1);
     await app.call('app.onScreen', { sessionIds: ['a'] }, { viewer: one });
     expect(told).toEqual(['a']); // nothing changed
     await app.call('app.onScreen', { sessionIds: ['b'] }, { viewer: two });

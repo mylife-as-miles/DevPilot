@@ -9,6 +9,7 @@ import { agentOfTool, describeAgentCall } from './agent-tool';
 import { PROFILE_TOOL_ID, describeProfileCall } from './profile-tool';
 import { TRACK_TOOL_ID, describeTrackCall } from './track-tool';
 import { LIMITS_TOOL_ID, describeLimitsCall } from './limits-tool';
+import { projectMemoryToolResult, projectMemoryToolTitle } from '../../shared/project-memory-tools';
 
 /** Normalizes Claude Code tool calls and results into Sable's display model. */
 
@@ -49,6 +50,8 @@ function host(url?: string): string {
 }
 
 export function describeTool(name: string, input: Obj = {}): ToolView {
+  const projectMemory = projectMemoryToolTitle(name, 'claude');
+  if (projectMemory) return { kind: 'mcp', title: projectMemory, detail: {} };
   switch (name) {
     case 'Bash':
     case 'PowerShell':
@@ -284,6 +287,7 @@ export function splitAgentUsage(text: string): { text: string; stats: AgentStats
 }
 
 export function mapResult(name: string, input: Obj, structured: unknown, content: unknown, isError: boolean): ToolResult {
+  if (projectMemoryToolTitle(name, 'claude')) return projectMemoryToolResult(isError);
   const flat = flattenContent(content);
   const r: Obj = structured && typeof structured === 'object' ? (structured as Obj) : {};
   const out: ToolResult = {};
