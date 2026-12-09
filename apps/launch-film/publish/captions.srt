@@ -1,0 +1,199 @@
+1
+00:00:00,300 --> 00:00:02,678
+What did your agents learn yesterday?
+
+2
+00:00:02,758 --> 00:00:05,135
+A new chat starts without it.
+
+3
+00:00:05,215 --> 00:00:06,423
+The decision.
+
+4
+00:00:06,503 --> 00:00:08,295
+The file it touched.
+
+5
+00:00:08,375 --> 00:00:10,168
+The test that failed.
+
+6
+00:00:10,248 --> 00:00:11,748
+Scattered.
+
+7
+00:00:11,828 --> 00:00:13,620
+Unless they are connected.
+
+8
+00:00:14,300 --> 00:00:21,700
+Devpilot
+
+9
+00:00:14,800 --> 00:00:21,700
+Context, connected, with Relate by Neo4j.
+
+10
+00:00:22,300 --> 00:00:30,020
+One calm place for Claude Code and Codex.
+
+11
+00:00:30,100 --> 00:00:35,570
+Your agents do the work.
+
+12
+00:00:35,650 --> 00:00:39,620
+Devpilot shows it.
+
+13
+00:00:40,300 --> 00:00:41,654
+One graph, shared.
+
+14
+00:00:41,734 --> 00:00:43,620
+Relate, embedded. On your machine.
+
+15
+00:00:44,300 --> 00:00:47,469
+Can Codex know what Claude Code decided?
+
+16
+00:00:47,549 --> 00:00:50,717
+Claude Code records it,
+linked to checkout.ts.
+
+17
+00:00:50,797 --> 00:00:53,620
+After a restart, Codex receives it.
+
+18
+00:00:54,300 --> 00:00:56,875
+What depends on this function?
+
+19
+00:00:56,955 --> 00:01:00,247
+Declarations, imports,
+calls, tests and Git history.
+
+20
+00:01:00,327 --> 00:01:03,620
+Follow the calls to the related tests.
+
+21
+00:01:04,300 --> 00:01:07,353
+What should the next agent know?
+
+22
+00:01:07,433 --> 00:01:10,487
+Objective, open work,
+test results, decisions.
+
+23
+00:01:10,567 --> 00:01:13,620
+An unfinished handover survives a restart.
+
+24
+00:01:14,300 --> 00:01:16,706
+Has this failed before?
+
+25
+00:01:16,786 --> 00:01:20,357
+What failed, what was tried, what passed.
+
+26
+00:01:20,437 --> 00:01:23,620
+Found before an agent investigates again.
+
+27
+00:01:24,300 --> 00:01:29,620
+One graph. Two agents. Every account.
+
+28
+00:01:30,300 --> 00:01:31,181
+Race two agents
+
+29
+00:01:31,261 --> 00:01:32,141
+Widgets in answers
+
+30
+00:01:32,221 --> 00:01:33,102
+Check with Codex
+
+31
+00:01:33,182 --> 00:01:34,063
+Sub-agents across agents
+
+32
+00:01:34,143 --> 00:01:35,202
+Phone as a remote
+
+33
+00:01:35,282 --> 00:01:36,162
+Accounts and limits
+
+34
+00:01:36,242 --> 00:01:37,123
+Usage and pace
+
+35
+00:01:37,203 --> 00:01:37,906
+Review comments
+
+36
+00:01:37,986 --> 00:01:39,045
+Everything waiting, one deck
+
+37
+00:01:39,125 --> 00:01:40,183
+Until your check passes
+
+38
+00:01:40,263 --> 00:01:41,144
+Before and after
+
+39
+00:01:41,224 --> 00:01:42,283
+Lanes for parallel chats
+
+40
+00:01:42,363 --> 00:01:43,421
+Pull requests and checks
+
+41
+00:01:43,501 --> 00:01:44,560
+Browser beside the chat
+
+42
+00:01:44,640 --> 00:01:45,521
+Terminal and scripts
+
+43
+00:01:45,601 --> 00:01:46,481
+Navigate long chats
+
+44
+00:01:46,561 --> 00:01:47,620
+Restyle it by asking
+
+45
+00:01:48,300 --> 00:01:55,700
+Devpilot
+
+46
+00:01:48,800 --> 00:01:55,700
+Built with Relate by Neo4j.
+
+47
+00:01:49,300 --> 00:01:55,700
+github.com/mylife-as-miles/DevPilot
+
+48
+00:01:49,800 --> 00:01:54,088
+Agent turns are scripted: the Demo agent and stand-ins for
+Claude Code and Codex, on sample projects and accounts.
+
+49
+00:01:54,168 --> 00:01:55,620
+The Relate stores and searches are real.
