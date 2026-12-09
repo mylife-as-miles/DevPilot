@@ -4,7 +4,8 @@
  * dithered on its edges; on screen it is a canvas shown with `image-rendering: pixelated`. A few
  * features have no icon on the site: those are drawn here in the same grid and stroke.
  */
-import { drawDots, makeCanvas, sampleCells } from '@devpilot/cines';
+import { bayer4, drawDots, hexRgb, makeCanvas, sampleCells } from '@devpilot/cines';
+import { TILES } from '../../../landing/src/content';
 import { ICONS } from '../../../landing/src/icons';
 
 const line = (d: string) =>
@@ -78,4 +79,30 @@ export async function pixelIcon(name: string, opts: { cells?: number; cell?: num
   drawDots(img, { ...grid, cell }, { ink: opts.ink ?? '#f2f1ee', dot: cell - 1, tone: (l) => Math.min(1, l * gain) });
   g.putImageData(img, 0, 0);
   return out;
+}
+
+/**
+ * The website's own pixel set (`TILES` in apps/landing/src/content.ts): 8x8 icons in two colours, the
+ * second dithering in down the rows exactly as the site draws them. The orbit ring is these.
+ */
+export const RING_TILES = TILES;
+
+/** which tile names a montage feature, where the site has one */
+export const FEATURE_TILE: Record<string, number> = { phone: 0, accounts: 1, usage: 2, widget: 3, race: 4, lanes: 5, until: 6, review: 7, customize: 9 };
+
+/** one tile as a canvas: each pixel a square cell with a hairline gap, as the dither cells everywhere */
+export function tileCanvas(i: number, cell = 10, gap = 1) {
+  const t = TILES[i];
+  const [a, b] = t.colors.map(hexRgb);
+  const c = makeCanvas(cell * 8, cell * 8);
+  const g = c.getContext('2d')!;
+  t.px.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      if (ch !== '#') return;
+      const [r, gr, bl] = bayer4(x, y) < y / 7 ? b : a;
+      g.fillStyle = `rgb(${r},${gr},${bl})`;
+      g.fillRect(x * cell, y * cell, cell - gap, cell - gap);
+    }),
+  );
+  return c;
 }

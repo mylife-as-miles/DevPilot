@@ -105,7 +105,7 @@ export function build(s: SceneCtx) {
     }
   });
 
-  grain(film, s.root, 'paper', 0.55, 3);
+  grain(film, s.root, 'paper', 0.28, 3);
 
   // ── paper turns to ink from the cell outward, ahead of the drop ──
   const veil = makeCanvas(1920, 1080);

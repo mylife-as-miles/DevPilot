@@ -1,48 +1,64 @@
 # YouTube
 
-Upload: the master from `scripts/render.mjs` (1920x1080, 30 fps, H.264 and AAC, -14 LUFS). Visibility public unless
-the hackathon's Rules tab says otherwise (see `design/RESEARCH.md`). Captions: upload `publish/captions.srt` as
-English (rebuild it first: `node apps/launch-film/publish/make-srt.mjs --check`). Thumbnail: `THUMBNAIL.md`. Every
-claim is in `design/FACTS.md`.
+Devpilot's launch video. Upload: the master from `scripts/render.mjs` (1920x1080, 30 fps, H.264 and AAC, -14 LUFS).
+Visibility public (the same cut is the hackathon's demo video: check its Rules tab, see `design/RESEARCH.md`).
+Captions: upload `publish/captions.srt` as English (rebuild it first:
+`node apps/launch-film/publish/make-srt.mjs --check`). Thumbnail: `THUMBNAIL.md`. Every claim is in
+`design/FACTS.md`. Nothing here calls Relate, or anything else, new: it is a feature like the rest, the one the film
+gives the most time.
 
 ## Title (pick one, under 70 characters so it is not cut)
 
-1. Devpilot: Claude Code and Codex share one graph, with Relate by Neo4j
-2. Devpilot, context connected: one local graph for your coding agents
-3. Devpilot for the Relate by Neo4j Hackathon: one graph, two agents
+1. Devpilot: your coding agents, in one calm place
+2. Devpilot: Claude Code and Codex in one app, with Relate by Neo4j
+3. Devpilot: one graph for Claude Code and Codex, on Relate by Neo4j
+
+The first is the website's own line. The second and third name Relate in the title; the description names it in its
+first lines either way.
 
 ## Description
 
 The first two lines show above "more": keep them.
 
 ```text
-Devpilot gives Claude Code and Codex one local graph of what they learned: decisions, code, handovers and past failures, built with Relate by Neo4j. Our entry for the Relate by Neo4j Hackathon 2026, "Context, Connected".
+Devpilot is a free, open-source desktop app for Claude Code and Codex: your coding agents, in one calm place. With Relate by Neo4j it keeps one local graph of what your agents learned, shared by both agents and all their accounts.
 
-Code: https://github.com/mylife-as-miles/DevPilot
+Download and code: https://github.com/mylife-as-miles/DevPilot
 Preview builds: https://github.com/mylife-as-miles/DevPilot/releases/tag/v0.2.72-preview.1
-Devpost: (link)
 
-Devpilot is a desktop app for coding agents. It runs the Claude Code and Codex CLIs you already have and gives them one calm place to work. On Relate, an embedded graph database, it keeps one local graph per project, shared by both agents and all their accounts:
+Devpilot runs the Claude Code and Codex CLIs you already have installed and signed in (and OpenCode, where you have it), on the plans you already pay for. Your agents do the work; Devpilot shows it: a conversation you can follow, answers that can hold charts, a side panel with your changes, files, a browser and a terminal, and a phone app.
 
+Project intelligence on Relate by Neo4j, an embedded graph database that runs on your machine. One graph per project, after the project opts in:
 - Project memory: decisions linked to their tasks, files and evidence. A new chat receives them, even after a restart.
 - Codebase graph: declarations, imports, calls, related tests and Git history of TypeScript and JavaScript.
 - Intelligent handover: switch agents mid-task; the objective, open work, test results and related decisions go along.
 - Engineering experience: what failed, what was tried and what passed, found before an agent investigates again.
 
+And the rest of the app: a navigator for long chats, /until it passes, race two agents, lanes, the triage deck, before and after, review comments, spare quota, widgets in answers, several accounts with their limits in view, sub-agents across agents, tracked work, queued or steered messages, while you were away, stop all chats, pull requests and checks, a browser and a terminal beside the chat, customize the look, and your phone as a remote.
+
+Free and open source under the MIT license. No account, no markup. Windows and Linux today; macOS is experimental. This is a preview.
+
 Chapters
-0:00 Where context gets lost
-0:22 Claude Code and Codex in one place
-0:40 Project memory on Relate
+0:00 Context, scattered
+0:22 Your coding agents, in one calm place
+0:40 Project memory on Relate by Neo4j
 0:54 Codebase graph
 1:04 Intelligent handover
 1:14 Learning from failures, one graph
-1:30 Everything else
+1:30 Everything else in Devpilot
 
 About this video: agent turns are scripted, with Devpilot's Demo agent and stand-ins for Claude Code and Codex, on sample projects and accounts. The Relate stores and searches are real. No signed-in agent was used.
 
 Devpilot is based on Sable (MIT). Devpilot is an independent project and is not affiliated with or endorsed by Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.
 
 Music and sound made for this film.
+```
+
+Optional, at the very end of the description, if the author wants viewers who come from YouTube to find the entry
+(the film itself never mentions the hackathon):
+
+```text
+This video is also Devpilot's demo for the Relate by Neo4j Hackathon 2026: (Devpost link)
 ```
 
 ## Chapters
@@ -53,23 +69,23 @@ a section, print them again: `node apps/launch-film/publish/make-srt.mjs --chapt
 
 | Time | Chapter | Sections |
 | --- | --- | --- |
-| 0:00 | Where context gets lost | open, title |
-| 0:22 | Claude Code and Codex in one place | app |
-| 0:40 | Project memory on Relate | relate, memory |
+| 0:00 | Context, scattered | open, title |
+| 0:22 | Your coding agents, in one calm place | app |
+| 0:40 | Project memory on Relate by Neo4j | relate, memory |
 | 0:54 | Codebase graph | codebase |
 | 1:04 | Intelligent handover | handover |
 | 1:14 | Learning from failures, one graph | failures, graph |
-| 1:30 | Everything else | montage, end |
+| 1:30 | Everything else in Devpilot | montage, end |
 
 ## Tags
 
-Devpilot, Relate, Relate by Neo4j, Neo4j, Relate hackathon, Context Connected, graph database, embedded graph
-database, Cypher, knowledge graph, agent memory, project memory, codebase graph, coding agents, AI agents, Claude
-Code, Codex, OpenCode, Electron, TypeScript, developer tools, Devpost
+Devpilot, Relate, Relate by Neo4j, Neo4j, graph database, embedded graph database, Cypher, knowledge graph, agent
+memory, project memory, codebase graph, coding agents, AI agents, Claude Code, Codex, OpenCode, desktop app, open
+source, developer tools, Electron, TypeScript, Context Connected
 
 ## Checks before publishing
 
-- The Devpost and repository links work, and the repository is public (it was on 9 Dec 2026).
+- The repository and release links work, and the repository is public (it was on 9 Dec 2026).
 - "Music and sound made for this film" is true for the final mix (`audio/` makes it; no outside track).
 - Captions uploaded and their times checked against the render at a few points.
 - Category Science and Technology; not made for kids; no paid promotion.

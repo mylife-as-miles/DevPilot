@@ -247,12 +247,12 @@ export async function rect(page: Page, css: string): Promise<Rect | null> {
 }
 
 /** Several regions at once: name → css (first visible match), clipped to the view. Missing names are left out. */
-export async function regions(page: Page, map: Record<string, string | Rect>): Promise<Record<string, Rect>> {
+export async function regions(page: Page, map: Record<string, string | Rect>, quiet = false): Promise<Record<string, Rect>> {
   const out: Record<string, Rect> = {};
   for (const [name, css] of Object.entries(map)) {
     const r = typeof css === 'string' ? await rect(page, css) : css;
     if (!r) {
-      console.warn(`  region ${name}: nothing visible for ${css}`);
+      if (!quiet) console.warn(`  region ${name}: nothing visible for ${css}`);
       continue;
     }
     const x = Math.max(0, r[0]);

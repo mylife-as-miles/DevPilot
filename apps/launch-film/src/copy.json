@@ -34,11 +34,11 @@
       "draft": false
     },
     "title.2": {
-      "text": "Context, connected, with Relate by Neo4j.",
+      "text": "Your coding agents, in one calm place.",
       "draft": false
     },
     "app.1": {
-      "text": "One calm place for Claude Code and Codex.",
+      "text": "Everything the CLIs can do, finally in view.",
       "draft": false
     },
     "app.2": {
@@ -52,11 +52,11 @@
       "source": "README"
     },
     "relate.1": {
-      "text": "One graph, shared.",
+      "text": "Context, connected.",
       "draft": false
     },
     "relate.2": {
-      "text": "Relate, embedded. On your machine.",
+      "text": "Relate by Neo4j, embedded. On your machine.",
       "draft": false
     },
     "memory.1": {
@@ -128,15 +128,15 @@
       "draft": false
     },
     "montage.phone": {
-      "text": "Phone as a remote",
+      "text": "Phone remote",
       "draft": false
     },
     "montage.accounts": {
-      "text": "Accounts and limits",
+      "text": "Several accounts",
       "draft": false
     },
     "montage.usage": {
-      "text": "Usage and pace",
+      "text": "Limits in view",
       "draft": false
     },
     "montage.review": {
@@ -144,11 +144,11 @@
       "draft": false
     },
     "montage.triage": {
-      "text": "Everything waiting, one deck",
+      "text": "The triage deck",
       "draft": false
     },
     "montage.until": {
-      "text": "Until your check passes",
+      "text": "/until it passes",
       "draft": false
     },
     "montage.compare": {
@@ -156,7 +156,7 @@
       "draft": false
     },
     "montage.lanes": {
-      "text": "Lanes for parallel chats",
+      "text": "Lanes",
       "draft": false
     },
     "montage.pulls": {
@@ -172,11 +172,47 @@
       "draft": false
     },
     "montage.navigator": {
-      "text": "Navigate long chats",
+      "text": "A navigator for long chats",
       "draft": false
     },
     "montage.customize": {
-      "text": "Restyle it by asking",
+      "text": "Customize the look",
+      "draft": false
+    },
+    "montage.spare": {
+      "text": "Spare quota",
+      "draft": false
+    },
+    "montage.away": {
+      "text": "While you were away",
+      "draft": false
+    },
+    "montage.stopall": {
+      "text": "Stop all chats",
+      "draft": false
+    },
+    "montage.tracked": {
+      "text": "Tracked work",
+      "draft": false
+    },
+    "montage.steer": {
+      "text": "Queued or steered",
+      "draft": false
+    },
+    "montage.ch1": {
+      "text": "Everything is included.",
+      "draft": false
+    },
+    "montage.ch2": {
+      "text": "Sub-agents work on. You’re pinged when it matters.",
+      "draft": false
+    },
+    "montage.ch3": {
+      "text": "Built for chats that run all night.",
+      "draft": false
+    },
+    "montage.ch4": {
+      "text": "Your whole desk, in your pocket.",
       "draft": false
     },
     "end.1": {
@@ -184,15 +220,19 @@
       "draft": false
     },
     "end.2": {
-      "text": "Built with Relate by Neo4j.",
+      "text": "Give your agents one calm place.",
       "draft": false
     },
     "end.3": {
       "text": "github.com/mylife-as-miles/DevPilot",
       "draft": false
     },
+    "end.4": {
+      "text": "Free and open source. Built with Relate by Neo4j.",
+      "draft": false
+    },
     "end.notice": {
-      "text": "Agent turns are scripted: the Demo agent and stand-ins for Claude Code and Codex, on sample projects and accounts. The Relate stores and searches are real.",
+      "text": "Agent turns are scripted. Projects and accounts are samples. The Relate stores and searches are real.",
       "draft": false
     }
   }

@@ -21,17 +21,17 @@
   "music": {
     "about": "Stem gains in dB before the bus (0 is the level each stem is written at in score.py). sends are the share of each stem sent to the shared room.",
     "gains": {
-      "kick": 0,
+      "kick": -2.0,
       "clap": -5,
       "hats": -7,
       "perc": -11,
-      "bass": -3,
-      "pad": -5,
-      "keys": -4,
-      "arp": -12,
-      "pluck": -10,
-      "lead": -8,
-      "pulse": -2,
+      "bass": -5.0,
+      "pad": -3.5,
+      "keys": -2.5,
+      "arp": -10.0,
+      "pluck": -8.5,
+      "lead": -6.5,
+      "pulse": -4.0,
       "textures": 0
     },
     "sends": {
@@ -44,6 +44,12 @@
       "pluck": 0.34,
       "lead": 0.3,
       "textures": 0.1
+    },
+    "chorus": {
+      "keys": 0.75,
+      "lead": 0.4,
+      "pluck": 0.3,
+      "textures": 0.4
     },
     "duck": {
       "about": "Sidechain written as an envelope from the kick's own times: depth in dB per stem, release in seconds.",
@@ -70,7 +76,8 @@
       "graph": 1.0,
       "montage": 0.3,
       "end": 0
-    }
+    },
+    "end_button": 113.0
   },
   "textures": {
     "about": "Stable Audio takes placed on the clock by score.py: id of the take, where it plays, gain. align: start (the take starts at t), end (the take's loudest moment lands on t). pick: the seed chosen (else check.json's best).",

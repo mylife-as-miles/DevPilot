@@ -187,6 +187,8 @@ def music_bus(sc, plan):
             y = y * SC.duck_env(N, sc.kicks, d, duck['release'])[:, None]
         if k == 'arp':
             y = y + 0.32 * S.pingpong(y, 0.375, fb=0.4, taps=5, lp=3200)
+        if m.get('chorus', {}).get(k):
+            y = S.chorus(y, m['chorus'][k])
         dry[k] = y
         room_in += y * m['sends'].get(k, 0)
     ir = S.room_ir(rt60=1.7, seed=11)

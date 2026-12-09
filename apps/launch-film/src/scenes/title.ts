@@ -53,9 +53,11 @@ export function build(s: SceneCtx) {
   const name = storyCap('title.1', s.root, 960, TITLE.name.y, { cls: 'name' });
   capKeys(film, name, TITLE.name.at, TITLE.out[0], { stagger: 0, rise: 22, resolve: 0.24, cell: 4 });
   const line = storyCap('title.2', s.root, 960, TITLE.line.y, { cls: 'line' });
-  // "Context, connected." first, the rest a beat later (split after the first full stop)
+  // the line in two breaths: up to its last comma, then the rest a beat later
+  // ("Your coding agents," / "in one calm place."); a line with no comma comes in whole
   const words = say('title.2').split(' ');
-  const second = Math.max(1, words.findIndex((w) => /\.$/.test(w)) + 1);
+  const comma = words.slice(0, -1).map((w) => /,$/.test(w)).lastIndexOf(true);
+  const second = comma >= 0 ? comma + 1 : words.length;
   capKeys(film, line, TITLE.line.at, TITLE.out[0] + 0.05, {
     stagger: 0.08,
     rise: 12,

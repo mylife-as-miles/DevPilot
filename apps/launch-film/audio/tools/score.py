@@ -92,14 +92,14 @@ class Score:
         c = self.sample(('snare', int(self.rng.integers(3))), lambda: S.snare(int(self.rng.integers(100, 200))))
         S.add(self.st['clap'], c, t, self.vel(v), pan=0.05)
 
-    def hat(self, t, v=1.0, open_=False, pan=0.18):
+    def hat(self, t, v=1.0, open_=False, pan=0.3):
         h = self.sample(('hat', open_, int(self.rng.integers(4))),
                         lambda: S.hat(int(self.rng.integers(200, 300)), decay=0.16 if open_ else 0.035))
         S.add(self.st['hats'], h, t, self.vel(v, 0.1), pan=pan)
 
     def shaker(self, t, v=1.0):
         h = self.sample(('shaker', int(self.rng.integers(4))), lambda: S.shaker(int(self.rng.integers(300, 400))))
-        S.add(self.st['hats'], h, t, self.vel(v, 0.12), pan=-0.3)
+        S.add(self.st['hats'], h, t, self.vel(v, 0.12), pan=-0.45)
 
     def rim(self, t, v=1.0, pan=-0.2):
         h = self.sample(('rim',), lambda: S.rim(5))
@@ -142,7 +142,7 @@ class Score:
         midis = notes or CHORDS[chord][1]
         for k, m in enumerate(midis):
             x = S.ep(m, dur, v * (0.9 if k else 1.0), seed=k, bright=bright)
-            S.add(self.st['keys'], x, t + 0.004 * k, 0.32, pan=-0.25 + 0.5 * k / max(1, len(midis) - 1))
+            S.add(self.st['keys'], x, t + 0.004 * k, 0.32, pan=-0.4 + 0.8 * k / max(1, len(midis) - 1))
 
     def arp(self, t0, chord, bars=1, v=0.7, rate=STEP, bright=1.0, pattern=(0, 1, 2, 3, 4, 3, 2, 1)):
         notes = CHORDS[chord][2]
@@ -511,6 +511,9 @@ def arrange(sc, tl, sync):
 
     # end: the last hit, then the pad resolves and the five things ring once more
     if get('end'):
+        # the end card lands on a hit, the loop turns to Bbmaj9, the five nodes rise once more over it (all five are
+        # its chord tones) and the last one lands with the button: D minor add9, a full hit at body level, ringing out
+        # into the fade. The button sits where the scene's own last impact in the end is, else at plan music.end_button
         t0, t1 = get('end')
         sc.kick(t0, 1.1, 'big')
         sc.sub_drop(t0, 0.8)
@@ -520,14 +523,37 @@ def arrange(sc, tl, sync):
         sc.keys(t0, 'Dm9', 1.8, 0.9, 1.0)
         sc.pad(t0, 'Dm9', BAR, cut=2400, cut_to=1800, v=0.9)
         sc.sub(t0, 38, 1.6, 0.7)
-        sc.pad(t0 + BAR, 'Bbmaj9', BAR, cut=1800, cut_to=1400, v=0.8, attack=0.2)
-        sc.keys(t0 + BAR, 'Bbmaj9', 1.7, 0.55, 0.7)
-        end_pad = t1 - 0.5 - 0.9 - (t0 + 2 * BAR)
-        sc.pad(t0 + 2 * BAR, 'Dmadd9', end_pad, cut=1500, cut_to=700, v=0.85, attack=0.2, release=0.9)
-        for k, m in enumerate(NODES):
-            sc.pluck(t0 + 2 * BAR + k * 0.25, m, 0.6 - 0.05 * k, ring=1.5, pan=[-0.35, 0.3, -0.15, 0.4, 0.0][k])
-        for b in range(4):
-            sc.pulse(t0 + BAR + b * BEAT, 0.3 - 0.06 * b)
+        own = [e['t'] for e in sync if e['kind'] in ('impact', 'drop') and t0 + BAR + BEAT <= e['t'] <= t1 - 2.0]
+        tb = max(own) if own else float(sc.plan['music'].get('end_button') or 0) or None
+        if tb is None:   # no button: the older soft resolve
+            sc.pad(t0 + BAR, 'Bbmaj9', BAR, cut=1800, cut_to=1400, v=0.8, attack=0.2)
+            sc.keys(t0 + BAR, 'Bbmaj9', 1.7, 0.55, 0.7)
+            sc.pad(t0 + 2 * BAR, 'Dmadd9', t1 - 1.4 - (t0 + 2 * BAR), cut=1500, cut_to=700, v=0.85, attack=0.2,
+                   release=0.9)
+            for k, m in enumerate(NODES):
+                sc.pluck(t0 + 2 * BAR + k * 0.25, m, 0.6 - 0.05 * k, ring=1.5, pan=[-0.35, 0.3, -0.15, 0.4, 0.0][k])
+            for b in range(4):
+                sc.pulse(t0 + BAR + b * BEAT, 0.3 - 0.06 * b)
+            return
+        tb = round(tb / STEP) * STEP
+        sc.pad(t0 + BAR, 'Bbmaj9', tb - t0 - BAR, cut=1600, cut_to=2600, v=0.75, attack=0.3, release=0.12)
+        sc.keys(t0 + BAR, 'Bbmaj9', 1.7, 0.5, 0.7)
+        sc.sub(t0 + BAR, CHORDS['Bbmaj9'][0], tb - t0 - BAR - 0.1, 0.45)
+        for b in range(int(round((tb - t0 - BAR) / BEAT))):
+            sc.pulse(t0 + BAR + b * BEAT, 0.28 + 0.05 * b)
+        for k, m in enumerate(NODES[:4]):
+            sc.pluck(tb - 1.0 + k * 0.25, m, 0.5 + 0.04 * k, ring=1.2, pan=[-0.35, 0.3, -0.15, 0.4][k])
+        sc.texture('swell', tb, -10, 'peak', cut=tb, fout=0.02)
+        tail = max(1.0, t1 - 0.9 - tb)
+        sc.kick(tb, 0.72, 'big')
+        sc.sub(tb, 38, min(1.4, tail), 0.6)
+        sc.crash(tb, 0.7)
+        sc.texture('boom', tb, -10, 'start', fout=1.2)
+        sc.hits.append((tb, 'button'))
+        sc.keys(tb, 'Dmadd9', tail, 0.85, 1.0)
+        sc.pad(tb, 'Dmadd9', tail, cut=2600, cut_to=900, v=0.85, attack=0.01, release=0.9)
+        sc.pluck(tb, NODES[4], 0.75, ring=2.2, pan=0.0)
+        sc.pluck(tb + 0.004, NODES[0], 0.45, ring=2.2, pan=-0.2)
 
 
 def duck_env(N, kicks, depth_db, release):

@@ -1,0 +1,200 @@
+/**
+ * The montage's app shots (`app-m-<id>`), each a still or a short sequence with a measured `focus`
+ * region, made against the dev server on a throwaway profile with the Demo agent standing in for
+ * Claude Code and Codex (see app-capture.ts and rig.ts).
+ *
+ *   cd <repo> && flock /tmp/claude-0/s/651551482268/scratchpad/heavy.lock \
+ *     node_modules/.bin/tsx apps/launch-film/scripts/capture/app-montage.ts desk
+ *
+ * Groups: desk, work, lanes, web (each on its own profile and port).
+ */
+import { SCALE, activeId, allowAll, evalJs, look, openChat, sampleProjects, seedChat, seedSidebar, setHome, startChat, until, waitIdle } from './app-lib';
+import { H, Recorder, W, freshProfile, openBrowser, record, regions, sheet, sleep, startApp, still, union, type Rect, type Running, type Shooter } from './rig';
+
+type Ctx = { app: Running; page: Shooter['page']; shot: Shooter; dirs: { api: string; web: string; docs: string } };
+
+async function setup(name: string, port: number, o: { seed?: boolean } = {}): Promise<Ctx> {
+  const p = freshProfile(name);
+  const dirs = await sampleProjects(p);
+  const app = await startApp(p, { port, speed: 1 });
+  if (o.seed !== false) await seedSidebar(app, dirs);
+  const shot = await openBrowser(app.url, { scale: SCALE });
+  return { app, page: shot.page, shot, dirs };
+}
+
+const settle = (ms = 900) => sleep(ms);
+
+/** One still with its regions; `focus` is required. */
+async function stillShot(c: Ctx, name: string, about: string, map: Record<string, string | Rect>) {
+  const r = await regions(c.page, map);
+  if (!r.focus) console.warn(`  ${name}: no focus region`);
+  await still(c.page, name);
+  await record({ name, kind: 'still', w: W, h: H, scale: SCALE, about, regions: r });
+  return r;
+}
+
+// ───────────────────────────── desk: widget, navigator, triage, spare, accounts, usage, customize, phone ─────────────────────────────
+
+async function desk() {
+  const c = await setup('desk', 5284);
+  const { app, page, dirs } = c;
+  try {
+    // app-m-widget: the seeded chat whose answer is a chart widget.
+    const chats = (await evalJs(page, `return Object.values(sable.store.getState().sessions).map(s => ({ id: s.id, title: s.title }));`)) as { id: string; title: string }[];
+    const chart = chats.find((s) => /p95/.test(s.title))!;
+    await openChat(page, chart.id);
+    await until(page, `document.querySelector('.gw-iframe')`);
+    await sleep(2500);
+    await look(page, 'widget', '.session .tl-content', 9);
+    await stillShot(c, 'app-m-widget', 'A widget in an answer: the Demo agent (as Codex) charts p95 latency by route; the chart is the widget the agent drew, live in its sandboxed frame.', { focus: '.session .gw-box, .session .gw-iframe' });
+
+    // app-m-navigator: a long chat of many prompts, the rail at the conversation's edge and its index open.
+    app.setSpeed(0);
+    const prompts = [
+      'Search the docs for how rate limits are set',
+      'Make a table of every route and its auth rule',
+      'Search the web for the SameSite cookie defaults',
+      'Draw the session lifecycle as a diagram',
+      'Search the docs for the webhook signing secret',
+      'Write the auth flow up as markdown',
+      'Make a table of error codes and their status',
+      'Search the docs for token refresh timing',
+      'Draw the retry backoff as a diagram',
+      'Search the documentation for admin roles',
+      'Make a table of the session fields',
+      'Search the docs for log retention',
+    ];
+    const navId = await seedChat(app.app, { provider: 'claude', cwd: dirs.docs, title: 'Handbook questions', text: prompts[0] });
+    for (const t of prompts.slice(1)) {
+      await app.app.call('session.send', { sessionId: navId, text: t });
+      await waitIdle(app.app, navId);
+    }
+    app.setSpeed(1);
+    await openChat(page, navId);
+    await until(page, `document.querySelector('.session .nav')`);
+    await sleep(1200);
+    await page.mouse.move(900, 400);
+    await page.keyboard.press('Control+g');
+    await until(page, `document.querySelector('.nav-index')`, 4000);
+    await sleep(700);
+    await look(page, 'navigator', '.session', 8);
+    await stillShot(c, 'app-m-navigator', 'The navigator of a long chat: the rail at the conversation\'s right edge and its index of every prompt (Ctrl+G), the one in view marked.', {
+      focus: union(...(await Promise.all(['.session .nav', '.nav-index'].map((s) => regions(page, { r: s }, true).then((x) => x.r))))),
+      rail: '.session .nav',
+      index: '.nav-index',
+    });
+    await page.keyboard.press('Escape');
+    await sleep(400);
+
+    // app-m-triage: three chats waiting on the person at once (permissions and a question), the deck over them.
+    const waiting = [
+      await startChat(app.app, { provider: 'claude', cwd: dirs.web, title: 'Build script cleanup', text: 'Refactor the build script and run it', mode: 'default' }),
+      await startChat(app.app, { provider: 'codex', cwd: dirs.docs, title: 'Retry policy page', text: 'Ask me which retry policy the handbook should document', mode: 'default' }),
+      await startChat(app.app, { provider: 'claude', cwd: dirs.api, title: 'Token refresh', text: 'Fix the token refresh and test it', mode: 'default' }),
+    ];
+    const asks = async () => {
+      let n = 0;
+      for (const id of waiting) {
+        const s = await app.app.call('session.snapshot', { sessionId: id, peek: true });
+        if ((s.permissions?.length ?? 0) + (s.questions?.length ?? 0) > 0) n++;
+      }
+      return n;
+    };
+    for (let i = 0; i < 120 && (await asks()) < waiting.length; i++) await sleep(250);
+    console.log(`  triage: ${await asks()} of ${waiting.length} chats waiting`);
+    await evalJs(page, `sable.actions.openSession(${JSON.stringify(chart.id)});`);
+    await sleep(800);
+    await evalJs(page, `sable.store.getState().setUi({ triageOpen: true });`);
+    await until(page, `document.querySelector('.tri-card')`, 5000);
+    await sleep(1200);
+    await look(page, 'triage', '.tri', 8);
+    await stillShot(c, 'app-m-triage', 'The triage deck: every permission and question waiting across chats (Demo agent as Claude Code and Codex) as one stack of cards, answered by key.', { focus: '.tri-stack', card: '.tri-card' });
+    await page.keyboard.press('Escape');
+    await sleep(500);
+    for (const id of waiting) await app.app.call('session.interrupt', { sessionId: id }).catch(() => {});
+
+    // app-m-spare: /spare holds a message in the queue until quota would otherwise expire unused.
+    const docsChat = chats.find((s) => /Webhook/.test(s.title))!;
+    await openChat(page, docsChat.id);
+    const field = page.locator('.dock textarea.cmp-input:not(.cmp-mirror)').first();
+    await field.click();
+    await page.keyboard.type('/spare Proofread every page of the handbook', { delay: 18 });
+    await sleep(300);
+    await page.keyboard.press('Enter');
+    await sleep(400);
+    await page.keyboard.press('Enter').catch(() => {});
+    await sleep(1500);
+    await look(page, 'spare', '.dock', 10);
+    {
+      const r = await regions(page, { strip: '.dock .us-slot', tray: '.dock .cq', composer: '.dock .cmp-card' }, true);
+      await stillShot(c, 'app-m-spare', '/spare: a message held in the queue with its hand mark until an account has weekly quota that would otherwise expire unused (Demo agent as Claude Code).', {
+        focus: union(r.strip, r.tray, r.composer),
+        ...r,
+      });
+    }
+
+    // app-m-accounts: two more accounts of the same agent, the switcher's menu with their limits.
+    for (const label of ['Work', 'Side project']) {
+      const res = await app.app.call('account.add', { provider: 'claude', label });
+      await app.app.call('auth.login', { provider: 'claude', accountId: res.account.id });
+      await sleep(3000);
+    }
+    await sleep(1500);
+    await setHome(page, dirs.api, 'claude');
+    await sleep(1200);
+    await page.click('button.acs-trigger');
+    await sleep(900);
+    await look(page, 'accounts', 'body', 14);
+    {
+      const r = await regions(page, { menu: '.pop', trigger: 'button.acs-trigger' }, true);
+      await stillShot(c, 'app-m-accounts', 'Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher\'s menu with each account\'s 5-hour and weekly use.', { focus: union(r.menu, r.trigger), ...r });
+    }
+    await page.keyboard.press('Escape');
+    await sleep(500);
+
+    // app-m-usage, app-m-customize, app-m-phone: Settings.
+    for (const [name, section, about] of [
+      ['app-m-usage', 'usage', 'Limits in view: Settings › Usage, every account\'s windows with their use and resets (made-up Demo accounts).'],
+      ['app-m-customize', 'customize', 'Customize the look: Settings › Customize, the person\'s own styles over the app\'s.'],
+    ] as const) {
+      await evalJs(page, `sable.actions.openSettings('${section}');`);
+      await sleep(1800);
+      await look(page, section, '[role=dialog]', 10);
+      await stillShot(c, name, about, { focus: '[role=dialog]' });
+      await page.keyboard.press('Escape');
+      await sleep(600);
+    }
+    await app.app.call('phone.setEnabled', { on: true }).catch((e: Error) => console.warn('  phone.setEnabled', e.message));
+    await sleep(800);
+    await app.app.call('phone.pair', {}).catch((e: Error) => console.warn('  phone.pair', e.message));
+    await evalJs(page, `sable.actions.openSettings('phone');`);
+    await sleep(1800);
+    await look(page, 'phone', '[role=dialog]', 12);
+    await stillShot(c, 'app-m-phone', 'Phone remote (fallback: the phone app\'s web build cannot be built here): Settings › Phone with phone access on and the one-time pairing code.', { focus: '.phone-pair, [role=dialog]', qr: '.phone-qr' });
+    await app.app.call('phone.pair', { cancel: true }).catch(() => {});
+    await app.app.call('phone.setEnabled', { on: false }).catch(() => {});
+  } finally {
+    console.log('errors', c.shot.errors.slice(0, 8));
+    await c.shot.browser.close();
+    await app.close();
+  }
+}
+
+// ───────────────────────────── main ─────────────────────────────
+
+const groups: Record<string, () => Promise<void>> = { desk };
+const want = process.argv.slice(2);
+for (const g of want.length ? want : Object.keys(groups)) {
+  const t = Date.now();
+  console.log(`[${g}]`);
+  await groups[g]();
+  console.log(`[${g}] ${Math.round((Date.now() - t) / 1000)} s`);
+}
+for (const n of ['app-m-widget', 'app-m-navigator', 'app-m-triage', 'app-m-spare', 'app-m-accounts', 'app-m-usage', 'app-m-customize', 'app-m-phone']) {
+  try {
+    sheet(n);
+  } catch {
+    /* not made in this run */
+  }
+}
+process.exit(0);

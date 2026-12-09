@@ -70,6 +70,18 @@ export async function waitIdle(app: Running['app'], sessionId: string, ms = 120_
   throw new Error(`session ${sessionId} did not come to rest`);
 }
 
+/** Waits until the chat's turn check (a tool item with `check`) has ended. */
+export async function waitCheck(app: Running['app'], sessionId: string, ms = 60_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const snap = await app.call('session.snapshot', { sessionId, peek: true });
+    const checks = snap.items.filter((i: any) => i.type === 'tool' && i.check);
+    if (checks.length && checks.every((c: any) => c.status !== 'running' && c.status !== 'pending')) return;
+    await sleep(300);
+  }
+  throw new Error('the check did not end');
+}
+
 /** A chat made and answered through the bridge (instant Demo pace), for the sidebar and history. */
 export async function seedChat(app: Running['app'], o: { provider: 'claude' | 'codex'; cwd: string; title: string; text: string; mode?: string }) {
   const snap = await app.call('session.create', { provider: o.provider, cwd: o.cwd, title: o.title, mode: o.mode ?? 'bypassPermissions' });
@@ -132,3 +144,29 @@ export async function look(page: Page, name: string, css = 'body', depth = 12) {
   await page.screenshot({ path: path.join(dir, `${name}.png`), scale: 'css' });
 }
 
+
+/** A chat made and sent through the bridge, not waited for. */
+export async function startChat(app: Running['app'], o: { provider: 'claude' | 'codex'; cwd: string; title?: string; text: string; mode?: string }) {
+  const snap = await app.call('session.create', { provider: o.provider, cwd: o.cwd, ...(o.title ? { title: o.title } : {}), mode: o.mode ?? 'bypassPermissions' });
+  const id = snap.session.id as string;
+  await app.call('session.send', { sessionId: id, text: o.text });
+  return id;
+}
+
+/** Waits until `fn` (page JS returning a truthy value) holds, or `ms` passes. */
+export async function until(page: Page, js: string, ms = 15_000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await page.evaluate(`(() => { try { return !!(${js}); } catch { return false; } })()`)) return true;
+    await sleep(150);
+  }
+  console.warn(`  until: gave up on ${js}`);
+  return false;
+}
+
+/** Opens a chat in the window and waits for its conversation. */
+export async function openChat(page: Page, id: string) {
+  await evalJs(page, `sable.actions.openSession(${JSON.stringify(id)});`);
+  await until(page, `document.querySelector('.session .tl-content .tg')`);
+  await sleep(900);
+}

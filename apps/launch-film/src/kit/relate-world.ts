@@ -7,9 +7,9 @@
  * feature grows its own neighbourhood around `checkout.ts` and the Project; the finale pulls back and shows them as
  * the one graph they always were.
  *
- * Every label names a real thing of the sample project the captures use (the checkout fixture of
- * docs/intelligence/DEMO.md and the UI smokes), and every `sub` is the schema's own label (SCHEMA.md,
- * server/intelligence/*-graph.ts). Edges follow real relationships; `query` edges are lookups, drawn dotted. Small
+ * Every label names a real thing of the sample project the captures show (scripts/capture/relate-fixture.ts and the
+ * story in relate-capture.ts: the chats' titles, the memories, the symbols, the checkpoint, the failure), and every
+ * `sub` is the schema's own label (SCHEMA.md, server/intelligence/*-graph.ts) or the panel's own words for it. Edges follow real relationships; `query` edges are lookups, drawn dotted. Small
  * unlabelled nodes in the finale stand for the many Term, Evidence, Session and declaration nodes a real store holds.
  */
 import { key, rng, seg, type Key } from '@devpilot/cines';
@@ -22,27 +22,30 @@ export const P: Record<string, [number, number]> = {
   codex: [1240, 20],
   project: [0, 0],
   file: [200, 170],
+  v1: [-40, -190],
+  dsc: [400, -120],
   // memory, upper left
   s1: [-900, -250],
   t1: [-640, -470],
   m1: [-330, -300],
   e1: [-610, -110],
   c1: [-250, -70],
-  term1: [-500, -590],
-  term2: [-330, -650],
-  term3: [-150, -560],
-  // the other agent's chat, upper right
-  s2: [760, -600],
+  m3: [-60, -560],
+  term1: [-560, -640],
+  term2: [-400, -700],
+  term3: [-250, -660],
+  // Codex: its project convention, and the new chat that receives the decision (lower right)
+  mT: [880, -620],
+  s2: [990, 340],
   // codebase, right of the file
-  ad: [330, -320],
-  q: [560, -210],
-  h: [800, -330],
-  tst: [1020, -220],
-  ctl: [820, -90],
-  tf: [1060, -10],
-  md: [430, 0],
-  cr: [600, 40],
-  c0: [-60, 300],
+  q: [380, -330],
+  ad: [600, -240],
+  h: [820, -330],
+  rt: [1040, -430],
+  tct: [860, -80],
+  tdt: [1000, -150],
+  m2: [560, -560],
+  c0: [-120, 330],
   // handover, lower left
   s3: [-900, 300],
   w: [-640, 500],
@@ -51,26 +54,21 @@ export const P: Record<string, [number, number]> = {
   chk: [-230, 640],
   cp: [-420, 320],
   hand: [-40, 560],
-  // failures, lower right
-  s5: [990, 340],
+  // failures, lower right round the Codex chat
   o1: [760, 470],
   ep: [500, 380],
-  sig: [420, 610],
   a1: [690, 690],
   o2: [960, 650],
   s6: [-330, 860],
-  // the finale's additions
-  t2: [420, -500],
-  m2: [180, -620],
 };
 
 // ── the moments every section is cut to (global seconds) ─────────────────────────────────────────────────────────
 export const T = {
   relate: { at: 40, window: 41.75, pullBack: 42.0, pushIn: 43.3, end: 44 },
-  memory: { at: 44, link: 46.0, card: 47.5, cardOut: 49.6, restart: 50.0, search: 51.0, deliver: 51.8, card2: 52.4, end: 54 },
-  codebase: { at: 54, bloom: 54.0, history: 56.4, card: 57.6, cardOut: 59.9, impact: 60.3, card2: 61.6, end: 64 },
-  handover: { at: 64, gather: 66.0, hand: 67.0, card: 68.2, restart: 72.0, end: 74 },
-  failures: { at: 74, fix: 76.2, card: 77.6, cardOut: 80.0, found: 80.6, card2: 82.0, end: 84 },
+  memory: { at: 44, link: 46.0, save: 46.5, card: 48.3, cardOut: 49.75, restart: 50.0, search: 51.0, deliver: 51.8, card2: 52.4, end: 54 },
+  codebase: { at: 54, bloom: 54.0, history: 56.3, card: 57.4, cardOut: 59.7, impact: 60.3, card2: 61.6, end: 64 },
+  handover: { at: 64, gather: 66.7, hand: 67.9, card: 68.6, cardOut: 71.3, restart: 72.2, end: 74 },
+  failures: { at: 74, fix: 76.2, card: 77.6, cardOut: 80.0, found: 80.6, card2: 82.3, end: 84 },
   graph: { at: 84, end: 90 },
 } as const;
 
@@ -96,73 +94,81 @@ node('claude', R.at + 0.25, 'Claude Code', undefined, { agent: 'claude', size: 6
 node('codex', R.at + 0.5, 'Codex', undefined, { agent: 'codex', size: 6, shape: 'disc', font: 22, keep: true, side: 'right' });
 sync(R.at + 0.25, 'node', 'Claude Code dot (orange)');
 sync(R.at + 0.5, 'node', 'Codex dot (ivory)');
-// sessions join each agent to the project: the graph both agents share
-node('s1', 40.75, 'Record the checkout contract', 'Session · Claude Code', { size: 3, labelAt: 44.05, lit: dimUntil(44.0), side: 'above' });
-node('s3', 40.9, 'Checkout continuity', 'Session · Claude Code', { size: 3, labelAt: 64.1, lit: dimUntil(64.0), side: 'left' });
-node('s5', 41.0, 'Checkout regression', 'Session · Codex', { size: 3, labelAt: 74.05, lit: dimUntil(74.0), side: 'right' });
+// each agent reaches the project: Claude Code through its sessions, Codex through the convention it contributed
+node('s1', 40.75, 'Session', 'Claude Code', { size: 3, labelAt: 44.05, lit: dimUntil(44.0), side: 'above' });
+node('s3', 40.9, 'Discounts in the mobile checkout', 'Session · Claude Code', { size: 3, labelAt: 64.1, lit: dimUntil(64.0), side: 'left' });
+node('mT', 41.0, 'Tests run on node --test', 'Memory · Project convention', { size: 3, labelAt: 84.9, lit: dimUntil(84.8, 0.5), side: 'above' });
 edge('claude', 's1', 40.6, { dur: 0.4 });
 edge('claude', 's3', 40.75, { dur: 0.4, bend: -0.1 });
-edge('codex', 's5', 40.8, { dur: 0.4, bend: -0.12 });
+edge('codex', 'mT', 40.8, { dur: 0.45, bend: -0.12 });
 edge('s1', 'project', 41.05, { dur: 0.5, bend: -0.06 });
 edge('s3', 'project', 41.15, { dur: 0.5, bend: 0.06 });
-edge('s5', 'project', 41.2, { dur: 0.55, bend: 0.06 });
-sync(40.6, 'hairline', 'Hairlines run from both agents to their sessions');
-sync(41.05, 'hairline', 'Sessions join the Project: both agents in one graph');
+edge('mT', 'project', 41.2, { dur: 0.55, bend: 0.08 });
+sync(40.6, 'hairline', 'Hairlines run from both agents into the graph');
+sync(41.05, 'hairline', 'Both agents join the Project: one graph');
 node('file', 41.2, 'checkout.ts', 'File', { size: 5, shape: 'ring', keep: true, side: 'right', labelAt: 41.4 });
-node('t1', 41.3, 'Keep total and currency for older clients', 'Task', { size: 3, labelAt: 44.55, lit: dimUntil(44.5), side: 'above' });
-node('w', 41.4, 'Add checkout discounts and preserve compatibility', 'Task', { size: 4, labelAt: 64.55, lit: dimUntil(64.5), side: 'right' });
-node('q', 41.45, 'quoteCheckout', 'Function', { size: 3, labelAt: 54.3, lit: dimUntil(54.2), side: 'above' });
+node('t1', 41.3, 'Task', undefined, { size: 3, labelAt: 44.55, lit: dimUntil(44.5), side: 'above' });
+node('w', 41.4, 'Show discount codes in the mobile checkout', 'WorkItem', { size: 4, labelAt: 64.55, lit: dimUntil(64.5), side: 'right' });
+node('dsc', 41.45, 'discount.ts', 'File', { shape: 'ring', labelAt: 54.3, lit: dimUntil(54.2), side: 'right' });
+node('v1', 41.5, 'v1.ts', 'File', { shape: 'ring', labelAt: 46.2, lit: dimUntil(46.1), side: 'right' });
 edge('s1', 't1', 41.3, { dur: 0.35 });
-edge('t1', 'file', 41.45, { dur: 0.5, label: 'modified', bend: -0.1, lit: [[44, 1]] });
+edge('t1', 'file', 41.45, { dur: 0.5, label: 'modified', bend: -0.1 });
 edge('s3', 'w', 41.45, { dur: 0.35, bend: -0.12 });
 edge('w', 'project', 41.6, { dur: 0.45, bend: 0.12 });
-edge('file', 'q', 41.55, { dur: 0.35, label: 'declares', bend: 0.14 });
-sync(41.2, 'build', 'checkout.ts and the first tasks bloom round the Project');
+edge('file', 'dsc', 41.55, { dur: 0.35, label: 'imports', bend: 0.14 });
+edge('v1', 'file', 41.6, { dur: 0.4, label: 'imports', bend: -0.12 });
+sync(41.2, 'build', 'checkout.ts and its neighbours bloom round the Project');
 
-// ── memory (44 to 54): Claude Code records a decision; after a restart a fresh Codex chat receives it ─────────────
+// ── memory (44 to 54): Claude Code records a decision; after a restart a new Codex chat receives it ──────────────
 const M = T.memory;
 ping('s1', 44.0);
 ping('t1', 44.5);
-node('m1', 44.95, 'Keep total and currency in the response', 'Memory · Architectural decision', { size: 5, dur: 0.5, keep: true, side: 'right' });
+node('m1', 44.95, 'Keep the checkout response compatible', 'Memory · Architectural decision', { size: 5, dur: 0.5, keep: true, side: 'right' });
 edge('t1', 'm1', 44.75, { dur: 0.35, label: 'produced memory', bend: -0.12 });
 sync(44.75, 'hairline', 'Task produces the memory');
 sync(44.95, 'build', 'The decision builds cell by cell (big node)');
 ping('m1', 45.45, { reach: 8 });
 edge('claude', 'm1', 45.3, { dur: 0.7, label: 'contributed', bend: -0.22 });
 sync(45.3, 'hairline', 'Claude Code: contributed');
-// linked to the file, the task and the evidence
+// linked to the files it affects, and its evidence
 edge('m1', 'file', M.link, { dur: 0.45, label: 'relates to', bend: 0.16 });
-sync(M.link, 'hairline', 'Decision links to checkout.ts');
+edge('m1', 'v1', M.link + 0.15, { dur: 0.4, label: 'relates to', bend: -0.1 });
+ping('file', M.link + 0.45);
+sync(M.link, 'hairline', 'The decision links to checkout.ts and v1.ts');
 node('e1', 46.45, 'Agent-reported', 'Evidence', { size: 3, side: 'below' });
 edge('m1', 'e1', 46.35, { dur: 0.35, label: 'supported by', bend: 0.1 });
 edge('e1', 's1', 46.7, { dur: 0.4, bend: 0.1, label: 'from session' });
-node('c1', 46.9, 'HEAD on main', 'Commit', { size: 3, side: 'below' });
+node('c1', 46.9, 'Commit', undefined, { size: 3, side: 'below' });
 edge('e1', 'c1', 46.8, { dur: 0.35, bend: -0.1, label: 'at commit' });
 sync(46.35, 'node', 'Evidence');
 sync(46.9, 'node', 'Commit');
+node('m3', 47.05, 'Money stays in whole cents', 'Memory · Project convention', { size: 3, side: 'right' });
+edge('t1', 'm3', 46.95, { dur: 0.45, bend: -0.14 });
+edge('m3', 'v1', 47.3, { dur: 0.35, bend: 0.12 });
+sync(47.05, 'node', 'A second memory of the same turn: Money stays in whole cents');
 for (const [i, [id, word]] of ([['term1', 'total'], ['term2', 'currency'], ['term3', 'response']] as const).entries()) {
-  node(id, 47.1 + i * 0.12, word, i === 1 ? 'Term' : undefined, { size: 2, font: 17, side: 'above' });
-  edge(id, 'm1', 47.15 + i * 0.12, { dur: 0.3, bend: 0.05 * (i - 1) });
+  node(id, 47.2 + i * 0.12, word, i === 1 ? 'Term' : undefined, { size: 2, font: 17, side: 'above' });
+  edge(id, 'm1', 47.25 + i * 0.12, { dur: 0.3, bend: 0.05 * (i - 1) });
 }
-sync(47.1, 'tick', 'Three indexed terms tick on');
+sync(47.2, 'tick', 'Three indexed terms tick on');
 // the restart, then the other agent
-node('s2', 50.45, 'Plan the next checkout change', 'Session · Codex', { size: 3, side: 'right' });
+node('s2', 50.45, 'Add discount codes to checkout', 'Session · Codex', { size: 3, side: 'above' });
 edge('codex', 's2', 50.35, { dur: 0.45, bend: 0.12 });
-edge('s2', 'project', 50.6, { dur: 0.45, bend: -0.08 });
-sync(50.35, 'node', 'A fresh Codex chat');
-edge('s2', 'file', M.search, { dur: 0.4, query: true, label: 'asks about', bend: 0.08 });
+edge('s2', 'project', 50.6, { dur: 0.5, bend: -0.08 });
+sync(50.35, 'node', 'A new Codex chat');
+edge('s2', 'file', M.search, { dur: 0.4, query: true, label: 'names', bend: 0.08 });
 route(['s2', 'file', 't1', 'm1'], M.search + 0.2, 0.75, { stay: 0.9 });
-sync(M.search, 'hairline', 'The lookup starts at the file Codex asks about (dotted)');
-sync(M.search + 0.2, 'whoosh', 'Traversal: File <- modified - Task - produced -> Memory');
+sync(M.search, 'hairline', "Codex's first message names checkout.ts (dotted: a lookup)");
+sync(M.search + 0.2, 'whoosh', 'Traversal: File <-MODIFIED- Task -PRODUCED_MEMORY-> Memory');
 ping('m1', M.search + 0.95, { reach: 8 });
-sync(M.search + 0.95, 'impact', 'The decision is found');
-edge('m1', 's2', M.deliver, { dur: 0.55, label: 'delivered', bend: -0.16 });
+sync(M.search + 0.95, 'impact', 'The decision is reached');
+edge('m1', 's2', M.deliver, { dur: 0.55, label: 'delivered', bend: -0.12 });
 route(['m1', 's2', 'codex'], M.deliver + 0.1, 0.65, { carry: true, stay: 0.5 });
 ping('codex', M.deliver + 0.75, { reach: 9 });
 sync(M.deliver, 'whoosh', 'The decision travels from the memory to Codex');
 sync(M.deliver + 0.75, 'impact', 'Codex receives it (ping on the ivory dot)');
 
-// ── codebase (54 to 64): files and symbols bloom; follow a call to the test it affects ─────────────────────────────
+// ── codebase (54 to 64): declarations, imports, calls, tests and history; follow the calls to the tests ──────────
 const C = T.codebase;
 const fromFile = (id: string, at: number): readonly Key<[number, number]>[] => [
   [at, [P.file[0] - P[id][0], P.file[1] - P[id][1]]],
@@ -170,50 +176,50 @@ const fromFile = (id: string, at: number): readonly Key<[number, number]>[] => [
 ];
 ping('file', 54.0, { reach: 10 });
 const code: [string, number, string, string, Partial<NodeSpec>][] = [
-  ['ad', 54.05, 'applyDiscount', 'Function', { size: 3, side: 'above' }],
-  ['md', 54.15, 'model.ts', 'File', { shape: 'ring', side: 'below' }],
-  ['ctl', 54.4, 'controller.ts', 'File', { shape: 'ring', side: 'below' }],
-  ['cr', 54.5, 'CheckoutResponse', 'Type', { size: 3, side: 'below' }],
-  ['h', 54.6, 'handleCheckout', 'Function', { size: 3, side: 'above' }],
-  ['tf', 54.85, 'checkout.test.ts', 'File', { shape: 'ring', side: 'below' }],
-  ['tst', 55.0, 'assertCheckoutContract', 'Test', { size: 3, side: 'above' }],
+  ['q', 54.05, 'discountFor', 'Function', { size: 4, side: 'above', keep: true }],
+  ['ad', 54.2, 'discount', 'Symbol', { size: 3, side: 'below' }],
+  ['h', 54.4, 'checkout', 'Function', { size: 3, side: 'above' }],
+  ['rt', 54.6, 'postCheckout', 'Function', { size: 3, side: 'above' }],
+  ['tct', 54.75, 'checkout.test.ts', 'File', { shape: 'ring', side: 'below' }],
+  ['tdt', 54.9, 'discount.test.ts', 'File', { shape: 'ring', side: 'right' }],
 ];
 for (const [id, at, label, sub, o] of code) node(id, at, label, sub, { move: fromFile(id, at), dur: 0.5, ...o });
+ping('q', 54.6, { reach: 8 });
 sync(54.0, 'build', 'Codebase bloom starts from checkout.ts (nodes fly out on the half beats)');
-sync(54.5, 'build', 'Bloom: controller.ts, CheckoutResponse, handleCheckout');
-sync(55.0, 'build', 'Bloom: checkout.test.ts, its test');
-edge('file', 'ad', 54.55, { dur: 0.3, label: 'declares', bend: -0.1 });
-edge('file', 'md', 54.65, { dur: 0.3, label: 'imports', bend: 0.1 });
-edge('md', 'cr', 54.9, { dur: 0.3, bend: 0.1 });
-edge('ctl', 'file', 55.0, { dur: 0.4, label: 'imports', bend: 0.12 });
-edge('ctl', 'h', 55.1, { dur: 0.3, bend: 0.1 });
-edge('tf', 'ctl', 55.4, { dur: 0.35, label: 'imports', bend: -0.12 });
-edge('tf', 'tst', 55.5, { dur: 0.3, bend: 0.1 });
-edge('q', 'ad', 55.55, { dur: 0.35, label: 'calls', bend: 0.1 });
-edge('h', 'q', 55.7, { dur: 0.35, label: 'calls', bend: 0.1 });
-edge('tst', 'h', 55.85, { dur: 0.35, label: 'calls', bend: 0.1 });
-edge('q', 'cr', 55.95, { dur: 0.3, label: 'type', bend: -0.1 });
-sync(55.55, 'hairline', 'Calls: quoteCheckout -> applyDiscount');
-sync(55.7, 'hairline', 'Calls: handleCheckout -> quoteCheckout');
-sync(55.85, 'hairline', 'Calls: the test -> handleCheckout');
+sync(54.6, 'impact', 'discountFor: this function');
+edge('dsc', 'q', 54.5, { dur: 0.3, label: 'declares', bend: -0.1 });
+edge('file', 'h', 54.65, { dur: 0.35, label: 'declares', bend: 0.1 });
+edge('ad', 'q', 55.0, { dur: 0.35, label: 'calls', bend: 0.1 });
+edge('h', 'ad', 55.15, { dur: 0.3, label: 'references', bend: 0.1 });
+edge('rt', 'h', 55.3, { dur: 0.35, label: 'calls', bend: -0.1 });
+edge('tdt', 'h', 55.45, { dur: 0.35, label: 'calls', bend: 0.12 });
+edge('tct', 'h', 55.6, { dur: 0.35, label: 'calls', bend: -0.1 });
+sync(55.0, 'hairline', 'Calls: discount -> discountFor');
+sync(55.3, 'hairline', 'Calls: postCheckout -> checkout');
+sync(55.45, 'hairline', 'The tests call checkout');
 // history and memory in the same graph
-node('c0', C.history, 'HEAD~1', 'Commit', { size: 3, side: 'below' });
+node('c0', C.history, 'Add discount codes', 'Commit', { size: 3, side: 'below' });
 edge('file', 'c0', C.history - 0.1, { dur: 0.4, label: 'changed in', bend: 0.14 });
-edge('file', 'c1', C.history + 0.15, { dur: 0.45, label: 'changed in', bend: -0.1 });
-sync(C.history, 'node', 'History: commits join the file');
-edge('m1', 'q', 56.9, { dur: 0.7, label: 'linked symbol', bend: -0.12 });
-ping('q', 57.6);
-sync(56.9, 'hairline', 'The decision from memory links to the quoteCheckout symbol');
-// impact: follow the call to the test it affects
-route(['ad', 'q', 'h', 'tst'], C.impact, 1.3, { stay: 1.6 });
-ping('ad', C.impact - 0.05);
-ping('q', C.impact + 0.4);
+edge('dsc', 'c0', C.history + 0.15, { dur: 0.5, bend: -0.12 });
+sync(C.history, 'node', 'Git history: the commit joins the files');
+node('m2', 56.95, 'Round the discount first', 'Memory · Technical constraint', { size: 4, side: 'above' });
+edge('codex', 'm2', 56.75, { dur: 0.6, label: 'contributed', bend: 0.12 });
+edge('m2', 'q', 57.15, { dur: 0.4, label: 'linked symbol', bend: -0.12 });
+edge('m2', 'dsc', 57.3, { dur: 0.45, bend: 0.14 });
+ping('q', 57.55);
+sync(56.95, 'node', "Codex's rule, linked to the discountFor symbol");
+// impact: follow the calls to the related tests
+route(['q', 'ad', 'h', 'tdt'], C.impact, 1.3, { stay: 1.6 });
+route(['h', 'tct'], C.impact + 1.0, 0.4, { stay: 1.3 });
+ping('q', C.impact - 0.05);
+ping('ad', C.impact + 0.4);
 ping('h', C.impact + 0.85);
-ping('tst', C.impact + 1.3, { reach: 9, dur: 0.8 });
-sync(C.impact - 0.05, 'impact', 'Impact starts at applyDiscount');
-sync(C.impact + 0.4, 'tick', 'Impact: quoteCheckout');
-sync(C.impact + 0.85, 'tick', 'Impact: handleCheckout');
-sync(C.impact + 1.3, 'impact', 'Impact reaches the test (biggest ping)');
+ping('tdt', C.impact + 1.3, { reach: 9, dur: 0.8 });
+ping('tct', C.impact + 1.4, { reach: 9, dur: 0.8 });
+sync(C.impact - 0.05, 'impact', 'Impact starts at discountFor');
+sync(C.impact + 0.4, 'tick', 'Impact: discount');
+sync(C.impact + 0.85, 'tick', 'Impact: checkout');
+sync(C.impact + 1.3, 'impact', 'Impact reaches the related tests (two pings)');
 
 // ── handover (64 to 74): a checkpoint gathers into one node and goes to the other agent ────────────────────────────
 const Hn = T.handover;
@@ -223,25 +229,27 @@ const into = (id: string, at: number): readonly Key<[number, number]>[] => [
   [at, [0, 0]],
   [at + 0.55, [P.cp[0] - P[id][0], P.cp[1] - P[id][1]], 'inCubic'],
 ];
-node('td1', 64.9, 'Implement discount calculation', 'Todo · done', { size: 3, side: 'left', move: into('td1', Hn.gather), out: Hn.gather + 0.42 });
-node('td2', 65.15, 'Wire in mobile checkout', 'Todo · open', { size: 3, side: 'right', move: into('td2', Hn.gather + 0.1), out: Hn.gather + 0.52 });
-node('chk', 65.4, 'pnpm test checkout.test.ts', 'Check · exit 0', { size: 3, side: 'right' });
+node('td1', 64.9, 'Show the discount line on the mobile receipt', 'Outstanding work', { size: 3, side: 'below', move: into('td1', Hn.gather), out: Hn.gather + 0.42 });
+node('td2', 65.15, 'Cover the v1 discount in a test', 'Outstanding work', { size: 3, side: 'below', move: into('td2', Hn.gather + 0.1), out: Hn.gather + 0.52 });
+node('chk', 65.4, 'test succeeded · exit 0', 'Verification evidence', { size: 3, side: 'right' });
 edge('w', 'td1', 64.85, { dur: 0.3, bend: 0.1, out: Hn.gather });
 edge('w', 'td2', 65.1, { dur: 0.3, bend: -0.1, out: Hn.gather });
-sync(64.9, 'node', 'Todo: Implement discount calculation (done)');
-sync(65.15, 'node', 'Todo: Wire in mobile checkout (open)');
-sync(65.4, 'node', 'Check: pnpm test checkout.test.ts, exit 0');
+edge('w', 'chk', 65.35, { dur: 0.35, bend: -0.1, out: Hn.gather + 0.6 });
+sync(64.9, 'node', 'Outstanding work: Show the discount line on the mobile receipt');
+sync(65.15, 'node', 'Outstanding work: Cover the v1 discount in a test');
+sync(65.4, 'node', 'Verification evidence: test succeeded, exit 0');
 node('cp', Hn.gather + 0.45, 'Checkpoint', 'HandoverCheckpoint', { size: 6, dur: 0.5, keep: true, side: 'above' });
 ping('cp', Hn.gather + 0.95, { reach: 9 });
-sync(Hn.gather, 'whoosh', 'The todos gather into one node');
+sync(Hn.gather, 'whoosh', 'The open work gathers into one node');
 sync(Hn.gather + 0.45, 'build', 'The checkpoint builds (6 x 6 cells)');
 edge('w', 'cp', Hn.gather + 0.4, { dur: 0.35, label: 'has checkpoint', bend: 0.1 });
-edge('cp', 'chk', Hn.gather + 0.6, { dur: 0.35, label: 'includes', bend: 0.1 });
-edge('cp', 'file', Hn.gather + 0.7, { dur: 0.55, label: 'references file', bend: -0.1 });
-edge('cp', 'q', Hn.gather + 0.9, { dur: 0.6, bend: -0.16 });
+edge('cp', 'chk', Hn.gather + 0.6, { dur: 0.4, label: 'includes', bend: 0.1 });
+edge('cp', 'v1', Hn.gather + 0.75, { dur: 0.55, label: 'references file', bend: -0.1 });
+edge('cp', 'm1', Hn.gather + 0.85, { dur: 0.6, label: 'relevant memory', bend: 0.14 });
+edge('cp', 'm3', Hn.gather + 0.95, { dur: 0.65, bend: 0.1 });
 edge('cp', 's3', Hn.gather + 0.8, { dur: 0.35, bend: 0.1 });
-sync(Hn.gather + 0.7, 'hairline', 'Checkpoint references checkout.ts and quoteCheckout');
-node('hand', Hn.hand, 'Claude Code to Codex', 'Handover', { size: 4, side: 'below' });
+sync(Hn.gather + 0.75, 'hairline', 'The checkpoint reaches the file and the decisions');
+node('hand', Hn.hand, 'Claude Code → Codex', 'Handover', { size: 4, side: 'below' });
 edge('cp', 'hand', Hn.hand - 0.05, { dur: 0.35, label: 'uses checkpoint', bend: 0.1 });
 edge('hand', 'w', Hn.hand + 0.2, { dur: 0.4, label: 'transfers work', bend: 0.12 });
 edge('hand', 'codex', Hn.hand + 0.35, { dur: 0.7, bend: 0.18, label: 'delivered' });
@@ -251,62 +259,51 @@ sync(Hn.hand, 'node', 'Handover node: Claude Code to Codex');
 sync(Hn.hand + 0.4, 'whoosh', 'The checkpoint travels to Codex (camera follows)');
 sync(Hn.hand + 1.2, 'impact', 'Codex receives the checkpoint');
 
-// ── failures (74 to 84): a failure and the check that passed, found before the next agent repeats it ──────────────
+// ── failures (74 to 84): what failed, what was tried, what passed; found before the next agent repeats it ────────
 const F = T.failures;
-ping('s5', 74.0);
-node('o1', 74.3, 'node --test checkout.test.ts', 'Observation · exit 1', { size: 4, side: 'right', broken: [[74.3, 0.42]] });
-edge('s5', 'o1', 74.25, { dur: 0.3, bend: 0.1, label: 'observed in' });
+ping('s2', 74.0);
+node('o1', 74.3, 'failed · exit 1', 'Observation', { size: 4, side: 'right', broken: [[74.3, 0.42]] });
+edge('o1', 's2', 74.25, { dur: 0.35, bend: 0.1, label: 'observed in' });
+edge('o1', 'tdt', 74.5, { dur: 0.55, bend: 0.1 });
 sync(74.3, 'build', 'A failed run builds broken (cells missing)');
-node('ep', 74.75, 'Checkout contract test failed', 'FailureEpisode', { size: 5, side: 'above', keep: true });
+node('ep', 74.75, 'A 15% code rounds the discount to whole cents', 'FailureEpisode', { size: 5, side: 'above', keep: true });
 edge('ep', 'o1', 74.65, { dur: 0.35, label: 'has observation', bend: 0.1 });
-edge('ep', 'file', 75.0, { dur: 0.45, label: 'affects file', bend: -0.12 });
-edge('ep', 'project', 75.15, { dur: 0.5, bend: 0.1 });
-node('sig', 75.3, 'Named test failure', 'FailureSignature', { size: 3, side: 'left' });
-edge('ep', 'sig', 75.25, { dur: 0.35, label: 'matches signature', bend: -0.1 });
+edge('ep', 'project', 75.1, { dur: 0.55, bend: 0.1 });
 sync(74.75, 'node', 'FailureEpisode');
-sync(75.0, 'hairline', 'Episode affects checkout.ts');
-sync(75.3, 'node', 'FailureSignature');
-node('a1', F.fix + 0.1, 'Keep currency in the quote', 'ResolutionAttempt', { size: 4, side: 'below' });
+node('a1', F.fix + 0.1, 'Round the discount with Math.round', 'ResolutionAttempt', { size: 4, side: 'below' });
 edge('ep', 'a1', F.fix, { dur: 0.4, label: 'has attempt', bend: 0.12 });
-node('o2', F.fix + 0.55, 'node --test checkout.test.ts', 'Observation · exit 0', { size: 4, side: 'right' });
-edge('a1', 'o2', F.fix + 0.5, { dur: 0.35, label: 'supported by', bend: -0.1 });
-edge('o2', 's5', F.fix + 0.8, { dur: 0.35, bend: 0.1 });
-ping('o2', F.fix + 1.0, { reach: 8 });
+node('o2', F.fix + 0.65, 'passed · exit 0', 'Observation', { size: 4, side: 'right' });
+edge('a1', 'o2', F.fix + 0.6, { dur: 0.35, label: 'supported by', bend: -0.1 });
+edge('o2', 's2', F.fix + 0.9, { dur: 0.4, bend: 0.1 });
+ping('o2', F.fix + 1.1, { reach: 8 });
 sync(F.fix, 'node', 'ResolutionAttempt');
-sync(F.fix + 0.55, 'build', 'The passing run builds whole');
-sync(F.fix + 1.0, 'impact', 'The check passed: the fix is verified');
-// later, another agent starts work on the same file: the experience reaches it first
-node('s6', F.found, 'Add a discount code', 'Session · Claude Code', { size: 3, side: 'left' });
+sync(F.fix + 0.65, 'build', 'The passing run builds whole');
+sync(F.fix + 1.1, 'impact', 'The check passed: the fix is verified');
+// a later Claude Code chat: the experience is found before it investigates again
+node('s6', F.found, 'Checkout total is a cent off', 'Session · Claude Code', { size: 3, side: 'left' });
 edge('claude', 's6', F.found - 0.1, { dur: 0.55, bend: 0.14 });
 edge('s6', 'project', F.found + 0.2, { dur: 0.45, bend: -0.1 });
-edge('s6', 'file', F.found + 0.45, { dur: 0.4, query: true, label: 'asks about', bend: -0.1 });
-route(['s6', 'file', 'ep', 'a1'], F.found + 0.65, 0.8, { stay: 1.2 });
-ping('ep', F.found + 1.15, { reach: 8 });
-edge('a1', 's6', F.found + 1.4, { dur: 0.55, label: 'advisory', bend: 0.16 });
-route(['a1', 's6', 'claude'], F.found + 1.45, 0.7, { carry: true, agent: undefined, stay: 0.5 });
-ping('claude', F.found + 2.15, { reach: 9 });
-sync(F.found, 'node', 'A new Claude Code chat on the same file');
-sync(F.found + 0.65, 'whoosh', 'Lookup: file -> episode -> the fix');
-sync(F.found + 1.15, 'impact', 'The past failure is found');
-sync(F.found + 1.45, 'whoosh', 'The fix travels to Claude Code before it investigates');
-sync(F.found + 2.15, 'impact', 'Claude Code receives it');
+edge('s6', 'ep', F.found + 0.45, { dur: 0.5, query: true, label: 'search', bend: -0.1 });
+route(['s6', 'ep', 'a1', 'o2'], F.found + 0.65, 0.8, { stay: 1.2 });
+ping('ep', F.found + 1.1, { reach: 8 });
+route(['o2', 'a1', 'ep', 's6', 'claude'], F.found + 1.5, 0.8, { carry: true, stay: 0.5 });
+ping('claude', F.found + 2.3, { reach: 9 });
+sync(F.found, 'node', 'A later Claude Code chat');
+sync(F.found + 0.65, 'whoosh', 'Lookup: the episode, the attempt, the passing run');
+sync(F.found + 1.1, 'impact', 'The past failure is found');
+sync(F.found + 1.5, 'whoosh', 'What fixed it travels to Claude Code');
+sync(F.found + 2.3, 'impact', 'Claude Code has it before it investigates');
 
 // ── graph (84 to 90): every part at once, and more of the store ────────────────────────────────────────────────────
 const G = T.graph;
-node('t2', 84.35, 'Add discounts to checkout', 'Task', { size: 3, side: 'above' });
-node('m2', 84.55, 'Round discounts before applying them', 'Memory · Project convention', { size: 4, side: 'above' });
-edge('s2', 't2', 84.25, { dur: 0.4, bend: 0.1 });
-edge('t2', 'm2', 84.45, { dur: 0.35, bend: 0.1 });
-edge('codex', 'm2', 84.6, { dur: 0.8, bend: -0.12 });
-edge('m2', 'm1', 84.7, { dur: 0.6, label: 'related to', bend: -0.1 });
-edge('t2', 'file', 84.5, { dur: 0.5, bend: 0.1 });
-edge('cp', 'm1', 84.4, { dur: 0.7, bend: 0.2 });
-edge('ep', 'w', 84.55, { dur: 0.8, bend: 0.14 });
-edge('s6', 'codex', 84.8, { dur: 0.9, bend: 0.22 });
+edge('s2', 'm2', 84.25, { dur: 0.6, bend: 0.12 });
+edge('hand', 'm2', 84.35, { dur: 0.8, bend: -0.16 });
+edge('ep', 'dsc', 84.45, { dur: 0.6, bend: 0.12 });
+edge('s6', 'file', 84.55, { dur: 0.7, bend: -0.1 });
 sync(G.at, 'drop', 'Pull back: the whole graph, every part at once');
 
 // the rest of a real store: terms, evidence, sessions, declarations (no labels, no claims), in a wave from the centre
-const hubs = ['m1', 'm2', 't1', 'file', 'q', 'h', 'ctl', 'tf', 'cp', 'w', 'ep', 'a1', 's1', 's2', 's3', 's5', 'project', 'md', 'c1'];
+const hubs = ['m1', 'm2', 'm3', 't1', 'file', 'q', 'h', 'dsc', 'tdt', 'cp', 'w', 'ep', 'a1', 's1', 's2', 's3', 's6', 'project', 'v1', 'c0', 'mT'];
 const r = rng('relate-world-finale');
 let extra = 0;
 for (const hub of hubs) {
@@ -329,7 +326,7 @@ for (const [agent, n, side] of [['claude', 6, -1], ['codex', 6, 1]] as const) {
     const id = `${agent}-s${i}`;
     const k = i - (n - 1) / 2;
     const x = P[agent][0] - side * (150 + 26 * Math.abs(k));
-    const y = P[agent][1] + (i - (n - 1) / 2) * 120;
+    const y = P[agent][1] + k * 120;
     P[id] = [x, y];
     const at = 84.3 + i * 0.06;
     NODES.push({ id, x, y, at, size: 2, dur: 0.3, lit: [[0, 0.75]] });
@@ -338,8 +335,8 @@ for (const [agent, n, side] of [['claude', 6, -1], ['codex', 6, 1]] as const) {
   }
 }
 // one long breath of traffic across the whole graph on the last bars
-route(['claude', 's1', 't1', 'm1', 'file', 'ep', 'a1', 'o2', 's5', 'codex'], 86.6, 1.6, { stay: 0.8 });
-route(['codex', 's2', 'file', 'cp', 'hand', 'w', 's3', 'claude'], 87.0, 1.6, { stay: 0.8 });
+route(['claude', 's1', 't1', 'm1', 'file', 'dsc', 'q', 'ad', 'h', 'tdt', 'o1', 's2', 'codex'], 86.6, 1.7, { stay: 0.8 });
+route(['codex', 'hand', 'cp', 'w', 's3', 'claude'], 87.0, 1.5, { stay: 0.8 });
 ping('claude', 88.3, { reach: 10, dur: 0.8 });
 ping('codex', 88.7, { reach: 10, dur: 0.8 });
 ping('project', 88.0, { reach: 12, dur: 0.9 });
@@ -376,46 +373,47 @@ const CAM: CamKey[] = [
   [41.9, [0, 30, 0.44, 0, -40]],
   [42.65, [0, 30, 0.3, 0, -70], 'settle'],
   [43.3, [-40, 0, 0.32, 0, -70]],
-  [44.0, [-560, -270, 1.0, -60, 10], 'inOutCubic'],
+  [44.0, [-500, -380, 1.0, -60, 40], 'inOutCubic'],
   // memory: the decision; make room for the capture on the right; back
-  [47.2, [-540, -270, 1.03, -60, 10]],
-  [47.85, [-520, -270, 1.03, -470, 10], 'settle'],
-  [49.6, [-510, -270, 1.04, -470, 10]],
-  [50.0, [-500, -270, 1.04, -380, 10]],
-  // after the restart: across to Codex's new chat
-  [50.85, [240, -250, 0.78, -40, 0], 'inOutCubic'],
-  [52.2, [260, -250, 0.8, -40, 0]],
+  [46.0, [-490, -380, 1.02, -60, 40]],
+  [46.6, [-480, -370, 1.0, -470, 30], 'settle'],
+  [49.6, [-470, -370, 1.04, -470, 30]],
+  [50.0, [-460, -370, 1.04, -380, 30]],
+  // after the restart: across to the new Codex chat, the file and the decision in one view
+  [50.85, [175, -70, 0.78, 0, 10], 'inOutCubic'],
+  [52.2, [195, -70, 0.8, 0, 10]],
   // the capture of what was delivered, Codex on the left of it
-  [52.75, [1240, -180, 0.9, -230, 0], 'settle'],
-  [53.75, [1240, -180, 0.92, -230, 0]],
+  [52.75, [1110, 180, 0.9, -470, 0], 'settle'],
+  [53.75, [1120, 180, 0.92, -470, 0]],
   // codebase: whip to the code round the file
-  [54.25, [640, -140, 1.0, -40, 20], 'inOutCubic'],
-  [57.3, [660, -150, 1.04, -40, 20]],
-  [57.95, [660, -150, 1.0, -520, 20], 'settle'],
-  [59.9, [670, -150, 1.02, -520, 20]],
-  [60.4, [670, -170, 1.02, -60, 20], 'settle'],
-  [61.5, [680, -170, 1.04, -60, 20]],
-  [62.0, [700, -170, 1.0, -560, 20], 'settle'],
-  [63.6, [710, -170, 1.02, -560, 20]],
+  [54.25, [600, -150, 1.0, -40, 30], 'inOutCubic'],
+  [57.0, [620, -160, 1.04, -40, 30]],
+  [57.9, [640, -180, 0.9, -480, 40], 'settle'],
+  [59.7, [650, -180, 0.92, -480, 40]],
+  [60.3, [640, -210, 1.0, -60, 30], 'settle'],
+  [61.4, [650, -210, 1.03, -60, 30]],
+  [61.95, [650, -210, 0.9, -480, 40], 'settle'],
+  [63.6, [660, -210, 0.92, -480, 40]],
   // handover: whip to the lower left
   [64.25, [-560, 470, 1.0, -140, -60], 'inOutCubic'],
-  [66.9, [-540, 470, 1.04, -140, -60]],
+  [66.6, [-540, 450, 1.03, -140, -60]],
+  [67.5, [-500, 400, 0.92, -140, -60], 'settle'],
   // follow the checkpoint to Codex
-  [68.0, [1240, 200, 0.9, -230, -30], 'inOutCubic'],
-  [70.9, [1240, 200, 0.94, -230, -30]],
+  [68.6, [1060, 240, 0.86, -470, -30], 'inOutCubic'],
+  [71.0, [1070, 240, 0.88, -470, -30]],
   // the restart: wide on the transfer that survives it
-  [71.6, [380, 330, 0.74, 0, -40], 'inOutCubic'],
-  [73.6, [400, 330, 0.76, 0, -40]],
+  [71.75, [320, 330, 0.66, 0, -40], 'inOutCubic'],
+  [73.6, [340, 330, 0.68, 0, -40]],
   // failures: whip to the lower right
-  [74.25, [700, 470, 1.0, -120, -60], 'inOutCubic'],
-  [77.3, [720, 480, 1.04, -120, -60]],
-  [77.95, [720, 480, 1.0, -560, -60], 'settle'],
-  [79.9, [730, 480, 1.02, -560, -60]],
-  // the next agent, on the left: the fix reaches it before it repeats the work
-  [80.7, [-180, 440, 0.76, 0, -60], 'inOutCubic'],
-  [81.9, [-200, 440, 0.78, 0, -60]],
-  [82.45, [-200, 440, 0.78, -380, -60], 'settle'],
-  [83.75, [-200, 440, 0.8, -380, -60]],
+  [74.25, [740, 450, 1.0, -120, -60], 'inOutCubic'],
+  [77.3, [750, 460, 1.04, -120, -60]],
+  [78.0, [740, 470, 0.95, -520, -60], 'settle'],
+  [79.9, [750, 470, 0.97, -520, -60]],
+  // the later chat on the left: what fixed it reaches it before it repeats the work
+  [80.7, [-160, 520, 0.72, 0, -60], 'inOutCubic'],
+  [82.2, [-180, 520, 0.74, 0, -60]],
+  [82.85, [-800, 520, 0.85, -420, -60], 'settle'],
+  [83.75, [-810, 520, 0.87, -420, -60]],
   // graph: the pull back on the drop, then a slow drift
   [85.6, [0, 90, 0.43, 0, -50], 'settle'],
   [90.0, [20, 90, 0.4, 0, -50], 'inOutSine'],

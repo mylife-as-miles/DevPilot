@@ -7,6 +7,8 @@
 
 export type SyncKind = 'cut' | 'caption' | 'node' | 'hairline' | 'build' | 'impact' | 'whoosh' | 'tick' | 'drop';
 export interface SyncPoint {
+  /** a caption's end, where the line leaves */
+  t1?: number;
   t: number;
   kind: SyncKind;
   about: string;
@@ -106,43 +108,50 @@ export const APP = {
   exit: [39.5, 40.0] as [number, number],
 };
 
-// ── montage (90–108): everything else on the beat ──
+// ── montage (90–108): the whole app, grouped by the website's chapters ──
 
-/** order and length in beats: three for the first (the ring opens), two each through the run, three for the last (it lands, then the ring folds) */
-export const MONTAGE_ORDER: [string, number][] = [
-  ['phone', 3],
-  ['triage', 2],
-  ['race', 2],
-  ['widget', 2],
-  ['check', 2],
-  ['subagents', 2],
-  ['accounts', 2],
-  ['usage', 2],
-  ['until', 2],
-  ['review', 2],
-  ['compare', 2],
-  ['lanes', 2],
-  ['pulls', 2],
-  ['browser', 2],
-  ['terminal', 2],
-  ['navigator', 2],
-  ['customize', 3],
+/**
+ * The website's chapters and the features under each (`montage.chN` and `montage.<id>` in copy.json).
+ * The copy agent names the grouping in design/notes-copy.md; this list follows it. Every feature has a
+ * capture `app-m-<id>`.
+ */
+export const MONTAGE_CHAPTERS: { id: string; features: string[] }[] = [
+  { id: 'montage.ch1', features: ['navigator', 'until', 'race', 'lanes', 'compare', 'review', 'widget', 'browser', 'terminal', 'pulls'] },
+  { id: 'montage.ch2', features: ['subagents', 'tracked', 'steer', 'check', 'triage'] },
+  { id: 'montage.ch3', features: ['accounts', 'usage', 'spare', 'away', 'stopall'] },
+  { id: 'montage.ch4', features: ['phone', 'customize'] },
 ];
 
-export const MONTAGE = {
-  t0: 90,
-  t1: 108,
-  /** the ring folds into the end card's mark */
-  fold: [107.6, 108.0] as [number, number],
-  slots: (() => {
-    let t = 90;
-    return MONTAGE_ORDER.map(([id, beats]) => {
-      const s = { id, at: t, end: t + beats * 0.5, beats };
-      t += beats * 0.5;
-      return s;
-    });
-  })(),
-};
+/** the first feature lands a beat after the drop, under the first chapter's title */
+const MONTAGE_FIRST = 90.5;
+/** the last feature's label holds this long before the wall */
+const MONTAGE_LAST_HOLD = 2.0;
+
+/**
+ * Three lanes, each window replaced by the fourth after it: a label is up for three gaps. The gaps are one
+ * or two beats, two on every third (2, 1, 1, ...), so every label holds two seconds or more and each cut
+ * lands on a beat. A chapter's title comes a beat before its first feature and holds through its chapter.
+ */
+export const MONTAGE = (() => {
+  const t0 = 90;
+  const t1 = 108;
+  /** every feature on one wall, then it folds into the end card's mark */
+  const wall: [number, number] = [106.5, 107.6];
+  const fold: [number, number] = [107.6, 108.0];
+  const order = MONTAGE_CHAPTERS.flatMap((c, ch) => c.features.map((id) => ({ id, ch })));
+  const n = order.length;
+  const budget = Math.round((wall[0] - MONTAGE_LAST_HOLD - MONTAGE_FIRST) / 0.5);
+  const gaps: number[] = new Array(Math.max(0, n - 1)).fill(1);
+  let extra = budget - gaps.length;
+  for (let r = 0; extra > 0 && r < 3; r++) for (let i = r; i < gaps.length && extra > 0; i += 3, extra--) gaps[i]++;
+  for (let i = 0; extra > 0 && gaps.length; i = (i + 1) % gaps.length, extra--) gaps[i]++;
+  const at: number[] = [MONTAGE_FIRST];
+  gaps.forEach((g) => at.push(at[at.length - 1] + g * 0.5));
+  const slots = order.map((o, i) => ({ id: o.id, ch: o.ch, at: at[i], lane: i % 3, gone: i + 3 < n ? at[i + 3] : wall[0], beats: gaps[i] ?? 0 }));
+  const chapters = MONTAGE_CHAPTERS.map((c, ch) => ({ id: c.id, in: (slots.find((sl) => sl.ch === ch)?.at ?? t0) - 0.5, out: 0 }));
+  chapters.forEach((c, i) => (c.out = (i + 1 < chapters.length ? chapters[i + 1].in : wall[0]) - 0.15));
+  return { t0, t1, wall, fold, slots, chapters };
+})();
 
 // ── end (108–116) ──
 
@@ -152,22 +161,30 @@ export const END = {
   build: 108.0,
   step: 0.05,
   lift: [108.85, 109.45] as [number, number],
-  markTo: [960, 298] as [number, number],
-  name: { at: 109.0, y: 372 },
-  built: { at: 109.75, y: 556 },
-  url: { at: 110.25, y: 634 },
-  notice: { at: 110.75, y: 846 },
-  dim: [115.4, 116] as [number, number],
+  markTo: [960, 262] as [number, number],
+  /** end.1 Devpilot */
+  name: { at: 109.0, y: 342 },
+  /** end.2 the website's last line */
+  line: { at: 109.6, y: 506 },
+  /** end.4 free, open source, built with Relate by Neo4j */
+  free: { at: 110.2, y: 584 },
+  /** end.3 the address (up 4.7 s) */
+  url: { at: 110.8, y: 682 },
+  /** end.notice as fine print, with the card from its start */
+  notice: { at: 108.3, y: 944 },
+  /** the last half second goes to ink */
+  ink: [115.5, 116.0] as [number, number],
 };
 
 export function syncPoints(): SyncPoint[] {
   const p: SyncPoint[] = [];
-  const add = (t: number, kind: SyncKind, about: string) => p.push({ t: Math.round(t * 1000) / 1000, kind, about });
+  const add = (t: number, kind: SyncKind, about: string, t1?: number) =>
+    p.push({ t: Math.round(t * 1000) / 1000, kind, about, ...(t1 !== undefined ? { t1: Math.round(t1 * 1000) / 1000 } : {}) });
 
   add(0, 'cut', 'open: paper and grain');
-  for (const c of OPEN.caps) add(c.in, 'caption', `${c.id} in`);
+  for (const c of OPEN.caps) add(c.in, 'caption', c.id, c.out);
   for (const n of OPEN.nodes) add(n.at, 'node', `node ${n.kind.toLowerCase()} builds (${n.name})`);
-  add(OPEN.scatter[0], 'whoosh', 'the nodes drift apart on "Scattered."');
+  add(OPEN.scatter[0], 'whoosh', 'the nodes drift apart');
   for (const [a, b, t] of OPEN.edges) add(t, 'hairline', `hairline ${a} to ${b}`);
   add(OPEN.collapse[0], 'whoosh', 'the graph folds into one cell');
   add(OPEN.veil[0], 'tick', 'paper turns to ink from the cell');
@@ -175,31 +192,37 @@ export function syncPoints(): SyncPoint[] {
   add(TITLE.build, 'drop', 'first drop: ink, the first cell of the mark ignites');
   for (let i = 0; i < 14; i++) add(TITLE.build + i * TITLE.step, 'build', `mark cell ${i + 1} of 14`);
   add(TITLE.glint, 'tick', "the mark's missing corner glints");
-  add(TITLE.lift[0], 'whoosh', 'the mark lifts; Devpilot rises');
-  add(TITLE.name.at, 'caption', 'title.1 Devpilot');
-  add(TITLE.line.at, 'caption', 'title.2 Context, connected.');
-  add(TITLE.line.second, 'caption', 'title.2 On Relate by Neo4j.');
+  add(TITLE.lift[0], 'whoosh', 'the mark lifts; the name rises');
+  add(TITLE.name.at, 'caption', 'title.1', TITLE.out[0]);
+  add(TITLE.line.at, 'caption', 'title.2', TITLE.out[0]);
+  add(TITLE.line.second, 'tick', 'title.2: its second half (after the comma)');
   add(TITLE.out[0], 'whoosh', 'title dissolves; the app window comes forward');
 
   add(APP.enter[0], 'impact', 'the app window lands on the field');
   for (const s of APP.shots.slice(1)) add(s.at, 'cut', `${s.name}${s.cut === 'veil' ? ' (dither cut)' : ''}`);
   add(26.25, 'impact', 'the send: signal leaves the key (moment set by the capture; check against app-send)');
-  for (const c of APP.caps) add(c.in, 'caption', `${c.id} in`);
+  for (const c of APP.caps) add(c.in, 'caption', c.id, c.out);
   add(APP.exit[0], 'whoosh', 'the window recedes into ink');
 
-  add(MONTAGE.t0, 'drop', 'montage: the ring of pixel icons opens');
+  add(MONTAGE.t0, 'drop', 'montage: the ring of pixel tiles opens; the first chapter title');
+  for (const c of MONTAGE.chapters) add(c.in, 'caption', c.id, c.out);
   for (const s of MONTAGE.slots) {
-    add(s.at, 'cut', `montage ${s.id} (${s.beats} beat${s.beats > 1 ? 's' : ''})`);
-    add(s.at, 'tick', `ring steps to ${s.id}`);
+    add(s.at, 'cut', `montage: ${s.id} lands in the ${['left', 'centre', 'right'][s.lane]} lane`);
+    add(s.at, 'caption', `montage.${s.id}`, s.gone - 0.14);
+    add(s.at, 'tick', 'the ring steps one place');
   }
-  add(MONTAGE.fold[0], 'whoosh', 'the ring folds into the mark');
+  add(MONTAGE.wall[0], 'impact', 'every feature on one wall');
+  add(MONTAGE.wall[0] + 0.06, 'build', 'the wall fills in dither order');
+  add(MONTAGE.fold[0], 'whoosh', 'the wall and the ring fold into the mark');
 
   add(END.build, 'impact', 'end card: the mark builds');
   for (let i = 0; i < 14; i++) add(END.build + i * END.step, 'build', `end mark cell ${i + 1} of 14`);
-  add(END.name.at, 'caption', 'end.1 Devpilot');
-  add(END.built.at, 'caption', 'end.2 Built on Relate by Neo4j.');
-  add(END.url.at, 'caption', 'end.3 the address');
-  add(END.notice.at, 'caption', 'end.notice (held to the end)');
-  add(115, 'tick', 'music resolved; card holds');
+  add(END.notice.at, 'caption', 'end.notice', END.ink[1]);
+  add(END.name.at, 'caption', 'end.1', END.ink[1]);
+  add(END.line.at, 'caption', 'end.2', END.ink[1]);
+  add(END.free.at, 'caption', 'end.4', END.ink[1]);
+  add(END.url.at, 'caption', 'end.3', END.ink[1]);
+  add(113.0, 'tick', "the mark's missing corner glints");
+  add(END.ink[0], 'whoosh', 'the card goes to ink');
   return p.sort((a, b) => a.t - b.t);
 }

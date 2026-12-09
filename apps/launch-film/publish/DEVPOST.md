@@ -1,13 +1,13 @@
 # Devpilot
 
-**Tagline** (Devpost's one line): Claude Code and Codex share one local graph of decisions, code, handovers and past
-failures, built with Relate by Neo4j.
+**Tagline** (Devpost's one line): Your coding agents, in one calm place. Claude Code and Codex share one local graph
+of decisions, code, handovers and past failures, built with Relate by Neo4j.
 
 **Links**
 - Code: https://github.com/mylife-as-miles/DevPilot (public, MIT)
 - Preview builds: https://github.com/mylife-as-miles/DevPilot/releases/tag/v0.2.72-preview.1 (Windows x64 installer
   and portable, Linux x64 AppImage; a preview, not a stable release, and the Windows installer is unsigned)
-- Video: (YouTube link)
+- Video: (YouTube link), Devpilot's launch video, which is also this demo
 
 > Every claim below has its source in `apps/launch-film/design/FACTS.md`. Before submitting, the author checks the
 > lines marked "author:" and removes these notes.
@@ -24,13 +24,14 @@ and give them to whichever agent works next.
 
 ## What it does
 
-Devpilot is a desktop app for working with coding agents. It runs the Claude Code and Codex CLIs you already have
-installed and signed in (and OpenCode, where you have it) and gives them one calm place to work. It has no model or
-account of its own: your agents do the work; Devpilot shows it.
+Devpilot puts your coding agents in one calm place. It is a free, open-source desktop app (MIT, no account to
+create) that runs the Claude Code and Codex CLIs you already have installed and signed in (and OpenCode, where you
+have it), on the plans you already pay for. It has no model or account of its own: your agents do the work; Devpilot
+shows it.
 
-For this hackathon Devpilot gained a project intelligence layer on Relate: one local graph per project, shared by
-Claude Code, Codex and all their accounts. It is off for new projects; a project opts in from the Context side
-panel, and each part has its own switch.
+At its heart is project intelligence on Relate by Neo4j: one local graph per project, shared by Claude Code, Codex
+and all their accounts. Memory is off for new projects; a project opts in from the Context side panel, and each
+part has its own switch.
 
 - **Project memory.** Decisions and conventions are stored linked to the tasks, files and evidence they came from,
   so a fresh conversation can retrieve the relevant constraints, even after Devpilot restarts. You can search by
@@ -55,19 +56,21 @@ same as app-server dynamic tools: `search_project_memory`, `remember_project_dec
 `find_previous_failures`, `get_failure_experience`, `record_failure_observation` and `record_failure_attempt`.
 OpenCode receives the same bounded context in its prompt.
 
-Everything else in the app comes from the desktop app Devpilot is based on (see "What is new" below): a
-conversation that folds the agent's steps behind one live line, `/race` (one task to both agents, each in its own
-copy of the repository), answers with charts and small interactive widgets, "Check with Codex" reviews, sub-agents
-across agents, an Android app to follow and steer chats, several accounts per agent with their limits in view, a
-triage deck for everything waiting, `/until <check>`, before and after captures, lanes, pull requests with their
-checks, a browser and a terminal beside the chat.
+Everything else in the app comes from the desktop app Devpilot is based on (see "The work done for this hackathon"
+below), under the names its website gives them: a conversation that folds the agent's steps behind one live line, a
+navigator for long chats, `/until` it passes, race two agents (one task to both, each in its own copy of the
+repository), lanes, the triage deck, before and after, review comments, spare quota, widgets in answers, several
+accounts with their limits in view, "Check with Codex" reviews, sub-agents across agents, tracked work, queued or
+steered messages, while you were away, stop all chats, pull requests with their checks, a browser and a terminal
+beside the chat, customize the look, and an Android app as a phone remote. Give your agents one calm place.
 
-## What is new for this hackathon
+## The work done for this hackathon
 
 Devpilot is based on [Sable](https://github.com/Leonxlnx/sable) (MIT), a desktop app for Claude Code and Codex. The
-repository starts with the import of that app (commit `e4eb997`, 6 Dec 2026). Everything built on Relate is new:
-the four features above, their Context panels, the 17 agent tools, the schema and migrations, the packaging of
-Relate's native library into the desktop app, the deterministic replays and the benchmarks, and this video.
+repository starts with the import of that app (commit `e4eb997`, 6 Dec 2026). The work submitted for judging is
+everything built on Relate, done after that import: the four features above, their Context panels, the 17 agent
+tools, the schema and migrations, the packaging of Relate's native library into the desktop app, the deterministic
+replays and the benchmarks, and this video.
 
 > author: confirm this paragraph. The clone available here is shallow, so the history before `e4eb997` was not
 > checked; say plainly if any of this work started before 11 Nov.
@@ -161,9 +164,10 @@ git, vitest, playwright, capacitor
 
 ## About the video
 
-Agent turns in the video are scripted: Devpilot's Demo agent and stand-ins for Claude Code and Codex, on sample
-projects and accounts. The Relate stores and searches are real, made through the app's own methods. No signed-in
-agent was used.
+Agent turns are scripted (Devpilot's Demo agent and stand-ins for Claude Code and Codex). Projects and accounts are
+samples. The Relate stores and searches are real, made through the app's own methods. No signed-in agent was used.
+The video is Devpilot's launch film and never mentions the hackathon; Relate is its main highlight, with the most
+time.
 
 Devpilot is an independent project and is not affiliated with or endorsed by Anthropic or OpenAI. Claude and
 Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.

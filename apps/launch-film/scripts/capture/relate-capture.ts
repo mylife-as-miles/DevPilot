@@ -256,6 +256,8 @@ async function launch() {
   await context.addInitScript((w) => {
     try { localStorage.setItem('sable.rail.w', String(w)); } catch { /* first paint */ }
   }, RAIL_W);
+  // tsx keeps function names with a `__name` helper; page functions that name a closure need it in the page too.
+  await context.addInitScript('window.__name = (f) => f;');
   return { browser, context };
 }
 
@@ -298,41 +300,46 @@ async function collapse(page: Page, region: string) {
 
 /** Puts the panel's scroll so `target` stands at `top` px below the panel's top edge (or as near as the scroll allows). */
 async function scrollRail(page: Page, target: Locator, top = 8, smooth = false) {
-  await target.evaluate((el, [top, smooth]) => {
+  const to = await target.evaluate((el, top) => {
     const scroller = el.closest('.rail-scroll') as HTMLElement | null;
-    if (!scroller) return;
-    const delta = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (top as number);
-    return glide(scroller, scroller.scrollTop + delta, smooth as boolean);
-    function glide(s: HTMLElement, to: number, smooth: boolean) {
-      const from = s.scrollTop;
-      if (!smooth) { s.scrollTop = to; return; }
-      return new Promise<void>((done) => {
-        const t0 = performance.now();
-        const step = (now: number) => {
-          const k = Math.min(1, (now - t0) / 520);
-          const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-          s.scrollTop = from + (to - from) * e;
-          if (k < 1) requestAnimationFrame(step); else done();
-        };
-        requestAnimationFrame(step);
-      });
-    }
-  }, [top, smooth] as const);
-  await page.waitForTimeout(250);
+    if (!scroller) return null;
+    return scroller.scrollTop + el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - top;
+  }, top);
+  if (to !== null) await glideRail(page, target, to, smooth);
 }
 
 /** Scrolls the panel so `last` ends `margin` px above the panel's lower edge, unless that would put `first` above its top. */
-async function fitRail(page: Page, first: Locator, last: Locator, margin = 12) {
+async function fitRail(page: Page, first: Locator, last: Locator, smooth = false, margin = 12) {
   const lastHandle = await last.elementHandle();
-  await first.evaluate((a, [b, margin]) => {
+  const to = await first.evaluate((a, [b, margin]) => {
     const scroller = a.closest('.rail-scroll') as HTMLElement | null;
-    if (!scroller || !b) return;
+    if (!scroller || !b) return null;
     const box = scroller.getBoundingClientRect();
-    let delta = (b as Element).getBoundingClientRect().bottom - (box.bottom - (margin as number));
+    const delta = (b as Element).getBoundingClientRect().bottom - (box.bottom - (margin as number));
     const room = a.getBoundingClientRect().top - box.top - 4;
-    if (delta > room) delta = room;
-    scroller.scrollTop += delta;
+    return scroller.scrollTop + Math.min(delta, room);
   }, [lastHandle, margin] as const);
+  if (to !== null) await glideRail(page, first, to, smooth);
+}
+
+/** Sets the panel's scroll, at once or in a 520 ms ease (for sequences: a jump reads as a cut). */
+async function glideRail(page: Page, inside: Locator, to: number, smooth: boolean) {
+  await inside.evaluate((el, [to, smooth]) => {
+    const s = el.closest('.rail-scroll') as HTMLElement;
+    const goal = Math.max(0, Math.min(to as number, s.scrollHeight - s.clientHeight));
+    const from = s.scrollTop;
+    if (!smooth || Math.abs(goal - from) < 2) { s.scrollTop = goal; return; }
+    return new Promise<void>((done) => {
+      const t0 = performance.now();
+      const step = (now: number) => {
+        const k = Math.min(1, (now - t0) / 520);
+        const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        s.scrollTop = from + (goal - from) * e;
+        if (k < 1) requestAnimationFrame(step); else done();
+      };
+      requestAnimationFrame(step);
+    });
+  }, [to, smooth] as const);
   await page.waitForTimeout(250);
 }
 
@@ -408,6 +415,7 @@ async function sequence(page: Page, name: string, about: string, act: () => Prom
   frames.sort((a, b) => a.t - b.t);
   const t0 = Math.min(start, frames[0].t);
   const length = Math.min(opts.max ?? 8, end - t0);
+  if (end - t0 > (opts.max ?? 8) + 0.05) log(`WARNING ${name}: the act ran ${(end - t0).toFixed(2)} s, cut to ${length} s`);
   const count = Math.max(1, Math.round(length * FPS));
   const dir = path.join(FOOTAGE, name);
   rmSync(dir, { recursive: true, force: true });
@@ -545,7 +553,6 @@ const turnB2: Turn = async (t) => {
 /** C1: Claude Code works on the handover task and leaves a checkpoint. */
 const turnC1: Turn = async (t) => {
   const { s } = t;
-  await knowledge(t, 'get_active_task', {});
   await s.read('src/legacy/v1.ts', readProject('src/legacy/v1.ts'));
   await edit(t, 'src/legacy/v1.ts', V1_DISCOUNT, 'Add the discount to the v1 response');
   await test(t, ALL_TESTS, 'Run all tests');
@@ -656,7 +663,7 @@ async function main() {
       if (want('relate-memory-save')) {
         await page.getByRole('combobox', { name: 'Message', exact: true }).fill(message);
         await rest(page);
-        pace.speed = 0.55;
+        pace.speed = 0.9;
         const { count } = await sequence(page, 'relate-memory-save', '', async () => {
           queueTurn(a, turnA);
           await page.keyboard.press('Enter');
@@ -745,36 +752,33 @@ async function main() {
       const details = panel.getByRole('region', { name: 'Indexed symbol details' });
       const runImpact = async (film: boolean) => {
         const wait = (ms: number) => page.waitForTimeout(film ? ms : 120);
-        await scrollRail(page, search, 120, film);
         await search.click();
-        await wait(250);
-        await search.pressSequentially('discountFor', { delay: film ? 75 : 10 });
+        await wait(150);
+        await search.pressSequentially('discountFor', { delay: film ? 55 : 10 });
         await match.waitFor();
-        await wait(700);
+        await wait(400);
         await match.click();
         await details.waitFor();
         await details.locator('.cg-signature').waitFor();
-        await wait(400);
+        await wait(250);
         await scrollRail(page, details, 4, film);
-        await wait(500);
         await details.locator('summary', { hasText: 'Explore impact' }).click();
-        await wait(450);
+        await wait(300);
         await details.locator('label', { hasText: 'Direction' }).locator('select').selectOption('incoming');
-        await wait(350);
+        await wait(200);
         await details.locator('label', { hasText: 'Depth' }).locator('select').selectOption('3');
-        await wait(350);
+        await wait(200);
         await details.getByRole('button', { name: 'Find impact' }).click();
         await details.getByRole('region', { name: 'Relationship paths' }).waitFor();
-        await wait(700);
+        await wait(350);
         await scrollRail(page, details.locator('summary', { hasText: 'Explore impact' }), 4, film);
-        await wait(300);
       };
       if (want('relate-codebase-impact')) {
         await rest(page);
         const { count } = await sequence(page, 'relate-codebase-impact', '', async () => {
           await runImpact(true);
           await page.mouse.move(REST[0], REST[1], { steps: 6 });
-        }, { lead: 400, tail: 800, max: 8 });
+        }, { lead: 300, tail: 600, max: 6 });
         addSeq('relate-codebase-impact', 'The code graph explorer: "discountFor" typed into the symbol search, the function opened (signature, linked memory), then its incoming impact traced to depth 3.', count, {
           explorer: await box(panel),
         });
@@ -853,8 +857,8 @@ async function main() {
           await page.waitForTimeout(600);
           await episode.click();
           await panel.locator('[aria-label="Failure episode details"]').waitFor();
-          await page.waitForTimeout(300);
-          await scrollRail(page, panel.locator('[aria-label="Failure episode details"]'), 4);
+          await page.waitForTimeout(500);
+          await fitRail(page, panel.locator('.ho-heading'), panel.locator('[aria-label="Failure episode details"]'), true);
           await page.mouse.move(REST[0], REST[1], { steps: 6 });
         }, { lead: 400, tail: 1200, max: 6 });
         addSeq('relate-failures-search', 'In a later Claude Code chat, a search of engineering experience for "discount" finds the failure Codex hit and fixed, and opens it.', count, {
@@ -866,7 +870,7 @@ async function main() {
       const detail = panel.locator('[aria-label="Failure episode details"]');
       await detail.waitFor();
       await page.waitForTimeout(400);
-      await scrollRail(page, detail, 4);
+      await fitRail(page, panel.locator('.ho-heading'), detail);
       await rest(page);
       if (want('relate-failures')) {
         await still(page, 'relate-failures', 'Engineering experience: a recorded failure (the discount test, its command and exit 1, observed in a Codex chat), the attempt that fixed it and the later passing run that verified it.', {
@@ -879,10 +883,12 @@ async function main() {
     // ── C: intelligent handover, Claude Code → Codex ──
     const c = await create('claude', TITLES.c);
     await app.call('handover.configure', { sessionId: c, policy: { enabled: true } });
-    await app.call('handover.editTask', { sessionId: c, edit: { action: 'start', objective: TASK.objective, requirements: TASK.requirements } });
-    await send(app, c, 'Add the discount to the v1 response the older mobile app reads.', turnC1);
+    // The first message becomes the task's objective (the app's own path); the person then adds a requirement in the panel's terms.
+    await send(app, c, `${TASK.objective}. Start with the v1 response the older mobile app reads.`, turnC1);
     await until(async () => (await app.call('handover.overview', { sessionId: c })).checkpoint, 'checkpoint');
     await sleep(1500);
+    await app.call('handover.editTask', { sessionId: c, edit: { action: 'requirement', text: TASK.requirements[0] } });
+    log('task:', JSON.stringify((await app.call('handover.overview', { sessionId: c })).task?.objective.text));
 
     await group('handover', url, async (page) => {
       await openChat(page, TITLES.c);
@@ -931,14 +937,14 @@ async function main() {
       await field.fill('Continue the mobile checkout work.');
       await rest(page);
       if (want('relate-handover-continue')) {
-        pace.speed = 0.45;
+        pace.speed = 0.6;
         const before = finished.get(c) ?? 0;
         const { count } = await sequence(page, 'relate-handover-continue', '', async () => {
           queueTurn(c, turnC2);
           await page.keyboard.press('Enter');
           await until(() => (finished.get(c) ?? 0) > before, 'turn C2', 30_000);
           await selected.getByRole('region', { name: 'Delivered context receipt' }).waitFor();
-        }, { lead: 300, tail: 1000, max: 8 });
+        }, { lead: 300, tail: 700, max: 6 });
         pace.speed = 0.12;
         addSeq('relate-handover-continue', 'Codex continues the task in the same chat after the switch: the message goes with the handover package, the panel records the delivered receipt, and Codex\'s reply lands (a test for the v1 discount, run for real).', count, {
           chat: await chatBox(page), panel: await box(selected), rail: await railBox(page),

@@ -32,11 +32,12 @@ Devpilot
 
 9
 00:00:14,800 --> 00:00:21,700
-Context, connected, with Relate by Neo4j.
+Your coding agents, in one calm place.
 
 10
 00:00:22,300 --> 00:00:30,020
-One calm place for Claude Code and Codex.
+Everything the CLIs can
+do, finally in view.
 
 11
 00:00:30,100 --> 00:00:35,570
@@ -47,12 +48,13 @@ Your agents do the work.
 Devpilot shows it.
 
 13
-00:00:40,300 --> 00:00:41,654
-One graph, shared.
+00:00:40,300 --> 00:00:43,700
+Context, connected.
 
 14
-00:00:41,734 --> 00:00:43,620
-Relate, embedded. On your machine.
+00:00:40,800 --> 00:00:43,700
+Relate by Neo4j,
+embedded. On your machine.
 
 15
 00:00:44,300 --> 00:00:47,469
@@ -110,90 +112,135 @@ Found before an agent investigates again.
 One graph. Two agents. Every account.
 
 28
-00:01:30,300 --> 00:01:31,181
-Race two agents
+00:01:30,000 --> 00:01:36,517
+Everything is included.
 
 29
-00:01:31,261 --> 00:01:32,141
-Widgets in answers
+00:01:30,500 --> 00:01:32,420
+A navigator for long chats
 
 30
-00:01:32,221 --> 00:01:33,102
-Check with Codex
+00:01:31,167 --> 00:01:33,087
+/until it passes
 
 31
-00:01:33,182 --> 00:01:34,063
-Sub-agents across agents
+00:01:31,833 --> 00:01:33,753
+Race two agents
 
 32
-00:01:34,143 --> 00:01:35,202
-Phone as a remote
+00:01:32,500 --> 00:01:34,420
+Lanes
 
 33
-00:01:35,282 --> 00:01:36,162
-Accounts and limits
-
-34
-00:01:36,242 --> 00:01:37,123
-Usage and pace
-
-35
-00:01:37,203 --> 00:01:37,906
-Review comments
-
-36
-00:01:37,986 --> 00:01:39,045
-Everything waiting, one deck
-
-37
-00:01:39,125 --> 00:01:40,183
-Until your check passes
-
-38
-00:01:40,263 --> 00:01:41,144
+00:01:33,167 --> 00:01:35,087
 Before and after
 
-39
-00:01:41,224 --> 00:01:42,283
-Lanes for parallel chats
+34
+00:01:33,833 --> 00:01:35,753
+Review comments
 
-40
-00:01:42,363 --> 00:01:43,421
-Pull requests and checks
+35
+00:01:34,500 --> 00:01:36,420
+Widgets in answers
 
-41
-00:01:43,501 --> 00:01:44,560
+36
+00:01:35,167 --> 00:01:37,087
 Browser beside the chat
 
-42
-00:01:44,640 --> 00:01:45,521
+37
+00:01:35,833 --> 00:01:37,753
 Terminal and scripts
 
+38
+00:01:36,500 --> 00:01:38,420
+Pull requests and checks
+
+39
+00:01:36,667 --> 00:01:39,850
+Sub-agents work on. You’re
+pinged when it matters.
+
+40
+00:01:37,167 --> 00:01:39,087
+Sub-agents across agents
+
+41
+00:01:37,833 --> 00:01:39,753
+Tracked work
+
+42
+00:01:38,500 --> 00:01:40,420
+Queued or steered
+
 43
-00:01:45,601 --> 00:01:46,481
-Navigate long chats
+00:01:39,167 --> 00:01:41,087
+Check with Codex
 
 44
-00:01:46,561 --> 00:01:47,620
-Restyle it by asking
+00:01:39,833 --> 00:01:41,753
+The triage deck
 
 45
+00:01:40,000 --> 00:01:43,183
+Built for chats that run all night.
+
+46
+00:01:40,500 --> 00:01:42,420
+Several accounts
+
+47
+00:01:41,167 --> 00:01:43,087
+Limits in view
+
+48
+00:01:41,833 --> 00:01:43,753
+Spare quota
+
+49
+00:01:42,500 --> 00:01:44,420
+While you were away
+
+50
+00:01:43,167 --> 00:01:46,420
+Stop all chats
+
+51
+00:01:43,333 --> 00:01:46,350
+Your whole desk, in your pocket.
+
+52
+00:01:43,833 --> 00:01:46,420
+Phone remote
+
+53
+00:01:44,500 --> 00:01:46,420
+Customize the look
+
+54
 00:01:48,300 --> 00:01:55,700
 Devpilot
 
-46
+55
 00:01:48,800 --> 00:01:55,700
-Built with Relate by Neo4j.
+Give your agents one calm place.
 
-47
+56
 00:01:49,300 --> 00:01:55,700
 github.com/mylife-as-miles/DevPilot
 
-48
-00:01:49,800 --> 00:01:54,088
-Agent turns are scripted: the Demo agent and stand-ins for
-Claude Code and Codex, on sample projects and accounts.
+57
+00:01:49,800 --> 00:01:55,700
+Free and open source.
+Built with Relate by Neo4j.
 
-49
-00:01:54,168 --> 00:01:55,620
+58
+00:01:50,300 --> 00:01:51,584
+Agent turns are scripted.
+
+59
+00:01:51,664 --> 00:01:53,438
+Projects and accounts are samples.
+
+60
+00:01:53,518 --> 00:01:55,620
 The Relate stores and searches are real.

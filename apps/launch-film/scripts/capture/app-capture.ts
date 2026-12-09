@@ -7,9 +7,10 @@
  *   main      app-home, app-type, app-send, app-turn, app-done, app-models, app-rail
  * More groups are in app-montage.ts. Writes stills and frame folders named app-... into public/footage, and app.manifest.json.
  */
+import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { freshProfile, H, openBrowser, record, Recorder, regions, sheet, sleep, startApp, still, union, W } from './rig';
-import { activeId, allowAll, evalJs, look, sampleProjects, SCALE, seedSidebar, setHome, waitIdle } from './app-lib';
+import { freshProfile, H, openBrowser, record, Recorder, regions, SCRATCH, sheet, sleep, startApp, still, union, W } from './rig';
+import { activeId, allowAll, evalJs, look, sampleProjects, SCALE, seedSidebar, setHome, waitCheck, waitIdle } from './app-lib';
 
 // ───────────────────────────── main: the film's app section ─────────────────────────────
 
@@ -59,13 +60,24 @@ async function main() {
     const stopAllow = allowAll(app.app, id);
     await sleep(3200);
     const sendTo = Date.now();
+    // The live line moves down as the turn grows: the first reading frames the early cut, the last the end.
+    let earlyRegions: Record<string, [number, number, number, number]> = {};
     let liveRegions: Record<string, [number, number, number, number]> = {};
-    for (let i = 0; i < 12; i++) {
-      await sleep(500);
-      const r = await regions(page, { timeline: '.tl-scroll', live: '.tail' });
-      if (r.live) liveRegions = r;
+    const liveSel = { timeline: '.session .tl-content', live: '.tl-work[data-live] .work-head' };
+    for (let i = 0; i < 6; i++) {
+      await sleep(400);
+      const r = await regions(page, liveSel, true);
+      if (r.live && !earlyRegions.live) earlyRegions = r;
     }
-    await waitIdle(app.app, id, 180_000);
+    const idle = waitIdle(app.app, id, 180_000);
+    let resting = false;
+    idle.then(() => (resting = true), () => (resting = true));
+    while (!resting) {
+      const r = await regions(page, liveSel, true);
+      if (r.live) liveRegions = r;
+      await sleep(300);
+    }
+    await idle;
     const turnEnd = Date.now();
     stopAllow();
     await sleep(2000);
@@ -77,7 +89,7 @@ async function main() {
     await record({ name: 'app-type', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: nType, about: `Typing "${PROMPT}" into the composer on home (Demo agent as Claude Code, relay-api).`, regions: { composer: composerTyped.composer } });
     await record({ name: 'app-send', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: nSend, about: 'The send: the signal leaves the key, home hands over to the chat, the live line says Thinking.', regions: composerTyped });
     await record({ name: 'app-turn', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: nTurn, about: 'The last 6.5 s of a live turn (Demo agent as Claude Code refactoring session expiry) and its end: the live line, checkpoints, everything gathering into the Worked line and the answer.', regions: liveRegions });
-    await record({ name: 'app-turn-early', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: nEarly, about: 'The first 8 s of the same turn after the send: thinking, the reply under the message, the first checkpoint, an edit permission card answered.', regions: liveRegions });
+    await record({ name: 'app-turn-early', kind: 'seq', w: W, h: H, scale: SCALE, fps: 30, frames: nEarly, about: 'The first 8 s of the same turn after the send: thinking, the reply under the message, the first checkpoint, the first checkpoint closing.', regions: earlyRegions });
 
     await sleep(1500);
     await look(page, 'done');
@@ -99,10 +111,55 @@ async function main() {
     await page.keyboard.press('Escape');
     await sleep(500);
 
-    // app-rail: the side panel on Changes with a diff.
-    await evalJs(page, "sable.actions.showRailTab('changes')");
+    // app-m-check: "Check with Codex" under the finished turn, the other agent's findings.
+    await page.locator('.turn-line button', { hasText: 'Check with Codex' }).first().click();
+    await sleep(1200);
+    await waitCheck(app.app, id);
+    await sleep(1800);
+    await look(page, 'check', '.tl-content', 14);
+    const check = await regions(page, { focus: '.tg .agent:has(.check-findings), .tg .agent', findings: '.check-findings' });
+    await still(page, 'app-m-check');
+    await record({ name: 'app-m-check', kind: 'still', w: W, h: H, scale: SCALE, about: 'Check with Codex: the other agent (Demo as Codex) reviewed the turn\'s changes read-only; its findings under the turn, ready for the composer.', regions: check });
+
+    // app-rail: the side panel on Changes with a diff (the Demo's edits, written to the sample project).
+    await evalJs(page, "localStorage.setItem('sable.rail.w', '520'); document.querySelector('.app').style.setProperty('--rail-w', '520px'); sable.actions.showRailTab('changes')");
+    await sleep(1200);
+    await page.locator('.ch-row').first().click();
     await sleep(1500);
     await look(page, 'rail');
+    const rail = await regions(page, { rail: 'aside.app-rail', diff: 'aside.app-rail .dv' });
+    await still(page, 'app-rail');
+    await record({ name: 'app-rail', kind: 'still', w: W, h: H, scale: SCALE, about: 'The side panel on Changes: the two files the turn changed in relay-api, src/auth/middleware.ts open on its diff.', regions: rail });
+
+    // app-m-review: two comments on diff lines, gathered in the review bar above the composer.
+    const comment = async (i: number, j: number, text: string) => {
+      const g1 = page.locator(`aside.app-rail .dv-row[data-i="${i}"] .dv-gutter`).first();
+      const g2 = page.locator(`aside.app-rail .dv-row[data-i="${j}"] .dv-gutter`).first();
+      const b1 = await g1.boundingBox();
+      const b2 = await g2.boundingBox();
+      if (!b1 || !b2) throw new Error(`no diff row ${i} or ${j}`);
+      await page.mouse.move(b1.x + b1.width / 2, b1.y + b1.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2, { steps: 4 });
+      await page.mouse.up();
+      await sleep(500);
+      await page.locator('.rv-field').first().fill(text);
+      await sleep(200);
+      await page.locator('.rv-submit').first().click();
+      await sleep(700);
+    };
+    const rows = (await evalJs(page, "return [...document.querySelectorAll('aside.app-rail .dv-row')].map((r) => [r.dataset.i, r.className, r.textContent.slice(0, 60)])")) as [string, string, string][];
+    writeFileSync(path.join(SCRATCH, 'look', 'diff-rows.json'), JSON.stringify(rows, null, 1));
+    const added = rows.filter((r) => /add|ins/.test(r[1]));
+    const removed = rows.filter((r) => /del|rem/.test(r[1]));
+    await comment(Number((removed[0] ?? rows[3])[0]), Number((removed[1] ?? removed[0] ?? rows[3])[0]), 'Keep the 401 body the same shape as before, clients parse it.');
+    await comment(Number((added.at(-1) ?? rows[8])[0]), Number((added.at(-1) ?? rows[8])[0]), 'Name the reason in the log line too.');
+    await sleep(1000);
+    await look(page, 'review');
+    const review = await regions(page, { diff: 'aside.app-rail .dv', bar: '.us-slot .us, .us-slot', comments: 'aside.app-rail .rv-note' });
+    review.focus = union(review.diff, review.bar);
+    await still(page, 'app-m-review');
+    await record({ name: 'app-m-review', kind: 'still', w: W, h: H, scale: SCALE, about: 'Review comments: two comments on lines of the diff in the Changes tab, gathered in the review bar above the composer, to go as one message.', regions: review });
     console.log('errors', s.errors.slice(0, 8));
     await s.browser.close();
   } finally {
@@ -118,6 +175,5 @@ for (const g of which.length ? which : ['main']) {
   await groups[g]();
   console.log(`[${g}] ${((Date.now() - t) / 1000).toFixed(0)} s`);
 }
-for (const n of ['app-home', 'app-type', 'app-send', 'app-turn', 'app-done']) sheet(n);
-void union;
+for (const n of ['app-home', 'app-type', 'app-send', 'app-turn', 'app-turn-early', 'app-done', 'app-models', 'app-rail', 'app-m-check', 'app-m-review']) sheet(n);
 process.exit(0);

@@ -50,6 +50,30 @@ and https://neo4j.com/?p=437988 (Neo4j's event page, 11 Nov 2026).
 | Building on an existing project is allowed "as long as the work you submit for judging is new" | announcement | ok. Devpilot is based on Sable: the publish texts say what is new |
 | Where the video must be hosted (YouTube, Vimeo) and whether it must be public | not found in an official source | unconfirmed: check the Rules tab on relate.devpost.com when signed in |
 
+## The website's lines
+
+The launch beats take the website's own words (`apps/landing/index.html`, `apps/landing/src/content.ts`, at this
+checkout). The website's own rule (`content.ts` lines 1 to 4) is that its lists say only what Devpilot does today,
+from the README and CLAUDE.md; each line below is checked again against those.
+
+| Website line | Where on the site | Behind it |
+| --- | --- | --- |
+| "Your coding agents, in one calm place." | `index.html` line 53, the h1 | README line 3: "gives them one calm place to work" |
+| "Everything the CLIs can do, finally in view." | line 95, the features' h2 | README line 3 (a conversation that shows what the agent is doing, a side panel with changes, files, browser, terminal, sub-agents); README lines 59 to 77 |
+| "Sub-agents work on. You're pinged when it matters." | line 109 | README line 62 (sub-agents keep working after a turn ends); README line 29 (a notification when a turn finishes or needs you); CLAUDE.md line 122 ("This chat needs you") |
+| "Built for chats that run all night." | line 154 | README line 77 (long chats stay fast); CLAUDE.md line 334 (0.2.67: "he runs long autonomous nights") |
+| "$0. No account. No markup." | line 208 | README line 3 ("no model or account of its own"); README line 208 (MIT); `content.ts` lines 67 and 71 (no markup, no credits; free and open source under MIT, no account to create) |
+| "Everything is included." | line 262, h3 over the tiles | `index.html` line 263 ("No tiers and no trial"); README line 208 (MIT) |
+| "Your whole desk, in your pocket." | line 292 | README line 29 (the phone follows and steers your chats) |
+| "Give your agents one calm place." | line 317, the last h2 | README line 3 |
+| "Free and open source." | line 318 | README line 208 (MIT); `content.ts` line 71 |
+| Feature names: "A navigator for long chats", "/until it passes", "Race two agents", "Lanes", "The triage deck", "Before and after", "Review comments", "Spare quota" | `content.ts` lines 15 to 22 (`FEATURES`) | per montage row below |
+| Tile names: "Phone remote", "Several accounts", "Limits in view", "Widgets in answers", "Customize the look" | `content.ts` lines 107 to 116 (`TILES`) | per montage row below |
+| Release names: "While you were away", "Stop all chats", "Queued or steered", "Tracked work" | `content.ts` lines 35, 36, 45, 46 (`CHANGELOG`) | per montage row below |
+
+No line frames Relate, or anything else, as new: no "new", "now with", "introducing" or "latest" (the author, 9 Dec:
+Relate is a feature like the rest and the film's main highlight). The film never mentions the hackathon.
+
 ## The film's captions
 
 | Copy id | Claim | Source | Status |
@@ -58,11 +82,11 @@ and https://neo4j.com/?p=437988 (Neo4j's event page, 11 Nov 2026).
 | open.2 | A new chat starts without what earlier chats learned | DEMO.md line 13: "The disabled comparison yields zero memory context"; README line 41 (memory exists "so a fresh conversation can retrieve relevant constraints even after Devpilot restarts") | careful: framing of the problem without Devpilot's memory; an agent's own instruction files are not counted |
 | open.3a to 3c | An agent's work holds decisions, the files they touch, failed tests | SCHEMA.md lines 7 to 20 (Memory, File, Task, Evidence); FAILURE-LEARNING.md line 3 | ok |
 | open.5 | Connected, those things reach a new chat | SCHEMA.md line 41: "A request naming only a file can reach a decision through a task that modified the file" | ok |
-| title.2 | Devpilot connects context with Relate by Neo4j | README lines 39 to 51; ARCHITECTURE.md | ok |
-| app.1 | One calm place for Claude Code and Codex | README line 3: "gives them one calm place to work" | ok (OpenCode too where installed; not mentioned, not denied) |
+| title.2 | "Your coding agents, in one calm place." (the website's h1) | README line 3: "gives them one calm place to work"; `index.html` line 53 | ok |
+| app.1 | "Everything the CLIs can do, finally in view." (the website's h2) | README line 3: Devpilot runs the agents' own CLIs and shows what they do (a conversation that shows what the agent is doing, changes, files, a browser, a terminal, sub-agents); README line 59: messages, thinking, commands, edits with diffs, searches, sub-agents and workflows, MCP tools, plans and todos in one timeline; `index.html` line 95 | careful: a launch line, not a feature-by-feature promise; the app shows what the CLIs report, which is the claim |
 | app.2, app.3 | Your agents do the work. Devpilot shows it. | README line 3, verbatim | ok |
-| relate.1 | "One graph, shared": Claude Code and Codex share one graph | README line 41: "share local knowledge across Claude Code, Codex and their accounts"; ARCHITECTURE.md line 28: "The active project-wide graph is shared by all opted-in local agents and accounts" | careful: one graph per project, after the project opts in (SECURITY.md line 3: "Memory is off for new projects") |
-| relate.2 | Relate, embedded, on your machine | see Relate above; ARCHITECTURE.md line 32: stores live under the app's data folder | ok |
+| relate.1 | "Context, connected.": the theme as Devpilot's project intelligence does it, decisions and conventions connected to tasks, files and evidence | README line 41: "RelateDB connects decisions and conventions to tasks, files and evidence"; SCHEMA.md line 41; the theme's wording from Neo4j's announcement (above) | ok. It echoes open.5 "Unless they are connected." The shared graph is said by graph.1 |
+| relate.2 | Relate by Neo4j, embedded, on your machine | see Relate above (embedded, in-process, no server); README line 45 ("real local RelateDB"); ARCHITECTURE.md line 32: stores live under the app's data folder | ok. "Embedded", never "inside the window": the graph runs in an owner process of its own (ARCHITECTURE.md line 34) |
 | memory.2 | Claude Code records a decision linked to `checkout.ts` | DEMO.md walkthrough step 2: "Ask it to record the architectural decision through its project memory tool and cite `checkout.ts`"; README line 41: "connects decisions and conventions to tasks, files and evidence" | ok (in the footage the agent's turn is a scripted replay: see end.notice) |
 | memory.3 | After a restart, a new Codex chat receives it | DEMO.md steps 3 and 4: "Quit and restart Devpilot. Start a fresh Codex conversation… The Context panel shows the memories delivered"; README line 41 | ok. Draft said "finds it": delivery is automatic, so "receives" |
 | codebase.1 | (a question) "What depends on this function?" | CODEBASE.md line 9: "Analyze impact traces incoming and outgoing relationships" | ok |
@@ -77,22 +101,32 @@ and https://neo4j.com/?p=437988 (Neo4j's event page, 11 Nov 2026).
 | montage.widget | Agents can answer with widgets (charts, diagrams, forms) in the answer | README line 25 (`show_widget`) | ok |
 | montage.check | "Check with Codex" has the other agent review a turn's changes | README line 21; CLAUDE.md line 112 | ok |
 | montage.subagents | Each agent can hand a task to the other as a sub-agent | README line 21; CLAUDE.md line 33 | ok |
-| montage.phone | An Android app follows and steers chats | README line 29 | ok |
-| montage.accounts | Several accounts per agent, their limits in view | README line 31 | ok (Demo accounts in the footage are made up: CLAUDE.md line 357) |
-| montage.usage | Plan windows, their resets and whether you are on pace | README line 35 | ok |
+| montage.phone | "Phone remote" (website tile): an Android app follows and steers chats | README line 29 ("Your phone as a remote"); `content.ts` line 107 | ok |
+| montage.accounts | "Several accounts" (website tile): several accounts per agent, the chat continues on the next at a limit | README line 31 ("Several accounts per agent, and their limits in view"); `content.ts` line 108 | ok (Demo accounts in the footage are made up: CLAUDE.md line 357) |
+| montage.usage | "Limits in view" (website tile): each account's plan windows, their resets and the pace | README line 31 ("their limits in view"), line 35 (Settings › Usage); `content.ts` line 109 | ok |
 | montage.review | Review comments on diffs, sent as one review | README line 55; CLAUDE.md line 46 | ok |
-| montage.triage | One deck of every permission and question waiting | README line 65; CLAUDE.md line 35 | ok |
-| montage.until | `/until <check>`: the agent keeps going until the check passes | README line 66; CLAUDE.md line 37 | ok (within rounds and a usage budget) |
+| montage.triage | "The triage deck" (website feature): every permission and question waiting across chats | README line 65; CLAUDE.md line 35; `content.ts` line 19 | ok |
+| montage.until | "/until it passes" (website feature): the agent keeps going until the check passes | README line 66; CLAUDE.md line 37; `content.ts` line 16 | ok (within rounds and a usage budget) |
 | montage.compare | A page captured before and after a turn, compare slider | README line 67; CLAUDE.md line 36 | ok |
-| montage.lanes | A chat started where another works gets its own worktree and branch | README line 68; CLAUDE.md line 38 | ok (optional) |
+| montage.lanes | "Lanes" (website feature): a chat started where another works gets its own worktree and branch | README line 68; CLAUDE.md line 38; `content.ts` line 18 | ok (optional) |
 | montage.pulls | Pull requests from the Changes tab, with their checks | README line 73 | ok |
 | montage.browser | A browser with tabs next to the conversation | README line 72 | ok |
 | montage.terminal | Project scripts in the Terminal tab | README line 64 | ok |
-| montage.navigator | A navigator for long conversations | README line 60; CLAUDE.md line 60 | ok |
-| montage.customize | Ask an agent to restyle Devpilot (`/customize`) | README line 63 | ok |
-| end.2 | Built with Relate by Neo4j | README lines 39 to 51; root `package.json` line 193 | ok. Draft said "Built on": the project intelligence is built on Relate, the app as a whole is not |
+| montage.navigator | "A navigator for long chats" (website feature) | README line 60; CLAUDE.md line 60; `content.ts` line 15 | ok. Five words, one over the montage's four, kept as the website names it |
+| montage.customize | "Customize the look" (website tile): ask an agent to restyle Devpilot (`/customize`) | README line 63; `content.ts` line 116 | ok |
+| montage.spare | "Spare quota" (website feature): `/spare` holds a message until an account has weekly quota that would expire unused | README line 31 ("Spare quota that would expire unused can run queued work (`/spare`)"); CLAUDE.md line 41 (Spare); `content.ts` line 22 | ok |
+| montage.away | "While you were away": after a long absence one card on home says what finished, what changed and what waits | CLAUDE.md line 335 (0.2.67); `index.html` line 112; `content.ts` line 35 | ok |
+| montage.stopall | "Stop all chats": one command stops every running turn and its background work; each chat can resume | CLAUDE.md line 336 (0.2.67); `content.ts` line 36 | ok (servers keep running) |
+| montage.tracked | "Tracked work": builds and test runs an agent starts outside its own tools show as work | CLAUDE.md lines 201 and 202 (0.2.41, `track_work`); `content.ts` line 46 | ok (Claude Code and Codex, not OpenCode) |
+| montage.steer | "Queued or steered": a message sent mid-turn is queued for the next turn or steered into this one | README line 70 ("queueing and steering"); CLAUDE.md line 232 (0.2.45); `content.ts` line 45 | ok |
+| montage.ch1 | "Everything is included." (website h3) | `index.html` lines 262 and 263; README line 208 (MIT) | ok. Taken because app.1 uses the features' h2 |
+| montage.ch2 | "Sub-agents work on. You're pinged when it matters." (website h2) | see The website's lines | ok |
+| montage.ch3 | "Built for chats that run all night." (website h2) | see The website's lines | ok |
+| montage.ch4 | "Your whole desk, in your pocket." (website h2) | see The website's lines | ok |
+| end.2 | "Give your agents one calm place." (the website's last h2) | README line 3; `index.html` line 317 | ok |
 | end.3 | The code is at github.com/mylife-as-miles/DevPilot | `gh api repos/mylife-as-miles/DevPilot`: `"private": false`, `"visibility": "public"`, license MIT (checked 9 Dec 2026) | ok |
-| end.notice | Agent turns are scripted (the Demo agent, and controlled stand-ins for Claude Code and Codex) on sample projects and accounts; the Relate stores and searches are real | DECISIONS.md "Footage"; SHOTS.md ("Demo agent or the smokes' controlled provider", "real RelateDB stores written through the app's own RPC methods"); TEAM.md "No real agents"; CLAUDE.md line 357 (Demo accounts are made-up people with made-up limits) | ok if the captures keep to SHOTS.md. Capture agents: say so in your notes if any shot breaks it |
+| end.4 | Free and open source; built with Relate by Neo4j | free and open source: README line 208 (MIT), `index.html` lines 208 and 318, `content.ts` line 71; Relate: README lines 39 to 51, root `package.json` line 193 | ok. "Built with", not "Built on": the project intelligence is built with Relate, the app as a whole is based on Sable (README line 206) |
+| end.notice | "Agent turns are scripted. Projects and accounts are samples. The Relate stores and searches are real." Every agent turn on screen, whether the Demo agent's or a controlled stand-in for Claude Code or Codex, is scripted | DECISIONS.md "Footage"; SHOTS.md ("Demo agent or the smokes' controlled provider", "real RelateDB stores written through the app's own RPC methods"); TEAM.md "No real agents"; CLAUDE.md line 357 (Demo accounts are made-up people with made-up limits) | ok if the captures keep to SHOTS.md. Capture agents: say so in your notes if any shot breaks it |
 
 ## The publish texts (beyond the captions)
 
@@ -100,6 +134,10 @@ and https://neo4j.com/?p=437988 (Neo4j's event page, 11 Nov 2026).
 | --- | --- |
 | Devpilot runs the Claude Code and Codex CLIs you have installed and signed in, and OpenCode where installed; it has no model or account of its own | README line 3 |
 | Devpilot is based on Sable (MIT) | README line 206; repository license MIT |
+| Free and open source under MIT, no account to create, no markup | README line 208; `content.ts` lines 67 and 71; `index.html` lines 208 and 318 |
+| It runs on the plans you already pay for | `index.html` line 119; `content.ts` line 67; README line 118 (the agents' own sign-in) |
+| Windows and Linux today; macOS is experimental; this is a preview, the Windows installer unsigned | `index.html` lines 147 and 328; `content.ts` lines 75 and 79 |
+| The features Devpilot has from Sable came with the import (`shared/away.ts`, `server/core/track.ts`, `QueueTray.tsx` first appear in `e4eb997`) | `git log` on those files |
 | The project intelligence starts from commit `e4eb997`, the import of the existing app, on 6 Dec 2026 | IMPLEMENTATION.md line 5; `git log` (the clone is shallow: the author should confirm the history before the import) |
 | Memory is off for new projects; the project opts in before capture or retrieval | SECURITY.md line 3; README line 43 |
 | Search by category or agent, inspect the source, confirm, correct, archive, delete | README line 43 |
@@ -136,6 +174,12 @@ and https://neo4j.com/?p=437988 (Neo4j's event page, 11 Nov 2026).
 | memory.3 | "Codex finds it." | the memory is delivered, not searched for | "Codex receives it." |
 | codebase.3 | "the test it affects" | the graph reports a likely association, not an effect | "the related tests" |
 | graph.1 | "Every agent." | OpenCode gets bounded context, not the graph's tools | "Two agents." |
-| end.2 | "Built on Relate by Neo4j." | the app is based on Sable; its intelligence is built with Relate | "Built with Relate by Neo4j." |
+| end.2 | "Built on Relate by Neo4j." | the app is based on Sable; its intelligence is built with Relate | "Built with Relate by Neo4j.", now on end.4 |
+| title.2 | "Context, connected, with Relate by Neo4j." | the film is first Devpilot's launch: the title takes the website's h1 | "Your coding agents, in one calm place."; the theme moved to relate.1 |
+| app.1 | "One calm place for Claude Code and Codex." | "one calm place" is now title.2 and end.2; a third time was too many | the website's "Everything the CLIs can do, finally in view." |
+| relate.1 | "One graph, shared." | the bridge carries the theme | "Context, connected." (the shared graph stays in graph.1) |
+| montage labels | "Phone as a remote", "Accounts and limits", "Usage and pace", "Everything waiting, one deck", "Until your check passes", "Lanes for parallel chats", "Navigate long chats", "Restyle it by asking" | the website's names lead where it has one | "Phone remote", "Several accounts", "Limits in view", "The triage deck", "/until it passes", "Lanes", "A navigator for long chats", "Customize the look" |
+| end.notice | 26 words naming the Demo agent and the stand-ins for Claude Code and Codex | needed 7.1 s, the card holds it about 5 s | 16 words: "Agent turns are scripted" covers every turn, the Demo's and the stand-ins' alike |
+| everywhere | "new", "now with", "introducing", "latest" about Relate or the app | the author: Relate is a feature like the rest, the film's main highlight, never announced as new | never said |
 | everywhere | token savings, faster or better coding | the docs say no live token or task comparison was measured (DEMO.md line 13, HANDOVER.md line 95) | never claimed |
 | publish texts | anything about signed-in Claude Code or Codex runs of the intelligence features | unverified (TESTING.md line 23) | said as a limitation |

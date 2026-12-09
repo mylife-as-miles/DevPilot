@@ -1,10 +1,11 @@
 /**
  * end (108–116 s), owned by scenes-story.
  *
- * The ring has folded into the centre; on 108.0 the mark lights there cell by cell, lifts, and the
- * end card stands: Devpilot, "Built on Relate by Neo4j.", the address, and the honest notice about
- * the Demo agent and sample projects, held from 111.25 to the last frame (4.75 s). The field glows
- * low under it and the card holds while the music resolves; only the light dims at the very end.
+ * The wall and the ring have folded into the centre; on 108.0 the mark lights there cell by cell,
+ * lifts, and the card stands: Devpilot, the website's last line ("Give your agents one calm place."),
+ * free and open source on Relate by Neo4j (end.4), and the address, up from 110.8 (4.7 s before the
+ * ink). The honest notice is fine print at the foot from 108.3 to the end, 24 px in ivory at 60%.
+ * The last half second goes to ink.
  */
 import { ease, key, seg } from '@devpilot/cines';
 import { el, type SceneCtx } from '../stage';
@@ -21,8 +22,8 @@ export function build(s: SceneCtx) {
   const field = fieldLayer(s.root);
   fieldShade(s.root);
   film.on((t) => {
-    const o = key(t, [[END.build, 0.3], [END.build + 1.6, 0.92, 'outCubic'], [END.dim[0], 0.92], [END.dim[1], 0.55]]);
-    const sc = key(t, [[END.build, 1.06], [END.dim[1], 1, 'outCubic']]);
+    const o = key(t, [[END.build, 0.3], [END.build + 1.6, 0.9, 'outCubic'], [END.ink[0], 0.8]]);
+    const sc = key(t, [[END.build, 1.06], [END.ink[1], 1, 'outCubic']]);
     field.style.opacity = o.toFixed(3);
     field.style.transform = `scale(${sc.toFixed(4)})`;
   });
@@ -40,13 +41,19 @@ export function build(s: SceneCtx) {
 
   const name = storyCap('end.1', s.root, 960, END.name.y, { cls: 'name' });
   capKeys(film, name, END.name.at, Infinity, { stagger: 0, rise: 20, resolve: 0.24, cell: 4 });
-  const built = storyCap('end.2', s.root, 960, END.built.y, { cls: 'line' });
-  capKeys(film, built, END.built.at, Infinity, { stagger: 0.08, rise: 12 });
+  const line = storyCap('end.2', s.root, 960, END.line.y, { cls: 'line' });
+  capKeys(film, line, END.line.at, Infinity, { stagger: 0.07, rise: 12 });
+  const free = storyCap('end.4', s.root, 960, END.free.y, { cls: 'free' });
+  capKeys(film, free, END.free.at, Infinity, { stagger: 0.05, rise: 10 });
   const url = storyCap('end.3', s.root, 960, END.url.y, { cls: 'url' });
   capKeys(film, url, END.url.at, Infinity, { stagger: 0.04, rise: 10 });
-  // the notice: two lines, centred, held to the end
-  const notice = storyCap('end.notice', s.root, 960, END.notice.y, { cls: 'notice' });
-  capKeys(film, notice, END.notice.at, Infinity, { stagger: 0.03, rise: 8, resolve: 0.16 });
+  // the notice: fine print at the foot, with the card from its start
+  const notice = storyCap('end.notice', s.root, 960, END.notice.y, { cls: 'fine' });
+  capKeys(film, notice, END.notice.at, Infinity, { stagger: 0.012, rise: 6, resolve: 0.16, cell: 2 });
 
   grain(film, s.root, 'ink', 0.08, 21);
+
+  // the last half second goes to ink, over everything
+  const ink = el('div', 's-ink', s.root);
+  film.el(ink, { opacity: [[END.ink[0], 0], [END.ink[1], 1, 'inOutCubic']] });
 }

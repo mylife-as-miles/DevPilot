@@ -335,7 +335,7 @@ def saw_pluck(freqs, dur, vel=1.0, seed=0, cut0=5200.0, cut1=500.0, tau=0.09, q=
     return fade(x, 0.0005, 0.02)
 
 
-def pad(midis, dur, seed=0, cutoff=1800.0, detune=0.11, voices=3, attack=0.35, release=0.6, cut_curve=None):
+def pad(midis, dur, seed=0, cutoff=1800.0, detune=0.11, voices=4, attack=0.35, release=0.6, cut_curve=None):
     """a warm detuned-saw pad over a chord, stereo; cutoff is constant or follows cut_curve (Hz per sample)"""
     L = n(dur + release)
     rng = np.random.default_rng(seed)
@@ -419,6 +419,18 @@ def pingpong(x, delay, fb=0.38, taps=6, lp=3800.0):
         side = np.zeros(len(x))
         side[k * d:] = rep[: len(x) - k * d]
         out[:, k % 2] += side
+    return out
+
+
+def chorus(x, mix=0.45, base_ms=(7.5, 11.0), depth_ms=1.4, rate=(0.43, 0.61), hp=220.0):
+    """a stereo chorus: the mono sum through two slowly moving delays, one per side, added to the dry signal; only
+    above `hp`, so the low end stays in the middle. Its point here is width: the two sides differ."""
+    mono = biquad(x.mean(1), 'hp', hp)
+    t = np.arange(len(x)) / SR
+    out = x.copy()
+    for c in range(2):
+        d = (base_ms[c] + depth_ms * np.sin(2 * np.pi * rate[c] * t + c * 1.7)) / 1000.0
+        out[:, c] += mix * np.interp(t - d, t, mono, left=0.0)
     return out
 
 

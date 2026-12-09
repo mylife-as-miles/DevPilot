@@ -16,8 +16,11 @@
  * A line with no entry is placed in its section (the part of its id before the dot): the section's lines keep the
  * order of copy.json, lines with entries stay where they are, and the others share the time between their
  * neighbours (or the section's edges) in proportion to the time each needs to be read, 0.25 s a word plus 0.6 s.
- * The title and the end are cards: their lines stand together, so there each line comes 0.5 s after the one before
- * and stays to the section's end (the cues overlap, as the words do on screen).
+ * The title, the bridge into Relate and the end are cards: their lines stand together, so there each line comes 0.5 s
+ * after the one before and stays to the section's end (the cues overlap, as the words do on screen).
+ * The montage's names stand two or three at a time (three lanes, each name up until the third name after it comes),
+ * in the scene's own order when `src/kit/story-plan.ts` lists its chapters (read only), else in the chapters of
+ * design/notes-copy.md; each chapter heading stands from a beat before its first name to the next chapter.
  * Every caption time is therefore approximate until the scenes have landed.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -43,10 +46,21 @@ const LEAD = 0.3; // a section's first line comes this long after the section st
 const TAIL = 0.3; // and its last line ends this long before the section ends
 const GAP = 0.08; // between two cues
 /** sections that are cards: their lines stand together, each from a little after the last, to the section's end */
-const CARD = new Set(['title', 'end']);
+const CARD = new Set(['title', 'relate', 'end']);
 const STAGGER = 0.5;
 const LINE = 42; // characters per subtitle line
 const MAX_HOLD = 2.5; // a synced cue with no end stays at most its reading time plus this
+/** the montage's chapters as design/notes-copy.md groups them; the scene's own list wins when it can be read */
+const CHAPTERS = [
+  ['montage.ch1', ['navigator', 'until', 'race', 'lanes', 'compare', 'review', 'widget', 'browser', 'terminal', 'pulls', 'customize']],
+  ['montage.ch2', ['subagents', 'tracked', 'steer', 'check', 'triage']],
+  ['montage.ch3', ['accounts', 'usage', 'spare', 'away', 'stopall']],
+  ['montage.ch4', ['phone']],
+];
+const LANES = 3; // montage names on screen at once
+const M_FIRST = 0.5; // the first name, after the montage starts
+const M_WALL = 1.5; // the names end this long before the montage ends (the wall and the fold)
+const M_LAST = 2.0; // the last name holds this long before the wall
 
 const words = (text) => text.trim().split(/\s+/).filter(Boolean).length;
 /** reading time of a line in seconds; an address reads like three words */
@@ -87,6 +101,56 @@ for (const file of ['sync-story.json', 'sync-relate.json']) {
   }
 }
 
+// ---- the montage ----------------------------------------------------------------------------------------------
+function montageGroups() {
+  let groups = CHAPTERS.map(([ch, f]) => ({ ch, ids: f.map((x) => `montage.${x}`) }));
+  const plan = resolve(root, 'src/kit/story-plan.ts');
+  if (existsSync(plan)) {
+    const src = readFileSync(plan, 'utf8');
+    const found = [...src.matchAll(/\{\s*id:\s*'(montage\.ch\d+)',\s*features:\s*\[([^\]]*)\]/g)].map((m) => ({
+      ch: m[1],
+      ids: [...m[2].matchAll(/'([a-z0-9]+)'/g)].map((x) => `montage.${x[1]}`),
+    }));
+    if (found.length) groups = found;
+  }
+  groups = groups.map((g) => ({ ch: copy[g.ch] ? g.ch : null, ids: g.ids.filter((id) => copy[id]) }));
+  const listed = new Set(groups.flatMap((g) => g.ids));
+  const rest = Object.keys(copy).filter((id) => sectionOf(id) === 'montage' && !/^montage\.ch\d+$/.test(id) && !listed.has(id));
+  if (rest.length) groups.push({ ch: null, ids: rest });
+  return groups;
+}
+/** places every montage line that has no sync entry: names in lanes, chapter headings over their chapter */
+function placeMontage(s, slot) {
+  const by = new Map(slot.map((x) => [x.id, x]));
+  const groups = montageGroups();
+  const order = groups.flatMap((g) => g.ids);
+  const n = order.length;
+  const wall = s.t1 - M_WALL;
+  const first = s.t0 + M_FIRST;
+  const step = n > 1 ? (wall - M_LAST - first) / (n - 1) : 0;
+  const at = order.map((_, i) => first + i * step);
+  order.forEach((id, i) => {
+    const x = by.get(id);
+    if (x.t0 != null) return;
+    x.t0 = at[i];
+    x.t1 = (i + LANES < n ? at[i + LANES] : wall) - GAP;
+    x.placed = true;
+  });
+  let k = 0;
+  const ins = groups.map((g) => {
+    const t = at[k] - 0.5;
+    k += g.ids.length;
+    return Math.max(s.t0, t);
+  });
+  groups.forEach((g, i) => {
+    const x = g.ch && by.get(g.ch);
+    if (!x || x.t0 != null) return;
+    x.t0 = ins[i];
+    x.t1 = (i + 1 < groups.length ? ins[i + 1] : wall) - 0.15;
+    x.placed = true;
+  });
+}
+
 // ---- placing ------------------------------------------------------------------------------------------------
 const cues = [];
 const warnings = [];
@@ -103,6 +167,7 @@ for (const s of timeline.sections) {
       if (x.t1 == null) x.t1 = s.t1 - TAIL;
     });
   }
+  if (s.id === 'montage') placeMontage(s, slot);
   // unsynced runs share the time between their anchors
   let i = 0;
   while (i < slot.length) {
@@ -201,13 +266,13 @@ if (args.has('--check')) {
 if (args.has('--chapters')) {
   // YouTube: the first at 0:00, at least three, each at least 10 s; short sections join the one before or after.
   const groups = [
-    { from: 'open', title: 'Where context gets lost' },
-    { from: 'app', title: 'Claude Code and Codex in one place' },
-    { from: 'relate', title: 'Project memory on Relate' },
+    { from: 'open', title: 'Context, scattered' },
+    { from: 'app', title: 'Your coding agents, in one calm place' },
+    { from: 'relate', title: 'Project memory on Relate by Neo4j' },
     { from: 'codebase', title: 'Codebase graph' },
     { from: 'handover', title: 'Intelligent handover' },
     { from: 'failures', title: 'Learning from failures, one graph' },
-    { from: 'montage', title: 'Everything else' },
+    { from: 'montage', title: 'Everything else in Devpilot' },
   ];
   const at = (id) => timeline.sections.find((s) => s.id === id)?.t0;
   const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;

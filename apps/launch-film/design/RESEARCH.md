@@ -1,6 +1,7 @@
 # Research: what the video must do
 
-Short and practical. Sources were read on 9 Dec 2026. Devpost refuses automated reads of relate.devpost.com (HTTP
+Short and practical. The film is first Devpilot's launch film; the same cut is its hackathon demo, which is why the
+hackathon's rules are here and never in the film. Sources were read on 9 Dec 2026. Devpost refuses automated reads of relate.devpost.com (HTTP
 403), so what Relate's own rules say comes from Neo4j's announcement; the Rules tab must be read once by hand.
 
 ## What the Relate hackathon asks
@@ -61,20 +62,20 @@ From Neo4j's announcement ([neo4j.com, 11 Nov 2026][announce]) and its event pag
 
 ## What to change
 
-1. **Say what Devpilot is by 0:22 at the latest.** Today the open is 14 s of abstract dots and the product appears
-   at 0:22. Keep the open, but let the graph that folds into the mark carry the real labels (`checkout.ts`, a
-   decision, a failed test, Claude Code, Codex), and keep `title.2` on screen long enough to read (2.1 s).
+1. **Say what Devpilot is by 0:22 at the latest.** Done in the revision of 9 Dec: the title says it at 0:18 in the
+   website's own words ("Your coding agents, in one calm place.", 2.35 s to read). Let the graph that folds into
+   the mark carry the real labels (`checkout.ts`, a decision, a failed test, Claude Code, Codex).
 2. **Show the graph doing the work, once, in its own words.** In the memory or graph scene, draw the path the real
    query follows: `File` ← `MODIFIED` ← `Task` → `PRODUCED_MEMORY` → `Memory` (SCHEMA.md lines 28 to 39), with a few
    lines of the real Cypher in Geist Mono beside it for 2 s. This is "the graph as the intelligence" and "shows
    thinking", in a form a Neo4j judge recognises. Never invent a query: copy it from the docs.
 3. **Hold provenance long enough to read.** The memory detail (session, agent, time, file) and the handover receipt
    are the audit trail judges praise; give each a zoom and about 1.5 s.
-4. **Trim the montage to about 12 features.** 17 labels in 18 s leave about 1 s each, and the labels need 1.1 to
-   1.6 s to read (24 s in all). Suggested cut: usage (accounts covers limits), review, lanes (race shows worktrees),
-   terminal, navigator. Or keep 17 and let each label hold across two cuts.
-5. **The end card needs 7.1 s for the notice.** Put the notice on screen from 108.3 s with the rest of the card;
-   keep the GitHub address on screen at least 3 s.
+4. **Let each montage name hold about 2 s.** Superseded by the revision of 9 Dec: the montage now covers what the
+   website lists, 22 features in 18 s, two or three names on screen at a time so each holds about 2.2 s (the names
+   need 0.85 to 1.85 s), grouped under four of the website's headings.
+5. **The end card's notice.** Now 16 words, 4.6 s to read; the plan puts it up at 110.75 s, 5.25 s before the end.
+   Keep the GitHub address on screen at least 3 s.
 6. **Captions large enough for Devpost's embed.** The video plays in a page column, smaller than full screen: check a
    still at 960 px wide that every caption still reads.
 7. **Upload early.** Uploads and processing can take hours ([Biggin, DEV][devpost-tips]); upload a day before the
