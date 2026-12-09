@@ -44,6 +44,7 @@ export function relateCaption(s: SceneCtx, id: string, o: CaptionOpts) {
   const w = say(id).length * px * 0.52;
   const r = [o.align === 'center' ? o.x - w / 2 : o.x, o.y, w, px * 1.3] as const;
   occlude((t) => (t < o.at || t > out + 0.2 ? null : { r, a: seg(t, o.at, o.at + 0.3) * (1 - seg(t, out - 0.3, out + 0.2)) }));
-  sync(o.at, 'caption', say(id));
+  // the copy id and the end, as sync-story.json has them, so the captions file follows the picture
+  sync(o.at, 'caption', id, out);
   return { ...c, at: o.at, out };
 }

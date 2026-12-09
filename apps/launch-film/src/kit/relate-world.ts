@@ -466,6 +466,8 @@ export function buildWorld(g: Graph) {
   g.steady = STEADY;
   g.focus = focus;
   g.labelZoom = 0.64;
+  // labels at 1.25: a 20 px label reads 25 px at 1080p, about 12 px on a phone or in a Devpost embed
+  g.labelScale = 1.25;
   return g;
 }
 

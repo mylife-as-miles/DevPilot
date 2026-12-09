@@ -359,6 +359,8 @@ export class Graph {
   focus: ((id: string, t: number) => number) | null = null;
   /** px from the frame's edge within which a label fades out (0: never) */
   labelMargin = 48;
+  /** every label's size and spacing, times this (1: as designed; the Relate world reads larger at phone size) */
+  labelScale = 1;
   /** what lies over the graph at t (captures, captions): labels under one fade, never show cut */
   occluders: ((t: number) => readonly Occluder[]) | null = null;
   /** record what each paint draws in `boxes` (layout checks only) */
@@ -503,15 +505,16 @@ export class Graph {
         const la = seg(h, p.total * 0.55, p.total * 0.9) * lit * labelFade * ef;
         if (la > 0.01) {
           const [mx, my] = at(p, p.total / 2);
-          g.font = `450 15px ${FONT}`;
+          const ls = this.labelScale;
+          g.font = `450 ${15 * ls}px ${FONT}`;
           const w = g.measureText(e.label).width;
-          const lv = la * this.clear(mx - w / 2, my - 19, w, 16, occ);
+          const lv = la * this.clear(mx - w / 2, my - 19 * ls, w, 16 * ls, occ);
           if (lv > 0.01) {
             g.textAlign = 'center';
             g.textBaseline = 'middle';
             g.fillStyle = rgba(P.sub, lv);
-            g.fillText(e.label, mx, my - 11);
-            if (boxes) boxes.push({ id: `${e.from}>${e.to}`, kind: 'edge', x: mx - w / 2, y: my - 19, w, h: 16, a: lv });
+            g.fillText(e.label, mx, my - 11 * ls);
+            if (boxes) boxes.push({ id: `${e.from}>${e.to}`, kind: 'edge', x: mx - w / 2, y: my - 19 * ls, w, h: 16 * ls, a: lv });
           }
         }
       }
@@ -616,10 +619,11 @@ export class Graph {
 
   private label(g: CanvasRenderingContext2D, n: Node, x0: number, y0: number, total: number, a: number, P: Palette, occ: readonly Occluder[]) {
     const side = n.side ?? 'right';
-    const px = n.font ?? 20;
+    const ls = this.labelScale;
+    const px = (n.font ?? 20) * ls;
     const slide = (1 - a) * 6;
     const main = `${n.agent ? 560 : 500} ${px}px ${n.mono ? MONO : FONT}`;
-    const subF = `450 16px ${FONT}`;
+    const subF = `450 ${16 * ls}px ${FONT}`;
     g.textBaseline = 'middle';
     const cy = y0 + total / 2;
     let lx: number;
@@ -629,17 +633,17 @@ export class Graph {
     if (side === 'right' || side === 'left') {
       align = side === 'right' ? 'left' : 'right';
       lx = side === 'right' ? x0 + total + 14 - slide : x0 - 14 + slide;
-      ly = n.sub ? cy - 10 : cy;
-      sy = cy + 13;
+      ly = n.sub ? cy - 10 * ls : cy;
+      sy = cy + 13 * ls;
     } else {
       align = 'center';
       lx = x0 + total / 2;
       if (side === 'below') {
-        ly = y0 + total + 20 + slide;
-        sy = ly + 22;
+        ly = y0 + total + 20 * ls + slide;
+        sy = ly + 22 * ls;
       } else {
-        ly = y0 - (n.sub ? 42 : 20) - slide;
-        sy = ly + 22;
+        ly = y0 - (n.sub ? 42 : 20) * ls - slide;
+        sy = ly + 22 * ls;
       }
     }
     // the box it takes, so a label at the frame's edge or under a capture fades instead of being cut
@@ -651,7 +655,7 @@ export class Graph {
     }
     const x = align === 'left' ? lx : align === 'right' ? lx - w : lx - w / 2;
     const top = ly - px * 0.55;
-    const bottom = n.sub ? sy + 9 : ly + px * 0.55;
+    const bottom = n.sub ? sy + 9 * ls : ly + px * 0.55;
     a *= this.clear(x, top, w, bottom - top, occ);
     if (a <= 0.01) return;
     g.textAlign = align;

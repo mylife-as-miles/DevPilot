@@ -8,12 +8,14 @@ export interface SyncPoint {
   t: number;
   kind: SyncKind;
   about: string;
+  /** a caption's end (publish/make-srt.mjs reads it, as in sync-story.json) */
+  t1?: number;
 }
 
 const points: SyncPoint[] = [];
 
-export function sync(t: number, kind: SyncKind, about: string) {
-  points.push({ t: Math.round(t * 1000) / 1000, kind, about });
+export function sync(t: number, kind: SyncKind, about: string, t1?: number) {
+  points.push({ t: Math.round(t * 1000) / 1000, kind, about, ...(t1 !== undefined ? { t1: Math.round(t1 * 1000) / 1000 } : {}) });
 }
 
 export function syncPoints() {
