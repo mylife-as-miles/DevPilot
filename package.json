@@ -10,7 +10,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Leonxlnx/sable"
+    "url": "https://github.com/mylife-as-miles/DevPilot"
   },
   "main": "dist-electron/main.cjs",
   "scripts": {

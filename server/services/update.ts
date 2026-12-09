@@ -19,7 +19,7 @@ import { installMac } from './update-mac';
  * standalone bridge reports `unsupported`.
  */
 
-export const RELEASES_URL = 'https://api.github.com/repos/Leonxlnx/sable/releases/latest';
+export const RELEASES_URL = 'https://api.github.com/repos/mylife-as-miles/DevPilot/releases/latest';
 const FIRST_CHECK_MS = 30_000;
 /** While a restart waits, it looks again at least this often. */
 const RECHECK_MS = 15_000;
