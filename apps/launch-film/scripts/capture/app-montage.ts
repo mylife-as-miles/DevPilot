@@ -429,7 +429,9 @@ async function lanes() {
     await app.app.call('session.interrupt', { sessionId: marathon }).catch(() => {});
     await waitIdle(app.app, marathon, 30_000).catch(() => {});
 
-    // app-m-race: one task to both agents, each in a lane, side by side.
+    // app-m-race: one task to both agents, each in a lane, side by side. Each side on a model of its own, so
+    // the two columns do not both read Demo Large.
+    await app.app.call('app.setSettings', { patch: { defaultModels: { claude: 'demo-large', codex: 'demo-deep' } } });
     await setHome(page, dirs.api, 'claude');
     await evalJs(page, `sable.store.getState().setUi({ railOpen: false });`).catch(() => {});
     await sleep(1200);

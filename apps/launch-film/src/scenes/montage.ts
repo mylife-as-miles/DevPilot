@@ -15,7 +15,7 @@ import { clamp, ease, lerp, seg } from '@devpilot/cines';
 import { clip, type Clip } from '../clip';
 import { el, type SceneCtx } from '../stage';
 import { END, MONTAGE } from '../kit/story-plan';
-import { featureTile, tileCanvas } from '../kit/story-icons';
+import { featureTile, IVORY_INKS, tileCanvas } from '../kit/story-icons';
 import { capKeys, storyCap } from '../kit/story-text';
 import { dither } from '../kit/story-dither';
 import { fieldLayer, fieldShade } from '../kit/story-field';
@@ -82,7 +82,8 @@ export function build(s: SceneCtx) {
 
   // ── the ring: one pixel tile per feature, in the order they come (the site's own where it has one) ──
   const tiles = slots.map((sl) => {
-    const c = tileCanvas(featureTile(sl.id));
+    // monochrome: the app's rule, no tinted tiles (the site's pairs are the site's)
+    const c = tileCanvas(featureTile(sl.id), 10, 1, IVORY_INKS);
     c.className = 'm-tile';
     ringLayer.append(c);
     return c;

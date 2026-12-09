@@ -45,9 +45,12 @@ export function featureTile(id: string): Tile {
   return SITE_TILE[id] ? site(SITE_TILE[id]) : (STORY_TILES[id] ?? site('Project memory'));
 }
 
+/** the film's own pair: ivory dithering down into its second tone (colour stays in the field and the agent marks) */
+export const IVORY_INKS: [string, string] = ['#f2f1ee', '#7a7975'];
+
 /** one tile as a canvas: each pixel a square cell with a hairline gap, as the dither cells everywhere */
-export function tileCanvas(t: Tile, cell = 10, gap = 1) {
-  const [a, b] = t.colors.map(hexRgb);
+export function tileCanvas(t: Tile, cell = 10, gap = 1, inks: [string, string] = t.colors as [string, string]) {
+  const [a, b] = inks.map(hexRgb);
   const c = makeCanvas(cell * 8, cell * 8);
   const g = c.getContext('2d')!;
   t.px.forEach((row, y) =>
