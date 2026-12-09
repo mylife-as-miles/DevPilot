@@ -99,8 +99,8 @@ export function allowAll(app: Running['app'], sessionId: string) {
       try {
         const snap = await app.call('session.snapshot', { sessionId, peek: true });
         for (const req of snap.permissions ?? []) {
-          await sleep(900);
-          const opt = req.options.find((o: { tone: string }) => o.tone === 'allow') ?? req.options[0];
+          await sleep(600);
+          const opt = req.options.find((o: { tone: string }) => o.tone === 'always') ?? req.options.find((o: { tone: string }) => o.tone === 'allow') ?? req.options[0];
           await app.call('permission.respond', { sessionId, requestId: req.id, optionId: opt.id });
         }
       } catch {
@@ -119,7 +119,7 @@ export function allowAll(app: Running['app'], sessionId: string) {
 export const evalJs = (page: Page, js: string) => page.evaluate(`(async () => { ${js} })()`);
 
 export async function setHome(page: Page, cwd: string, provider: 'claude' | 'codex' = 'claude', mode?: string) {
-  await evalJs(page, `sable.store.getState().setUi({ homeCwd: ${JSON.stringify(cwd)}, homeProvider: '${provider}', homeChat: false, activeSessionId: null${mode ? `, homeMode: '${mode}'` : ''} });`);
+  await evalJs(page, `const s = sable.store.getState(); s.setUi({ homeCwd: ${JSON.stringify(cwd)}, homeProvider: '${provider}', homeChat: false, activeSessionId: null${mode ? `, homeMode: { ...s.ui.homeMode, ${provider}: '${mode}' }` : ''} });`);
 }
 
 /** The chat on screen. */

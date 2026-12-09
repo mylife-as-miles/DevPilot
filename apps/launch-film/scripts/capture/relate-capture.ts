@@ -297,13 +297,42 @@ async function collapse(page: Page, region: string) {
 }
 
 /** Puts the panel's scroll so `target` stands at `top` px below the panel's top edge (or as near as the scroll allows). */
-async function scrollRail(page: Page, target: Locator, top = 8) {
-  await target.evaluate((el, top) => {
+async function scrollRail(page: Page, target: Locator, top = 8, smooth = false) {
+  await target.evaluate((el, [top, smooth]) => {
     const scroller = el.closest('.rail-scroll') as HTMLElement | null;
     if (!scroller) return;
-    const delta = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - top;
+    const delta = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (top as number);
+    return glide(scroller, scroller.scrollTop + delta, smooth as boolean);
+    function glide(s: HTMLElement, to: number, smooth: boolean) {
+      const from = s.scrollTop;
+      if (!smooth) { s.scrollTop = to; return; }
+      return new Promise<void>((done) => {
+        const t0 = performance.now();
+        const step = (now: number) => {
+          const k = Math.min(1, (now - t0) / 520);
+          const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+          s.scrollTop = from + (to - from) * e;
+          if (k < 1) requestAnimationFrame(step); else done();
+        };
+        requestAnimationFrame(step);
+      });
+    }
+  }, [top, smooth] as const);
+  await page.waitForTimeout(250);
+}
+
+/** Scrolls the panel so `last` ends `margin` px above the panel's lower edge, unless that would put `first` above its top. */
+async function fitRail(page: Page, first: Locator, last: Locator, margin = 12) {
+  const lastHandle = await last.elementHandle();
+  await first.evaluate((a, [b, margin]) => {
+    const scroller = a.closest('.rail-scroll') as HTMLElement | null;
+    if (!scroller || !b) return;
+    const box = scroller.getBoundingClientRect();
+    let delta = (b as Element).getBoundingClientRect().bottom - (box.bottom - (margin as number));
+    const room = a.getBoundingClientRect().top - box.top - 4;
+    if (delta > room) delta = room;
     scroller.scrollTop += delta;
-  }, top);
+  }, [lastHandle, margin] as const);
   await page.waitForTimeout(250);
 }
 
@@ -426,8 +455,8 @@ async function group(what: string, url: string, fn: (page: Page) => Promise<void
 
 const DECISION = {
   title: 'Keep the checkout response compatible',
-  decision: 'The checkout response keeps total and currency at the top level. The mobile app before 4.0 reads both fields directly.',
-  rationale: 'Older mobile clients cannot update in lockstep with the service.',
+  decision: 'The checkout response keeps total and currency at the top level for the mobile app before 4.0.',
+  rationale: 'Older clients cannot update in lockstep.',
   affectedFiles: ['src/checkout.ts', 'src/legacy/v1.ts'],
   scope: 'project',
 };
@@ -443,13 +472,6 @@ const ROUNDING = {
   title: 'Round the discount first',
   content: 'Discounts are rounded to whole cents before they are applied to the checkout subtotal.',
   relatedFiles: ['src/discount.ts', 'src/checkout.ts'],
-  scope: 'project',
-};
-const TESTS = {
-  kind: 'project_convention',
-  title: 'Tests run on node --test',
-  content: 'Run tests with node --experimental-strip-types --test and the test files. There is no build step.',
-  relatedFiles: ['package.json'],
   scope: 'project',
 };
 const ATTEMPT = 'Round the discount to whole cents with Math.round before it is subtracted from the subtotal.';
@@ -509,7 +531,6 @@ const turnB2: Turn = async (t) => {
   if (run.code !== 0) throw new Error('the fix did not pass');
   await knowledge(t, 'record_failure_attempt', { action: 'outcome', id: episode, attemptId: attempt.id, evidenceId: run.id });
   await knowledge(t, 'remember_project_memory', ROUNDING);
-  await knowledge(t, 'remember_project_memory', TESTS);
   await test(t, ALL_TESTS, 'Run all tests');
   await s.say('Fixed: `discountFor` rounds to whole cents with `Math.round` before the discount is subtracted, and the discount tests pass. The failure, the attempt and the passing run are linked in engineering experience, and the rule "round the discount first" is in project memory, so the next agent that touches discounts gets it.');
 };
@@ -701,44 +722,49 @@ async function main() {
         });
       }
 
-      // The explorer: a symbol, then its impact.
+      // The explorer: a symbol found by search, then its impact.
       const search = panel.getByRole('searchbox', { name: 'Search codebase symbols' });
-      await search.click();
-      await search.pressSequentially('discountFor', { delay: 40 });
-      const match = panel.getByRole('list', { name: 'Symbol matches' }).getByRole('button').first();
-      await match.waitFor();
-      await rest(page);
-      const runImpact = async () => {
+      const match = panel.getByRole('list', { name: 'Symbol matches' }).getByRole('button', { name: /^discountFor/ }).first();
+      const details = panel.getByRole('region', { name: 'Indexed symbol details' });
+      const runImpact = async (film: boolean) => {
+        const wait = (ms: number) => page.waitForTimeout(film ? ms : 120);
+        await scrollRail(page, search, 120, film);
+        await search.click();
+        await wait(250);
+        await search.pressSequentially('discountFor', { delay: film ? 75 : 10 });
+        await match.waitFor();
+        await wait(700);
         await match.click();
-        const details = panel.getByRole('region', { name: 'Indexed symbol details' });
         await details.waitFor();
-        await page.waitForTimeout(500);
-        const explore = details.locator('summary', { hasText: 'Explore impact' });
-        await scrollRail(page, details, 4);
-        await explore.click();
-        await page.waitForTimeout(300);
+        await details.locator('.cg-signature').waitFor();
+        await wait(400);
+        await scrollRail(page, details, 4, film);
+        await wait(500);
+        await details.locator('summary', { hasText: 'Explore impact' }).click();
+        await wait(450);
         await details.locator('label', { hasText: 'Direction' }).locator('select').selectOption('incoming');
-        await page.waitForTimeout(250);
+        await wait(350);
         await details.locator('label', { hasText: 'Depth' }).locator('select').selectOption('3');
-        await page.waitForTimeout(250);
+        await wait(350);
         await details.getByRole('button', { name: 'Find impact' }).click();
         await details.getByRole('region', { name: 'Relationship paths' }).waitFor();
-        await page.waitForTimeout(300);
-        await scrollRail(page, details, 4);
-        return details;
+        await wait(700);
+        await scrollRail(page, details.locator('summary', { hasText: 'Explore impact' }), 4, film);
+        await wait(300);
       };
-      let details: Locator;
       if (want('relate-codebase-impact')) {
-        let d: Locator | undefined;
+        await rest(page);
         const { count } = await sequence(page, 'relate-codebase-impact', '', async () => {
-          d = await runImpact();
+          await runImpact(true);
           await page.mouse.move(REST[0], REST[1], { steps: 6 });
-        }, { lead: 400, tail: 900, max: 6 });
-        details = d!;
-        addSeq('relate-codebase-impact', 'The code graph explorer: the discountFor symbol opened from a search, then its incoming impact traced through checkout and the API route to the tests that cover it.', count, {
+        }, { lead: 400, tail: 800, max: 8 });
+        addSeq('relate-codebase-impact', 'The code graph explorer: "discountFor" typed into the symbol search, the function opened (signature, linked memory), then its incoming impact traced to depth 3.', count, {
           explorer: await box(panel),
         });
-      } else details = await runImpact();
+      } else await runImpact(false);
+      log('impact paths:', (await details.getByRole('region', { name: 'Relationship paths' }).innerText()).replace(/\s+/g, ' ').slice(0, 600));
+      log('related tests:', (await details.getByRole('region', { name: 'Related tests' }).innerText()).replace(/\s+/g, ' ').slice(0, 300));
+      await scrollRail(page, details, 4);
       await rest(page);
       if (want('relate-codebase-explore')) {
         await still(page, 'relate-codebase-explore', 'The code graph explorer on the discountFor symbol: its declaration and signature, and the incoming impact paths (callers through checkout and the API route) and related tests, from static analysis stored in RelateDB.', {
@@ -761,7 +787,7 @@ async function main() {
       const detail = panel.getByRole('region', { name: 'Memory details' });
       await detail.waitFor();
       await page.waitForTimeout(400);
-      await scrollRail(page, panel.locator('.pm-list'), 4);
+      await fitRail(page, panel.locator('.pm-list'), detail.locator('.pm-evidence'));
       await rest(page);
       if (want('relate-memory')) {
         await still(page, 'relate-memory', 'Project memory with memories saved by both agents (a decision by Claude Code, a rule by Codex); the decision is opened with its evidence: agent, time, session, task and the commit it was made on, and the files it affects.', {
