@@ -7,10 +7,10 @@ const THRESH = 78;
 const MAX = 120;
 
 /**
- * Pull to refresh: the list follows the finger on a rubber band and Sable's mark builds from its
- * own cells under it, one cell per step of the pull (in the dither order of the launch). Past the
- * line it clicks once; let go and the mark glints while the desktop is asked again, then the list
- * springs back. Direct DOM writes on the compositor (transform, one custom property), no renders.
+ * Pull to refresh: the list follows the finger on a rubber band and Devpilot's mark builds from its
+ * own cells under it, one dither rank more per step of the pull (the order the launch builds it in).
+ * Past the line it clicks once; let go and the mark glints while the desktop is asked again, then the
+ * list springs back. Direct DOM writes on the compositor (transform, one custom property), no renders.
  */
 export function Pull({ onRefresh, children, className }: { onRefresh: () => Promise<unknown>; children: ReactNode; className?: string }) {
   const scroller = useRef<HTMLDivElement>(null);

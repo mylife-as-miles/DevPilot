@@ -8,16 +8,83 @@
 const line = (d: string, extra = '') =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
 
-export const MARK_CELLS: readonly (readonly [number, number])[] = [
-  [0, 0], [2, 2], [2, 0], [0, 2], [1, 1], [3, 3], [3, 1], [1, 3],
-  [1, 0], [3, 0], [1, 2], [0, 1], [2, 1], [0, 3],
+/**
+ * Devpilot's mark: a robot's head with antennae, ear plates and a visor holding `</>`, in a 100-unit
+ * box (brand/README.md; the same numbers as the app's src/art/mark-shape.ts). The small weight
+ * (heavier antennae, a bolder `</>`) is for 24 px and below. Each antenna is its own path with its
+ * order (`data-tip`, `--c`), for the motions that light the tips.
+ */
+const MARK_HEAD =
+  'M35.7 25.8H64.3A20 20 0 0 1 84.3 45.8V67.2A20 20 0 0 1 64.3 87.2H35.7A20 20 0 0 1 15.7 67.2V45.8A20 20 0 0 1 35.7 25.8ZM38.7 37.1H61.3A16.4 16.4 0 0 1 77.7 53.5V54.4A16.4 16.4 0 0 1 61.3 70.8H38.7A16.4 16.4 0 0 1 22.3 54.4V53.5A16.4 16.4 0 0 1 38.7 37.1Z';
+const MARK_EARS = 'M14.2 40.6H10.8A3.4 3.4 0 0 0 7.4 44V62.5A3.4 3.4 0 0 0 10.8 65.9H14.2ZM85.8 40.6H89.2A3.4 3.4 0 0 1 92.6 44V62.5A3.4 3.4 0 0 1 89.2 65.9H85.8Z';
+const MARK_CODE = 'M39.9 47 32.3 53.4 39.9 59.8M53.8 46.3 47 61.4M60.1 47 67.7 53.4 60.1 59.8';
+/** An antenna (stalk and ball, both clockwise so they stay one shape) at `x`, of the given weight. */
+const antenna = (x: number, ball: number, stalk: number) => {
+  const f = (v: number) => +v.toFixed(2);
+  return `M${f(x - stalk / 2)} 16H${f(x + stalk / 2)}V28H${f(x - stalk / 2)}ZM${f(x - ball)} 13.6A${ball} ${ball} 0 1 1 ${f(x + ball)} 13.6A${ball} ${ball} 0 1 1 ${f(x - ball)} 13.6Z`;
+};
+const WEIGHTS = {
+  regular: { ball: 4.4, stalk: 2.4, stroke: 3.6 },
+  small: { ball: 5.2, stalk: 3.6, stroke: 5 },
+};
+
+/** The mark's paths for a `0 0 100 100` box, in `currentColor`. */
+const markBody = (small: boolean) => {
+  const w = small ? WEIGHTS.small : WEIGHTS.regular;
+  return (
+    [26.5, 73.5].map((x, i) => `<path data-tip="${i}" style="--c:${i}" d="${antenna(x, w.ball, w.stalk)}"/>`).join('') +
+    `<path d="${MARK_EARS}"/><path fill-rule="evenodd" d="${MARK_HEAD}"/>` +
+    `<path d="${MARK_CODE}" fill="none" stroke="currentColor" stroke-width="${w.stroke}" stroke-linecap="round" stroke-linejoin="round"/>`
+  );
+};
+
+/** Devpilot's mark as an SVG string (the small weight unless `small` is false). */
+export const markSvg = (cls = '', small = true) =>
+  `<svg class="${cls}" viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">${markBody(small)}</svg>`;
+
+/**
+ * The mark on 16 x 16 cells, as the app builds it (src/art/mark-cells.ts `MARK_16`): too coarse for
+ * the `</>`, so the visor is plain here and the code comes with the vector that takes over.
+ */
+const MARK_16 = [
+  '................',
+  '...##......##...',
+  '...##......##...',
+  '....#......#....',
+  '....########....',
+  '...##########...',
+  '...##......##...',
+  '.#.#........#.#.',
+  '.#.#........#.#.',
+  '.#.#........#.#.',
+  '...##......##...',
+  '...##########...',
+  '...##########...',
+  '....########....',
+  '................',
+  '................',
 ];
 
-/** Devpilot's mark: a 4 x 4 block of dither cells whose last corner dissolves. */
-export const markSvg = (cls = '') =>
-  `<svg class="${cls}" viewBox="0 0 4 4" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor">${MARK_CELLS.map(
-    ([c, r], i) => `<rect data-cell="${i}" x="${c}" y="${r}" width="1" height="1"/>`,
-  ).join('')}</g></svg>`;
+/** The 4 x 4 ordered dither: the rank (0..15) at which a cell switches on, by its place in its tile. */
+const BAYER4 = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+] as const;
+
+/**
+ * The mark built of its cells: the vector (`.mk-vec`) and over it the 16 x 16 cells (`.mk-cells`), one
+ * path per dither rank (`data-rank`, `--d`), both on the same box, so a motion can switch the cells
+ * on in dither order and hand over to the vector. Both are shown as given: the caller sets their opacity.
+ */
+export const markCellsSvg = (cls = '', small = false) => {
+  const ranks = Array.from({ length: 16 }, () => '');
+  MARK_16.forEach((row, r) => [...row].forEach((ch, c) => ch === '#' && (ranks[BAYER4[r & 3][c & 3]] += `M${c} ${r}h1v1h-1z`)));
+  return `<svg class="${cls}" viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><g class="mk-vec">${markBody(small)}</g><g class="mk-cells" transform="scale(6.25)" shape-rendering="crispEdges">${ranks
+    .map((d, i) => (d ? `<path data-rank="${i}" style="--d:${i}" d="${d}"/>` : ''))
+    .join('')}</g></svg>`;
+};
 
 const CLAUDE =
   'M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z';

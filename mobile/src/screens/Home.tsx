@@ -361,7 +361,7 @@ export function Home({ under }: { under: boolean }) {
         {/* Scrolled, the horizon steps back behind the cards (ink over it, faded in by the scroll; home.css). */}
         <i className="home-shade" aria-hidden />
         <header className="home-bar">
-          <LogoMark size={20} cells className="home-mark" />
+          <LogoMark size={20} className="home-mark" />
           <span className="home-bar-title">{name}</span>
           <div className="home-tools">
             {/* Something at work or waiting: Now, everything running on one screen (2.21) */}

@@ -64,7 +64,7 @@ export function initFleet(section: HTMLElement) {
       <div class="away-row">${ic('opencode')}<div><b>Docs pass</b><span>Still working · 2 reports</span></div></div>
     </div>
     <div class="fphone" style="right:70px;top:400px">
-      <div class="note-head"><span class="app" style="background:#141414;color:#fff;width:18px;height:18px;border-radius:5px;display:grid;place-items:center"><span style="width:10px;height:10px;display:block">${markSvg()}</span></span>Devpilot<small>now</small></div>
+      <div class="note-head"><span class="app" style="background:#141414;color:#fff;width:18px;height:18px;border-radius:5px;display:grid;place-items:center"><span style="width:14px;height:14px;display:block">${markSvg()}</span></span>Devpilot<small>now</small></div>
       <b>Migrate the store</b><p>Codex: migration step 3 failed. The rollback is written; tests are next.</p>
     </div>`;
   // wires from each group to the card

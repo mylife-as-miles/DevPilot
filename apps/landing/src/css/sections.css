@@ -2238,8 +2238,8 @@ section {
   color: var(--ink);
 }
 .footer-logo .tile svg {
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
 }
 .footer-brand p {
   margin: 14px 0 0;

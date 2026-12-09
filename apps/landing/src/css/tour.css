@@ -172,8 +172,8 @@
   gap: 10px;
 }
 .tw-top .tw-logo {
-  width: 15px;
-  height: 15px;
+  width: 18px;
+  height: 18px;
   color: var(--w-text);
 }
 .tw-crumbs {
@@ -886,8 +886,8 @@
   place-items: center;
 }
 .note-head .app svg {
-  width: 10px;
-  height: 10px;
+  width: 14px;
+  height: 14px;
 }
 .note-head small {
   margin-left: auto;

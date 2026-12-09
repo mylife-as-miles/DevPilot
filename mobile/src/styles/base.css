@@ -570,6 +570,12 @@ p {
   color: var(--text);
 }
 
+/* A mark drawn with its cells (LogoMark cells): the vector at rest, the cells only while a motion
+   builds or glints them (the launch, pairing, pull to refresh). */
+.logo-cells {
+  opacity: 0;
+}
+
 .ring {
   color: var(--text-2);
   animation: spin 900ms linear infinite;
@@ -610,8 +616,8 @@ p {
 .tiles i {
   background: var(--text);
   opacity: 0.16;
-  /* 2.21: the mark builds itself cell by cell in dither order, stands whole a moment, and lets go in
-     the same order (the launch's build at hand size); the only loop of the app's own marks */
+  /* 2.21: one dither tile builds itself cell by cell in dither order, stands whole a moment, and lets
+     go in the same order (the order the mark builds in at launch); the only loop of the app's own marks */
   animation: tile 2.2s linear infinite;
   animation-delay: calc(var(--d) * 64ms);
 }
@@ -746,17 +752,47 @@ html[data-saver] .shimmer {
   z-index: 2;
 }
 
-.launch-mark rect {
+/* The cells switch on in dither order (280 ms), then the vector comes in under them and they go off
+   it: one of the two is always solid, so the mark never dims. From the pairing screen it is whole. */
+.launch-mark .logo-cells path {
   animation: cell-in 70ms steps(1, end) both;
   animation-delay: calc(var(--d) * 14ms);
 }
 
-.launch-mark[data-from] rect {
+.launch-mark .logo-vec {
+  animation: mark-on 50ms linear 280ms both;
+}
+
+.launch-mark .logo-cells {
+  animation: mark-off 50ms linear 330ms both;
+}
+
+.launch-mark[data-from] .logo-vec,
+.launch-mark[data-from] .logo-cells,
+.launch-mark[data-from] .logo-cells path {
   animation: none;
 }
 
 @keyframes cell-in {
   from {
+    opacity: 0;
+  }
+}
+
+@keyframes mark-on {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mark-off {
+  from {
+    opacity: 1;
+  }
+  to {
     opacity: 0;
   }
 }

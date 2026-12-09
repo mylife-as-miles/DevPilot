@@ -1,44 +1,50 @@
 import type { CSSProperties } from 'react';
 import type { ProviderId } from '@shared/protocol';
+import { BAYER4, cellsByRankAt, MARK_16 } from '@desk/art/mark-cells';
+import { MARK_CODE_PATH, MARK_EARS_PATH, MARK_HEAD_PATH, MARK_WEIGHT, MARK_WEIGHT_SMALL, markAntennaePath } from '@desk/art/mark-shape';
 
-/** Sable's mark, agent marks and the small status marks, as on the desktop (src/art/Logo.tsx). */
+/** Devpilot's mark, agent marks and the small status marks, as on the desktop (src/art/Logo.tsx). */
 
-const MARK_PATH = 'M0 0H4V2H3V3H2V4H0Z M3 3H4V4H3Z';
-const MARK_CELLS: readonly (readonly [number, number])[] = [
-  [0, 0], [2, 2], [2, 0], [0, 2], [1, 1], [3, 3], [3, 1], [1, 3],
-  [1, 0], [3, 0], [1, 2], [0, 1], [2, 1], [0, 3],
-];
-const TILE_ORDER = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-] as const;
+const BODY = {
+  regular: { antennae: markAntennaePath(MARK_WEIGHT) + MARK_EARS_PATH, stroke: MARK_WEIGHT.stroke },
+  small: { antennae: markAntennaePath(MARK_WEIGHT_SMALL) + MARK_EARS_PATH, stroke: MARK_WEIGHT_SMALL.stroke },
+};
 
-const FILLED = new Set(MARK_CELLS.map(([c, r]) => `${c},${r}`));
-
-export function LogoMark({ size = 22, cells = false, className }: { size?: number; cells?: boolean; className?: string }) {
-  const cell = Math.max(2, Math.round((size * (window.devicePixelRatio || 1)) / 6)) / (window.devicePixelRatio || 1);
-  const at = (size - cell * 4) / 2;
+/** The robot's head in its 100-unit box, the small weight at 24 px and below. */
+function MarkBody({ small }: { small: boolean }) {
+  const b = small ? BODY.small : BODY.regular;
   return (
-    <svg className={`logo-mark ${className ?? ''}`} viewBox={`0 0 ${size} ${size}`} width={size} height={size} shapeRendering="crispEdges" aria-hidden>
-      {cells ? (
-        <g fill="currentColor">
-          {MARK_CELLS.map(([c, r], i) => (
-            // Each cell reaches half a pixel under a filled neighbour, so no hairline seam shows between them.
-            <rect
-              key={i}
-              style={{ '--i': i, '--d': TILE_ORDER[r][c] } as CSSProperties}
-              x={at + c * cell}
-              y={at + r * cell}
-              width={cell + (FILLED.has(`${c + 1},${r}`) ? 0.5 : 0)}
-              height={cell + (FILLED.has(`${c},${r + 1}`) ? 0.5 : 0)}
-            />
-          ))}
+    <>
+      <path d={b.antennae} />
+      <path d={MARK_HEAD_PATH} fillRule="evenodd" />
+      <path d={MARK_CODE_PATH} fill="none" stroke="currentColor" strokeWidth={b.stroke} strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  );
+}
+
+/**
+ * The mark. With `cells` it also carries its 16 x 16 cells, one path per dither rank (`--d`), over
+ * the vector in the same box: the launch, pairing and pull to refresh build or glint them in CSS
+ * (base.css, screens.css, home.css); at rest the vector shows and the cells are off.
+ */
+export function LogoMark({ size = 22, cells = false, className }: { size?: number; cells?: boolean; className?: string }) {
+  const small = size <= 24;
+  if (cells) {
+    const ranks = cellsByRankAt(MARK_16, size, window.devicePixelRatio || 1);
+    return (
+      <svg className={`logo-mark ${className ?? ''}`} viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden>
+        <g className="logo-vec" fill="currentColor" transform={`scale(${size / 100})`}>
+          <MarkBody small={small} />
         </g>
-      ) : (
-        <path d={MARK_PATH} transform={`translate(${at} ${at}) scale(${cell})`} fill="currentColor" />
-      )}
+        <g className="logo-cells" fill="currentColor" shapeRendering="crispEdges">
+          {ranks.map((d, i) => (d ? <path key={i} d={d} style={{ '--d': i } as CSSProperties} /> : null))}
+        </g>
+      </svg>
+    );
+  }
+  return (
+    <svg className={`logo-mark ${className ?? ''}`} viewBox="0 0 100 100" width={size} height={size} fill="currentColor" aria-hidden>
+      <MarkBody small={small} />
     </svg>
   );
 }
@@ -100,12 +106,15 @@ export function RaceGlyph({ size = 13 }: { size?: number }) {
   );
 }
 
-/** The working indicator: the mark's cells lit one after another in dither order. */
+/** One tile of the ordered dither, as on the desktop. */
+const TILE_CELLS = Array.from({ length: 16 }, (_, i) => [i & 3, i >> 2] as const);
+
+/** The working indicator: one tile of the ordered dither, its cells lit one after another in dither order. */
 export function Tiles({ size = 14 }: { size?: number }) {
   return (
     <span className="tiles" style={{ '--s': `${size}px` } as CSSProperties} role="status" aria-label="Working">
-      {MARK_CELLS.map(([c, r], i) => (
-        <i key={i} style={{ gridColumn: c + 1, gridRow: r + 1, '--d': TILE_ORDER[r][c] } as CSSProperties} />
+      {TILE_CELLS.map(([c, r], i) => (
+        <i key={i} style={{ gridColumn: c + 1, gridRow: r + 1, '--d': BAYER4[r][c] } as CSSProperties} />
       ))}
     </span>
   );

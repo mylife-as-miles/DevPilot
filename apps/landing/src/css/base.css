@@ -304,11 +304,12 @@ code {
   color: inherit;
 }
 .nav-mark svg {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
 }
-.nav-mark:hover rect[data-cell] {
-  animation: cell-blink 0.6s steps(2, jump-none) calc(var(--c) * 30ms) 1;
+/* on hover the antenna tips blink, the left one first */
+.nav-mark:hover [data-tip] {
+  animation: cell-blink 0.6s steps(2, jump-none) calc(var(--c) * 120ms) 1;
 }
 @keyframes cell-blink {
   50% {
@@ -675,8 +676,8 @@ code {
   overflow: hidden;
 }
 .toast-art svg {
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
 }
 .toast-text {
   position: relative;

@@ -6,7 +6,7 @@
 import { Film, clamp, dissolveOrder, ease, key, makeCanvas, maskedLayer, seg, type Key } from '@devpilot/cines';
 import { FIELD_PALETTES, fieldCanvas } from './field';
 import type { HeroArt } from './hero';
-import { ICONS, markSvg } from './icons';
+import { ICONS, markCellsSvg } from './icons';
 import { sound } from './sound';
 
 export const INTRO_DUR = 8.2;
@@ -118,7 +118,7 @@ export function buildIntro(hero: HTMLElement, art: HeroArt, onSkip: () => void) 
   const cw = Math.min(narrow ? W - 28 : 700, W - 28);
   const ch = 112;
   const titleSize = narrow ? 31 : 42;
-  const mark = html(`<span class="ih-mark">${markSvg()}<i class="ih-glint"></i></span>`);
+  const mark = html(`<span class="ih-mark">${markCellsSvg()}<i class="ih-echo" data-tip="0"></i><i class="ih-echo" data-tip="1"></i></span>`);
   const title = html(`<p class="ih-title" style="font-size:${titleSize}px;width:${cw}px">What are we building?</p>`);
   home.append(mark, title);
   const titleH = title.getBoundingClientRect().height;
@@ -160,13 +160,17 @@ export function buildIntro(hero: HTMLElement, art: HeroArt, onSkip: () => void) 
   const statusWords = status.querySelector<HTMLElement>('.shine')!;
   const keyEl = ic.querySelector<HTMLElement>('.ic-key')!;
   const traces = [...ic.querySelectorAll<SVGPathElement>('.cove-trace')];
-  const glint = mark.querySelector<HTMLElement>('.ih-glint')!;
+  const echoes = [...mark.querySelectorAll<HTMLElement>('.ih-echo')];
 
-  // the stage comes up out of the dark, the mark builds cell by cell
+  // the stage comes up out of the dark, the mark builds from its cells in dither order (the app's
+  // home, src/art/Logo.tsx buildMark), then the vector comes in under the cells and they go off it
   film.el(field, { opacity: [[0, 0], [0.9, 1, 'outCubic']], scale: [[0, 1.04], [3.9, 1, 'outCubic']] });
-  mark.querySelectorAll<SVGRectElement>('rect').forEach((r, i) => {
-    film.el(r as unknown as SVGElement, { opacity: [[0.14 + i * 0.028, 0], [0.15 + i * 0.028, 1]] });
+  mark.querySelectorAll<SVGPathElement>('.mk-cells path').forEach((p) => {
+    const at = 0.14 + Number(p.dataset.rank) * 0.018;
+    film.el(p as unknown as SVGElement, { opacity: [[at, 0], [at + 0.06, 1]] });
   });
+  film.el(mark.querySelector<SVGGElement>('.mk-vec') as unknown as SVGElement, { opacity: [[0.47, 0], [0.5, 1]] });
+  film.el(mark.querySelector<SVGGElement>('.mk-cells') as unknown as SVGElement, { opacity: [[0.5, 1], [0.53, 0]] });
   film.el(title, {
     opacity: [[0.38, 0], [0.75, 1], [1.92, 1], [2.12, 0]],
     y: [[0.38, 12], [0.9, 0, 'settle'], [1.92, 0], [2.12, -8, 'inCubic']],
@@ -178,7 +182,8 @@ export function buildIntro(hero: HTMLElement, art: HeroArt, onSkip: () => void) 
   });
   film.el(chips, { opacity: [[0.42, 0], [0.8, 1], [1.92, 1], [2.08, 0]], y: [[0.42, 10], [0.95, 0, 'settle']] });
 
-  // the words go in, one key at a time; the mark's missing corner glints with each key
+  // the words go in, one key at a time; every third key an antenna tip lights and fades (left, then
+  // right), the app's keystroke echo (src/art/Logo.tsx markEcho: 320 ms, a ring that widens as it goes)
   const T0 = 0.92;
   const T1 = 1.72;
   film.on((t) => {
@@ -187,9 +192,16 @@ export function buildIntro(hero: HTMLElement, art: HeroArt, onSkip: () => void) 
     ph.style.display = n === 0 ? '' : 'none';
     caret.style.visibility = t < 1.9 ? '' : 'hidden';
     keyEl.dataset.k = t >= 1.95 ? 'stop' : n > 0 ? 'send' : 'empty';
-    const typing = t >= T0 && t < T1 + 0.08;
-    const phase = ((t - T0) / (T1 - T0)) * PROMPT.length;
-    glint.style.opacity = typing ? (0.55 * (1 - (phase - Math.floor(phase))) ** 2).toFixed(3) : '0';
+    const per = (T1 - T0) / PROMPT.length;
+    const last = [-1, -1];
+    for (let k = 0, j = 0; k < PROMPT.length; k += 3, j++) if (T0 + (k + 0.5) * per <= t) last[j % 2] = T0 + (k + 0.5) * per;
+    echoes.forEach((e, i) => {
+      const age = last[i] < 0 ? 1 : (t - last[i]) / 0.32;
+      if (age >= 1) return void (e.style.opacity = '0');
+      const q = 1 - (1 - age) ** 3;
+      e.style.opacity = (0.7 * (1 - q)).toFixed(3);
+      e.style.transform = `translate(-50%, -50%) scale(${(0.72 + 0.46 * q).toFixed(3)})`;
+    });
   });
   // Send: the key gives, a hairline leaves it and runs round the pane both ways, closing at the top
   film.el(keyEl, { scale: [[1.8, 1], [1.87, 0.9, 'outQuad'], [2.12, 1, 'outBack']] });

@@ -35,9 +35,6 @@ export function initNav() {
   pill.addEventListener('pointerleave', () => move(null));
   pill.addEventListener('focusout', (e) => !pill.contains(e.relatedTarget as Node) && move(null));
 
-  // the mark's cells blink in their own order on hover
-  pill.querySelectorAll<SVGRectElement>('.nav-mark rect').forEach((r, i) => r.style.setProperty('--c', String(i)));
-
   // dark under the pill: the pill turns dark too
   const darks = [...document.querySelectorAll<HTMLElement>('.dark, .footer')];
   const sections = ['tour', 'changelog', 'download'].map((id) => document.getElementById(id)!);

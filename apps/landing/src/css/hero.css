@@ -251,15 +251,23 @@
   width: 100%;
   height: 100%;
 }
-.ih-glint {
-  /* the mark's missing corner cell, lit for a moment with each key */
-  position: absolute;
-  left: 75%;
-  top: 50%;
-  width: 25%;
-  height: 25%;
-  background: currentColor;
+.ih-mark .mk-cells {
   opacity: 0;
+}
+.ih-echo {
+  /* an antenna tip's light, a thin ring round its ball for a moment with a key (intro.ts) */
+  position: absolute;
+  left: 26.5%;
+  top: 13.6%;
+  width: 19%;
+  height: 19%;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+}
+.ih-echo[data-tip='1'] {
+  left: 73.5%;
 }
 .ih-title {
   position: absolute;

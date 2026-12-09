@@ -55,17 +55,34 @@ final class LiveCards {
     static final long TTL_MS = 10 * 60_000L;
     private static final int SEGMENTS = 10;
 
-    /** The mark's cells (column, row) and their dither order, as mobile/src/ui/marks.tsx `MARK_CELLS` / `TILE_ORDER`. */
-    private static final int[][] CELLS = {
-        {0, 0}, {2, 2}, {2, 0}, {0, 2}, {1, 1}, {3, 3}, {3, 1}, {1, 3},
-        {1, 0}, {3, 0}, {1, 2}, {0, 1}, {2, 1}, {0, 3},
+    /** The mark on 16 x 16 cells, as src/art/mark-cells.ts `MARK_16` (the robot's head, its visor plain). */
+    private static final String[] MARK = {
+        "................",
+        "...##......##...",
+        "...##......##...",
+        "....#......#....",
+        "....########....",
+        "...##########...",
+        "...##......##...",
+        ".#.#........#.#.",
+        ".#.#........#.#.",
+        ".#.#........#.#.",
+        "...##......##...",
+        "...##########...",
+        "...##########...",
+        "....########....",
+        "................",
+        "................",
     };
-    private static final int[][] TILE_ORDER = {
+    /** The 4 x 4 ordered dither: the rank at which a cell lights, by its place in its tile (mark-cells.ts `BAYER4`). */
+    private static final int[][] BAYER = {
         {0, 8, 2, 10},
         {12, 4, 14, 6},
         {3, 11, 1, 9},
         {15, 7, 13, 5},
     };
+    /** The ranks the mark's cells light in: the whole mark at 16. */
+    static final int RANKS = 16;
 
     private LiveCards() {}
 
@@ -78,38 +95,38 @@ final class LiveCards {
         return night(c) ? Notes.IVORY : 0xFF141417;
     }
 
-    /** Sable's mark, `lit` of its 14 cells at full strength in dither order, the rest faint (14: the whole mark). */
+    /**
+     * Devpilot's mark, its cells of the first `lit` dither ranks at full strength and the rest faint (16:
+     * the whole mark), as the app builds it. The mark's cells (columns 1 to 14, rows 1 to 13 of its grid)
+     * fill about the icon's 20 dp live area across; every cell is the same whole number of pixels.
+     */
     static Icon mark(Context c, int lit) {
         float d = c.getResources().getDisplayMetrics().density;
         int size = Math.max(24, Math.round(24 * d));
         Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bmp);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint p = new Paint();
         p.setColor(0xFFFFFFFF);
-        float cell = size / 6f;
-        float at = cell;
-        int n = Math.max(0, Math.min(14, lit));
-        // The cells ranked by dither order: the first `n` of them are lit.
-        Integer[] order = new Integer[CELLS.length];
-        for (int i = 0; i < order.length; i++) order[i] = i;
-        java.util.Arrays.sort(order, (a, b) -> TILE_ORDER[CELLS[a][1]][CELLS[a][0]] - TILE_ORDER[CELLS[b][1]][CELLS[b][0]]);
-        boolean[] on = new boolean[CELLS.length];
-        for (int i = 0; i < n; i++) on[order[i]] = true;
-        for (int i = 0; i < CELLS.length; i++) {
-            p.setAlpha(on[i] ? 255 : 72);
-            float x = at + CELLS[i][0] * cell;
-            float y = at + CELLS[i][1] * cell;
-            cv.drawRect(x, y, x + cell, y + cell, p);
+        int cell = Math.max(1, Math.round(size * (20f / 24f) / 14f));
+        int x0 = Math.round(size / 2f - 8 * cell);
+        int y0 = Math.round(size / 2f - 7.5f * cell);
+        int n = Math.max(0, Math.min(RANKS, lit));
+        for (int r = 0; r < MARK.length; r++) {
+            for (int col = 0; col < MARK[r].length(); col++) {
+                if (MARK[r].charAt(col) != '#') continue;
+                p.setAlpha(BAYER[r & 3][col & 3] < n ? 255 : 72);
+                cv.drawRect(x0 + col * cell, y0 + r * cell, x0 + (col + 1) * cell, y0 + (r + 1) * cell, p);
+            }
         }
         return Icon.createWithBitmap(bmp);
     }
 
     /**
-     * How many cells the icon lights for a turn of `steps` steps: one more per step, round again after
-     * the whole mark; the whole mark while no step is known (a chat the phone has not opened).
+     * How many dither ranks of the mark the icon lights for a turn of `steps` steps: one more per step,
+     * round again after the whole mark; the whole mark while no step is known (a chat the phone has not opened).
      */
     static int litFor(int steps) {
-        return steps <= 0 ? 14 : 1 + Math.floorMod(steps - 1, 14);
+        return steps <= 0 ? RANKS : 1 + Math.floorMod(steps - 1, RANKS);
     }
 
     static int agentIcon(String agent) {

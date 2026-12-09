@@ -397,13 +397,34 @@ button.set-row:active {
   margin-bottom: 10px;
 }
 
-.pair-mark rect {
+/* The mark builds from its cells in dither order (530 ms), then the vector takes over (base.css
+   mark-on, mark-off: the vector in under the cells, then the cells off it). */
+.pair-mark .logo-cells path {
   animation: cell-in 80ms steps(1, end) both;
   animation-delay: calc(120ms + var(--d) * 22ms);
 }
 
-/* while the desktop is reached or asked, the mark glints cell by cell (the working loop) */
-.pair-mark[data-busy] rect {
+.pair-mark:not([data-busy]) .logo-vec {
+  animation: mark-on 60ms linear 530ms both;
+}
+
+.pair-mark:not([data-busy]) .logo-cells {
+  animation: mark-off 60ms linear 590ms both;
+}
+
+/* while the desktop is reached or asked, the mark is its cells and they glint (the working loop):
+   the cells come in over the vector, then the vector goes from under them */
+.pair-mark[data-busy] .logo-cells {
+  opacity: 1;
+  transition: opacity 80ms linear;
+}
+
+.pair-mark[data-busy] .logo-vec {
+  opacity: 0;
+  transition: opacity 80ms linear 80ms;
+}
+
+.pair-mark[data-busy] .logo-cells path {
   animation: glint 1.6s steps(1, end) infinite;
   animation-delay: calc(var(--d) * 100ms);
 }
