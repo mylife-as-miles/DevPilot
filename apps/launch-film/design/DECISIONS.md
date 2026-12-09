@@ -4,7 +4,8 @@ The memory of this production. Read it before changing anything; add a row when 
 
 | Decision | Choice |
 | --- | --- |
-| What | Devpilot's launch film and demo for the Relate by Neo4j Hackathon 2026 (relate.devpost.com), theme "Context, Connected". A real launch video with the product shown working. |
+| What | Devpilot's product launch film: the whole app shown working, as the website tells it, with its project intelligence on Relate by Neo4j as the headline new feature. The same cut is the demo video of Devpilot's entry to the Relate by Neo4j Hackathon 2026 (relate.devpost.com, theme "Context, Connected"), which is why Relate is its heart and why it stays under two minutes. The film never talks about the hackathon. |
+| Words | The website's own lines lead (`apps/landing`: "Your coding agents, in one calm place.", "Everything the CLIs can do, finally in view.", "Give your agents one calm place."), and the montage covers what the website lists (its features, tiles and recent releases), grouped by the website's chapters. Relate's part keeps its question and answer captions. (The author, 9 Dec.) |
 | Deadline | Submissions close Fri 11 Dec 2026, 6 PM Pacific. |
 | Length | 1:56 (116 s). The hackathon asks for a 1 to 2 minute demo video ("a screen share is fine"); 4 s of margin under 2:00. |
 | Format | 1920x1080, 30 fps, H.264 + AAC, mastered to -14 LUFS integrated, true peak -1 dBTP (YouTube and Devpost). |
