@@ -1,8 +1,8 @@
 /**
  * end (108–116 s), owned by scenes-story.
  *
- * The wall and the ring have folded into the centre; on 108.0 the mark lights there cell by cell,
- * lifts, and the card stands: Devpilot, the website's last line ("Give your agents one calm place."),
+ * The wall and the ring have folded into the centre; on 108.0 the robot builds there out of dither
+ * cells and resolves to the crisp mark, lifts, and the card stands: Devpilot, the website's last line ("Give your agents one calm place."),
  * free and open source on Relate by Neo4j (end.4), and the address, up from 110.8 (4.7 s before the
  * ink). The honest notice is fine print at the foot from 108.3 to the end, 24 px in ivory at 60%.
  * The last half second goes to ink.
@@ -10,13 +10,13 @@
 import { ease, key, seg } from '@devpilot/cines';
 import { el, type SceneCtx } from '../stage';
 import { END } from '../kit/story-plan';
-import { buildMark, glintMark, markEl } from '../kit/story-mark';
+import { buildRobot, robotEl } from '../kit/story-mark';
 import { capKeys, storyCap } from '../kit/story-text';
 import { fieldLayer, fieldShade } from '../kit/story-field';
 import { grain } from '../kit/story-grain';
 import '../css/story.css';
 
-export function build(s: SceneCtx) {
+export async function build(s: SceneCtx) {
   const { film } = s;
   el('div', 's-ink', s.root);
   const field = fieldLayer(s.root);
@@ -28,10 +28,9 @@ export function build(s: SceneCtx) {
     field.style.transform = `scale(${sc.toFixed(4)})`;
   });
 
-  const m = markEl(s.root, END.cell);
-  const size = END.cell * 4;
-  buildMark(film, m, END.build, END.step, { resolve: 0.1 });
-  glintMark(film, m, 113.0, 0.5);
+  const m = await robotEl(s.root, END.cells, END.cell);
+  const size = m.size;
+  buildRobot(film, m, END.build, END.dur);
   film.on((t) => {
     const u = seg(t, END.lift[0], END.lift[1], ease.unfold);
     const cx = END.centre[0] + (END.markTo[0] - END.centre[0]) * u;

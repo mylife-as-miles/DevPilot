@@ -202,14 +202,45 @@ def place_fx(events, plan, pal, music, N, seed=5):
 
 # ── the music bus ──
 
+PRODUCE = {'state': 'off'}
+
+
+def produced_layer(sc, plan):
+    """(stems to leave out, the layer that takes their place) from produce.py's chunks; ((), None) when produce is off
+    or a chunk of the current score is missing, which PRODUCE says"""
+    spec = plan.get('produce') or {}
+    if not spec.get('enabled'):
+        PRODUCE.update(state='off')
+        return (), None
+    import produce as PR
+    x = PR.layer_input(sc, plan)
+    rows = PR.plan_chunks(x, spec)
+    y, lags = PR.assemble(x, spec, rows)
+    if y is None:
+        missing = sum(1 for r in rows if r['seg'] is not None and not os.path.exists(PR.path_of(r['key'])))
+        PRODUCE.update(state=f'{missing} of {len(rows)} chunks missing: the code layers play (run produce.py make)')
+        return (), None
+    mx = float(spec.get('mix', 1.0))
+    PRODUCE.update(state='on', chunks=len(rows), lags_ms=lags, mix=mx)
+    return tuple(spec['layers']), mx * y + (1 - mx) * x
+
+
 def music_bus(sc, plan):
     m = plan['music']
     N = sc.N
     dry = {}
     room_in = np.zeros((N, 2))
     duck = m['duck']
+    skip, harm = produced_layer(sc, plan)
+    if harm is not None:
+        d = duck['depth'].get('pad')
+        if d and sc.kicks:
+            harm = harm * SC.duck_env(N, sc.kicks, d, duck['release'])[:, None]
+        dry['harm'] = harm
+        layers = plan['produce']['layers']
+        room_in += harm * float(np.mean([m['sends'].get(k, 0) for k in layers]))
     for k, x in sc.st.items():
-        if not np.any(x):
+        if not np.any(x) or k in skip:
             continue
         y = x * S.db(m['gains'].get(k, 0))
         d = duck['depth'].get(k)
@@ -366,7 +397,7 @@ def main():
                           'tail_silent': bool(not np.any(tail)), 'tail_s': len(tail) / SR},
         'ffmpeg_ebur128': meas, 'master_passes': rep['passes'],
         'score': {'kicks': len(sc.kicks), 'hits': sc.hits, 'stops': sc.stops,
-                  'takes': {k: v[1] for k, v in sc.takes.items()}},
+                  'takes': {k: v[1] for k, v in sc.takes.items()}, 'produced': dict(PRODUCE)},
         'sync': {'events': len(events), 'placed': len(rows), 'dropped': len(dropped), 'notes': notes},
         'effects': rows, 'dropped': [{k: d.get(k) for k in ('t', 'kind', 'src', 'why', 'about')} for d in dropped],
         'seconds': round(time.time() - t_start, 1),
@@ -390,6 +421,8 @@ def main():
           f"effects {len(rows)} placed, {len(dropped)} dropped of {len(events)}; {report['seconds']} s")
     for nline in notes:
         print('  ' + nline)
+    if PRODUCE['state'] != 'off':
+        print(f"  produced layer: {PRODUCE['state']}")
 
 
 if __name__ == '__main__':

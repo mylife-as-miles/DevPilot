@@ -1,16 +1,17 @@
 /**
  * title (14–22 s), owned by scenes-story.
  *
- * The drop at 14.0: ink, and the cell the open folded into ignites as the first of the mark; the
- * other thirteen follow in dither order, as the app's launch builds it, while the field's light
- * comes up from below. The missing corner glints once on the beat. The mark lifts, Devpilot rises
- * under it, then the line: "Context, connected." and "On Relate by Neo4j." a beat apart. The words
- * dissolve before 22.0; the field stays for the app.
+ * The drop at 14.0: ink, and the cell the open folded into ignites as the robot's first (its left
+ * antenna's ball); a wake of 4x4 dither thresholds lights the rest of its cells, as the app's launch
+ * builds its mark, while the field's light comes up from below; then the cells give way to the crisp
+ * mark. The mark lifts, Devpilot rises under it, then the website's line in two breaths: "Your coding
+ * agents," and "in one calm place." a beat apart. The words dissolve before 22.0; the field stays for
+ * the app.
  */
 import { ease, key, seg } from '@devpilot/cines';
 import { el, say, type SceneCtx } from '../stage';
 import { TITLE } from '../kit/story-plan';
-import { buildMark, glintMark, markEl } from '../kit/story-mark';
+import { buildRobot, robotEl } from '../kit/story-mark';
 import { capKeys, storyCap } from '../kit/story-text';
 import { fieldLayer, fieldShade } from '../kit/story-field';
 import { grain } from '../kit/story-grain';
@@ -22,7 +23,7 @@ export const fieldAt = (t: number) => ({
   s: key(t, [[TITLE.field[0], 1.08], [TITLE.field[1] + 2, 1, 'outCubic']]),
 });
 
-export function build(s: SceneCtx) {
+export async function build(s: SceneCtx) {
   const { film } = s;
   el('div', 's-ink', s.root);
   const field = fieldLayer(s.root);
@@ -38,10 +39,9 @@ export function build(s: SceneCtx) {
   });
 
   // the mark: builds at the centre, then lifts to stand over the name
-  const m = markEl(s.root, TITLE.cell);
-  const size = TITLE.cell * 4;
-  buildMark(film, m, TITLE.build, TITLE.step, { out: TITLE.out[0] + 0.1, resolve: 0.12 });
-  glintMark(film, m, TITLE.glint);
+  const m = await robotEl(s.root, TITLE.cells, TITLE.cell);
+  const size = m.size;
+  buildRobot(film, m, TITLE.build, TITLE.dur, { out: TITLE.out[0] + 0.1 });
   film.on((t) => {
     const u = seg(t, TITLE.lift[0], TITLE.lift[1], ease.unfold);
     const cx = TITLE.centre[0] + (TITLE.markTo[0] - TITLE.centre[0]) * u;

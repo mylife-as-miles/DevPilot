@@ -47,9 +47,9 @@
 .s-edges { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 
 /* the mark, built of cells */
-.smark { position: absolute; left: 0; top: 0; color: var(--ivory); }
-.smark i { position: absolute; background: currentColor; transform-origin: 50% 50%; }
-.smark.paper { color: var(--paper-ink); }
+.srobot { position: absolute; left: 0; top: 0; }
+.srobot canvas, .srobot img { position: absolute; left: 0; top: 0; display: block; }
+.srobot canvas { image-rendering: pixelated; }
 
 /* the app floating in space: a window holding a real capture, moved by the camera */
 .s-space { position: absolute; inset: 0; perspective: 2600px; perspective-origin: 960px 540px; }

@@ -70,22 +70,28 @@ export const OPEN = {
 // ── title (14–22): the mark builds on ink ──
 
 export const TITLE = {
-  cell: 36,
+  /** the robot: cells across, px a cell (28 x 6 = 168 px) */
+  cells: 28,
+  cell: 6,
   /** where the mark builds (its centre); the open folds into its first cell */
   centre: [960, 540] as [number, number],
   build: 14.0,
-  step: 0.0625,
-  glint: 15.5,
+  /** the wake of cells takes this long; then the cells give way to the crisp mark */
+  dur: 0.9,
   lift: [16.0, 16.7] as [number, number],
-  markTo: [960, 356] as [number, number],
+  markTo: [960, 344] as [number, number],
   name: { at: 16.25, y: 446 },
   line: { at: 18.0, second: 18.5, y: 640 },
   out: [21.45, 21.95] as [number, number],
   field: [14.0, 16.0] as [number, number],
 };
 
-/** where the open's cell lands: the first cell of the title's mark (MARK_CELLS[0] is the top-left cell) */
-export const FIRST_CELL: [number, number] = [TITLE.centre[0] - TITLE.cell * 1.5, TITLE.centre[1] - TITLE.cell * 1.5];
+/** where the open's cell lands: the robot's first cell (its left antenna's ball) at the title's size */
+export const FIRST_CELL: [number, number] = (() => {
+  const size = TITLE.cells * TITLE.cell;
+  const at = (f: number, c: number) => c - size / 2 + (Math.floor(f * TITLE.cells) + 0.5) * TITLE.cell;
+  return [at(0.265, TITLE.centre[0]), at(0.136, TITLE.centre[1])];
+})();
 
 // ── app (22–40): the real app, floating ──
 
@@ -186,10 +192,12 @@ export const MONTAGE = (() => {
 // ── end (108–116) ──
 
 export const END = {
-  cell: 30,
+  /** the robot: cells across, px a cell (28 x 5 = 140 px) */
+  cells: 28,
+  cell: 5,
   centre: [960, 540] as [number, number],
   build: 108.0,
-  step: 0.05,
+  dur: 0.8,
   lift: [108.85, 109.45] as [number, number],
   markTo: [960, 262] as [number, number],
   /** end.1 Devpilot */
@@ -219,9 +227,9 @@ export function syncPoints(): SyncPoint[] {
   add(OPEN.collapse[0], 'whoosh', 'the graph folds into one cell');
   add(OPEN.veil[0], 'tick', 'paper turns to ink from the cell');
 
-  add(TITLE.build, 'drop', 'first drop: ink, the first cell of the mark ignites');
-  for (let i = 0; i < 14; i++) add(TITLE.build + i * TITLE.step, 'build', `mark cell ${i + 1} of 14`);
-  add(TITLE.glint, 'tick', "the mark's missing corner glints");
+  add(TITLE.build, 'drop', "first drop: ink, the robot's first cell ignites (its left antenna)");
+  for (let i = 1; i < 12; i++) add(TITLE.build + (i * TITLE.dur) / 12, 'build', `the robot builds in dither order, ${i} of 11`);
+  add(TITLE.build + TITLE.dur + 0.1, 'tick', 'the cells resolve to the crisp mark');
   add(TITLE.lift[0], 'whoosh', 'the mark lifts; the name rises');
   add(TITLE.name.at, 'caption', 'title.1', TITLE.out[0]);
   add(TITLE.line.at, 'caption', 'title.2', TITLE.out[0]);
@@ -246,13 +254,13 @@ export function syncPoints(): SyncPoint[] {
   add(MONTAGE.fold[0], 'whoosh', 'the wall and the ring fold into the mark');
 
   add(END.build, 'impact', 'end card: the mark builds');
-  for (let i = 0; i < 14; i++) add(END.build + i * END.step, 'build', `end mark cell ${i + 1} of 14`);
+  for (let i = 1; i < 12; i++) add(END.build + (i * END.dur) / 12, 'build', `the robot builds in dither order, ${i} of 11`);
+  add(END.build + END.dur + 0.1, 'tick', 'the cells resolve to the crisp mark');
   add(END.notice.at, 'caption', 'end.notice', END.ink[1]);
   add(END.name.at, 'caption', 'end.1', END.ink[1]);
   add(END.line.at, 'caption', 'end.2', END.ink[1]);
   add(END.free.at, 'caption', 'end.4', END.ink[1]);
   add(END.url.at, 'caption', 'end.3', END.ink[1]);
-  add(113.0, 'tick', "the mark's missing corner glints");
   add(END.ink[0], 'whoosh', 'the card goes to ink');
   return p.sort((a, b) => a.t - b.t);
 }
