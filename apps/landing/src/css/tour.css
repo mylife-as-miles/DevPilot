@@ -1138,3 +1138,109 @@
     overflow: clip;
   }
 }
+
+/* The memory chapter sits inside the same scaled app window as the other scenes. */
+#project-memory {
+  position: absolute;
+  top: calc((100% - 100vh) * 2.5 / 7);
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.tour-window[data-memory] .tw-composer {
+  visibility: hidden;
+}
+.mem-scene {
+  inset-block-end: 0;
+  display: grid;
+  place-items: center;
+}
+.mem-panel {
+  width: 610px;
+  padding: 26px;
+  color: var(--w-text);
+  border: 1px solid var(--w-line-2);
+  border-radius: 22px;
+  background: rgba(24, 26, 25, .96);
+  box-shadow: 0 24px 48px -24px #000;
+}
+.mem-header, .mem-header b, .mem-recall {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mem-header { justify-content: space-between; }
+.mem-header b { font-size: 23px; letter-spacing: -.035em; }
+.mem-header small, .mem-node small, .mem-origin {
+  color: #b9c2ba;
+  font-size: 16px;
+}
+.mem-map {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 30px 0 22px;
+  margin: 18px 0;
+  border-block: 1px solid var(--w-line);
+  background-image: radial-gradient(#465047 1px, transparent 1px);
+  background-size: 11px 11px;
+}
+.mem-node { position: relative; display: grid; justify-items: center; }
+.mem-node .i {
+  width: 64px;
+  height: 64px;
+  padding: 15px;
+  border: 1px solid var(--w-line-2);
+  border-radius: 17px;
+  background: #242825;
+  box-shadow: 0 5px 16px #141614;
+}
+.mem-node b { margin-top: 12px; font-size: 19px; font-weight: 560; }
+.mem-claude .i { color: #f0a182; }
+.mem-file .i { color: #b5e3bd; }
+.mem-file b { font-family: var(--mono); }
+.mem-wire {
+  position: absolute;
+  top: 61px;
+  width: 33.3333%;
+  border-top: 2px dotted #68756c;
+}
+.mem-in { left: 16.6667%; }
+.mem-out { left: 50%; }
+.mem-wire::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  width: 100%;
+  border-top: 2px solid #abdcad;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.mem-in::after { transform: scaleX(var(--mem-in, 1)); }
+.mem-out::after { transition: transform .45s var(--ease); }
+[data-recalled] .mem-out::after { transform: scaleX(1); }
+[data-recalled] .mem-codex .i { color: #c8efce; border-color: #83b48a; }
+.mem-origin { display: block; color: #bed9c1; }
+.mem-note p { margin: 5px 0 20px; font-size: 22px; line-height: 1.4; }
+.mem-note code { background: #303631; }
+.mem-recall {
+  min-height: 48px;
+  padding: 8px 18px;
+  border-radius: 24px;
+  background: #e4f0e5;
+  color: #17251a;
+  font-size: 17px;
+  font-weight: 580;
+}
+.mem-recall:hover { background: white; }
+.mem-recall:focus-visible { outline: 3px solid #a2e2b5; }
+.tour-window[data-crop] .mem-panel { padding: 29px; }
+.tour-window[data-crop] .mem-header b { font-size: 28px; }
+.tour-window[data-crop] .mem-node b,
+.tour-window[data-crop] .mem-recall { font-size: 24px; }
+.tour-window[data-crop] .mem-panel small { font-size: 21px; }
+.tour-window[data-crop] .mem-note p { font-size: 26px; }
+.tour-window[data-crop] .mem-recall { min-height: 92px; padding-inline: 24px; }
+@media (prefers-reduced-motion: reduce) {
+  .mem-wire::after { transition: none; }
+}

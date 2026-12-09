@@ -1,11 +1,12 @@
 /**
- * The tour: a Devpilot window, drawn in HTML at its own size and scaled to fit, that plays six
+ * The tour: a Devpilot window, drawn in HTML at its own size and scaled to fit, that plays seven
  * moments of the app as the page scrolls through it. The scroll is the clock: each step reads its
  * own progress u in 0..1, and a change of step goes through the app's dither veil.
  */
-import { bayer4, clamp, ease, scrollClock, seg } from '@devpilot/cines';
+import { bayer4, clamp, ease, reducedMotion, scrollClock, seg } from '@devpilot/cines';
 import { FIELD_PALETTES, fieldCanvas } from './field';
 import { ICONS, markSvg } from './icons';
+import { projectMemory } from './memory-scene';
 
 const ic = (name: string, cls = '') => `<span class="i ${cls}">${ICONS[name] ?? ''}</span>`;
 const h = (s: string) => {
@@ -357,7 +358,9 @@ export function initTour(section: HTMLElement) {
   const items = [...section.querySelectorAll<HTMLElement>('.tour-steps li')];
   win.innerHTML = chrome();
   const holder = win.querySelector<HTMLElement>('.tw-scenes')!;
-  const scenes = [conversation(), race(), widget(), phone(), accounts(), appearance()];
+  const memory = projectMemory();
+  const phoneScene = phone();
+  const scenes: Scene[] = [conversation(), race(), memory, widget(), phoneScene, accounts(), appearance()];
   for (const s of scenes) {
     holder.append(s.el);
     for (const x of s.extras ?? []) {
@@ -369,7 +372,7 @@ export function initTour(section: HTMLElement) {
   const ph = win.querySelector<HTMLElement>('.tw-composer .ph')!;
   const spin = win.querySelector<HTMLElement>('[data-row="0"] .tw-spin')!;
   const title = win.querySelector<HTMLElement>('.tw-title')!;
-  const titles = ['Release page', 'Race · release page', 'Slow endpoints', 'Release page', 'Migrate the store', 'Customize Devpilot'];
+  const titles = ['Release page', 'Race · release page', 'Checkout', 'Slow endpoints', 'Release page', 'Migrate the store', 'Customize Devpilot'];
 
   // the field under the composer, one canvas per palette, crossfaded
   const field = win.querySelector<HTMLElement>('.tw-field')!;
@@ -415,6 +418,7 @@ export function initTour(section: HTMLElement) {
       s.el.classList.toggle('on', k === i);
       for (const x of s.extras ?? []) x.style.visibility = k === i ? 'visible' : 'hidden';
     });
+    win.toggleAttribute('data-memory', scenes[i] === memory);
     title.textContent = titles[i];
   };
 
@@ -427,7 +431,7 @@ export function initTour(section: HTMLElement) {
       const first = cur < 0;
       cur = i;
       items.forEach((li, k) => li.classList.toggle('on', k === i));
-      if (first) show(i);
+      if (first || reducedMotion()) show(i);
       else swap(() => show(i));
     }
     items[i].style.setProperty('--u', u.toFixed(3));
@@ -440,7 +444,7 @@ export function initTour(section: HTMLElement) {
       send.innerHTML = `<span class="i">${busy ? ICONS.stop : ICONS.arrowUp}</span>`;
       ph.textContent = busy ? 'Queue a follow-up' : 'Ask for a follow-up';
     }
-    spin.style.visibility = busy || i === 3 ? 'visible' : 'hidden';
+    spin.style.visibility = busy || s === phoneScene ? 'visible' : 'hidden';
     showPalette(s.palette?.(u) ?? 'ember');
   };
   scrollClock(section, render, { start: [0, 0], end: [1, 1] });
@@ -450,7 +454,7 @@ export function initTour(section: HTMLElement) {
     li.querySelector('button')!.addEventListener('click', () => {
       const top = section.getBoundingClientRect().top + window.scrollY;
       const run = section.offsetHeight - window.innerHeight;
-      window.scrollTo({ top: top + ((k + 0.25) / scenes.length) * run, behavior: 'smooth' });
+      window.scrollTo({ top: top + ((k + 0.25) / scenes.length) * run, behavior: reducedMotion() ? 'instant' : 'smooth' });
     }),
   );
   // warm the other palettes when the page is idle
