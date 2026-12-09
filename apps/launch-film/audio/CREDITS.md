@@ -6,7 +6,7 @@ Every sound in the film is made for it, here, from `audio/plan.json` by the tool
 | --- | --- | --- | --- |
 | The score: kick, sub and bass, the pulse | The whole film | Synthesized in code by `audio/tools/synth.py` and arranged on the 120 BPM grid by `audio/tools/score.py` | Made for the film |
 | The score: pads, electric piano, arp, plucks, the lead | The whole film | Written and synthesized in code as above, then played again by Stable Audio 3.0 Small Music, run locally through audio.cpp, with the code layers as init audio (`audio/tools/produce.py`, `plan.json` `produce`) | Made for the film; Stability AI Community License |
-| The score: claps, snare, hats, shaker, rim, crash | The whole film | The same way, at a lower noise level (`plan.json` `produce_beat`) | Made for the film; Stability AI Community License |
+| The score: claps, snare, hats, shaker, rim, crash | The whole film | Synthesized in code by `audio/tools/synth.py` on the grid. A version played again by Stable Audio 3.0 Small Music at a lower noise level is made and switched off (`plan.json` `produce_beat`); switched on, this row is Stability AI Community License too | Made for the film |
 | `boom` | Under the hits at 14, 40, 84 and 108, the four chapter lifts and the end button | Stable Audio 3.0 Small SFX, run locally through audio.cpp (prompt and seed in `plan.json` `takes.boom`) | Stability AI Community License |
 | `riser` | Into the drops at 14, 84 and 108 | Stable Audio 3.0 Small SFX, through audio.cpp (`takes.riser`) | Stability AI Community License |
 | `swell` | Into the features at 44 and into the end button | Stable Audio 3.0 Small SFX, through audio.cpp (`takes.swell`, the landing's veil prompt) | Stability AI Community License |

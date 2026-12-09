@@ -21,6 +21,7 @@ node apps/launch-film/scripts/render.mjs --stills 3,44,92   # single frames for 
 - `src/copy.json` holds every word on screen; `design/FACTS.md` says where each claim comes from.
 - `audio/` makes the score and sound design and masters `audio/out/mix.wav`.
 - `design/DECISIONS.md` is the production's memory; `design/TEAM.md` how the team that built it worked.
+- `HANDOVER.md` is where the work stands and how a new session picks it up, with every reference.
 
 Captures, renders and generated audio are not committed (`public/footage/*`, `out/`, `audio/gen/`, `audio/out/`):
 the scripts in `scripts/capture/` and `audio/` make them again.

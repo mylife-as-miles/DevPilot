@@ -20,3 +20,5 @@ All of them share one geometry in a 100-unit viewBox:
 | `</>` | Strokes of 3.6, or 5 in the small mark |
 
 Code that draws the mark (the app's `src/art/Logo.tsx`, the website's `src/icons.ts`, the icon script) uses these numbers.
+
+`source/devpilot-robot-original.png` is the author's original blue robot (1254x1254 PNG) that these SVGs were drawn from.

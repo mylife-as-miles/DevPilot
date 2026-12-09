@@ -23,7 +23,8 @@ import { chromium, type Browser, type BrowserContext, type CDPSession, type Page
 export const REPO = path.resolve(new URL('../../../../', import.meta.url).pathname);
 export const FILM = path.join(REPO, 'apps/launch-film');
 export const OUT = path.join(FILM, 'public/footage');
-export const SCRATCH = '/tmp/claude-0/s/651551482268/scratchpad/capture-app';
+/** Throwaway profiles, logs and sheets. `APP_SCRATCH` moves it (a fresh container has another scratch folder). */
+export const SCRATCH = process.env.APP_SCRATCH ?? '/tmp/claude-0/s/651551482268/scratchpad/capture-app';
 export const W = 1440;
 export const H = 900;
 
