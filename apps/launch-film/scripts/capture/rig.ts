@@ -200,10 +200,11 @@ export interface Shooter {
 }
 
 export async function openBrowser(url: string, opts: { scale?: number; w?: number; h?: number } = {}): Promise<Shooter> {
+  // the screencast sends frames in CSS pixels (1440x900) when the scale is only emulated: the flag makes it the device's
   const browser = await chromium.launch({
     executablePath: '/usr/bin/google-chrome',
     headless: true,
-    args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-features=Translate'],
+    args: ['--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-features=Translate', `--force-device-scale-factor=${opts.scale ?? 2}`],
   });
   const context = await browser.newContext({
     viewport: { width: opts.w ?? W, height: opts.h ?? H },

@@ -39,7 +39,7 @@ export function build(s: SceneCtx) {
     from: [0, 0.5],
     box: [[F.card2, BOX]],
     view: [[F.card2, [917, 0, 498, 380]]],
-    play: { from: 2.6 },
+    play: { from: 2.3 },
   });
   L.add({ node: 's6', card: search, region: [917, 0, 498, 120], at: F.card2 + 0.3, out: s.t1 });
   sync(F.card2, 'cut', 'Capture: the later Claude Code chat finds the failure Codex hit and fixed');

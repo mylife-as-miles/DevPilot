@@ -38,7 +38,7 @@ export function build(s: SceneCtx) {
     from: [0, 0.5],
     box: [[M.save, RIGHT]],
     view: [[M.save, [917, 330, 498, 407]], [M.save + 0.55, 'list', 'settle']],
-    play: { from: 1.4 },
+    play: { from: 1.05 },
   });
   L.add({ node: 'm1', card: save, region: 'list', at: M.save + 0.25, out: M.saveOut });
   sync(M.save, 'cut', 'Capture: Claude Code saves the decision; the row arrives in Project memory');
