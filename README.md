@@ -38,15 +38,15 @@ This is a preview, not a stable release. The Windows installer is unsigned and h
 
 ## Persistent project memory
 
-Enable **Context → Project memory** in a project session to share local knowledge across Claude Code, Codex and their accounts. RelateDB connects decisions and conventions to tasks, files and evidence, so a fresh conversation can retrieve relevant constraints even after Devpilot restarts. OpenCode can receive the same bounded context through ACP.
+Enable **Context → Project memory** in a project session to share local knowledge across Claude Code, Codex and their accounts. Devpilot stores a knowledge graph on your computer for each enabled project. A fresh chat about checkout, for example, can follow the file back to the task that changed it and recover the decision to keep both total and currency in the response. You can inspect the session that recorded the decision, even after a restart. OpenCode can receive the same bounded context through ACP.
 
 The project opts in before capture or retrieval. You can search by category or agent, inspect the source, confirm a fact, record a correction, archive it or delete it. Choose **Settings** within Project memory to disable capture, retrieval or the whole feature.
 
-Run `pnpm intelligence:demo` for a repeatable Claude-to-Codex and Codex-to-Claude transfer through real local RelateDB. [Demonstration and desktop walkthrough](docs/intelligence/DEMO.md)
+Run `pnpm intelligence:demo` for a repeatable Claude-to-Codex and Codex-to-Claude transfer using the local project graph. [Demonstration and desktop walkthrough](docs/intelligence/DEMO.md)
 
 Open **Context → Codebase graph** to index TypeScript and JavaScript. Search declarations, follow imports and calls, trace impact to related tests, and find project memories through the same local graph. Choose a committed revision or a captured worktree overlay. [Codebase graph setup and limits](docs/intelligence/CODEBASE.md)
 
-Enable **Context → Intelligent handover** to checkpoint an open task. A provider switch can carry the objective, observed verification, pending work and related decisions to the next agent. Devpilot records acceptance and shows unfinished transfers after restart. Run `pnpm handover:demo` to replay a Claude-to-Codex transfer using real Git and RelateDB with controlled provider responses. [Handover setup and verification](docs/intelligence/HANDOVER.md)
+Enable **Context → Intelligent handover** to checkpoint an open task. A provider switch can carry the objective, observed verification, pending work and related decisions to the next agent. Devpilot records acceptance and shows unfinished transfers after restart. Run `pnpm handover:demo` to replay a Claude-to-Codex transfer using Git, the local project graph and controlled provider responses. [Handover setup and verification](docs/intelligence/HANDOVER.md)
 
 Use **Context → Engineering experience** to learn from observed test and build failures. Inspect unsuccessful attempts, later comparable verification, and historical applicability before repeating an investigation. Run `pnpm failures:demo` for the controlled recurrence workflow. [Failure learning and privacy](docs/intelligence/FAILURE-LEARNING.md)
 
