@@ -90,6 +90,28 @@
     }
   },
   {
+    "name": "app-m-away",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "While you were away: home after the last sign of presence was moved 7h 20m back (the ledger's clock only; every row is what really happened in the chats since). Turns finished, files changed, a chat waiting on you in amber, one failed, one still working.",
+    "regions": {
+      "focus": [
+        478,
+        568,
+        760,
+        160
+      ],
+      "composer": [
+        478,
+        404,
+        760,
+        112
+      ]
+    }
+  },
+  {
     "name": "app-m-check",
     "kind": "still",
     "w": 1440,
@@ -250,6 +272,96 @@
         783,
         760,
         90
+      ]
+    }
+  },
+  {
+    "name": "app-m-steer",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Queued or steered: while a turn runs (Demo agent as Claude Code), Enter queued \"Then add a test for the admin guard\" in the tray, Ctrl+Enter steered \"Keep the old body for one release\", which waits at the turn's end.",
+    "regions": {
+      "focus": [
+        478,
+        623,
+        760,
+        250
+      ],
+      "tray": [
+        478,
+        719,
+        760,
+        84
+      ],
+      "composer": [
+        478,
+        783,
+        760,
+        90
+      ]
+    }
+  },
+  {
+    "name": "app-m-subagents",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Sub-agents across agents: the Demo agent (as Claude Code) runs four agents at once, one delegated to Codex with delegate_to_codex; the Agents tab lists who works now, each with its model and time.",
+    "regions": {
+      "focus": [
+        295,
+        8,
+        1137,
+        884
+      ],
+      "rail": [
+        972,
+        8,
+        460,
+        884
+      ],
+      "timeline": [
+        295,
+        53,
+        666,
+        808
+      ]
+    }
+  },
+  {
+    "name": "app-m-tracked",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Tracked work: the agent (Demo as Codex) started a detached job and handed it to Devpilot with track_work; the job is a real process. Its row, the chat's working line and the Agents tab say what runs now and its last log line.",
+    "regions": {
+      "focus": [
+        295,
+        53,
+        1136,
+        838
+      ],
+      "rail": [
+        981,
+        54,
+        450,
+        837
+      ],
+      "tail": [
+        295,
+        333,
+        666,
+        28
+      ],
+      "row": [
+        295,
+        53,
+        666,
+        808
       ]
     }
   },

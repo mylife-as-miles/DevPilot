@@ -75,7 +75,9 @@ field dims a little from 115.5 while an ink layer comes over everything to 116.0
   copy's numbering is meant as the order.
 - The field's palette for the story is `ember` (`STORY_PALETTE` in story-field.ts).
 - The send's impact (26.25 in sync-story.json) is a guess until `app-send` exists: read it off the capture.
-- Region guesses in app.ts stand in for SHOTS.md regions until the manifests have them (`regionOr`).
+- Region guesses in app.ts stand in for SHOTS.md regions where the manifest has none (`regionOr`). app-turn
+  has no regions yet: `live` and `timeline` are read off its frames (the conversation column, x 450–1260,
+  y 70–450 at 1440 x 900). Ask capture-app for `live` and `timeline` on app-turn to replace them.
 - The montage's tiles carry colour (the website's own). If the director wants the ring monochrome, pass a
   single ink to `tileCanvas` (one line).
 
@@ -90,6 +92,6 @@ flock /tmp/claude-0/s/651551482268/scratchpad/heavy.lock node apps/launch-film/s
 
 ## Not done
 
-- No captures exist yet (`public/footage/*.manifest.json` are empty): every window shows the striped
-  placeholder. The app section's camera and the montage's framing read the `focus` and SHOTS regions from
-  the manifests once they are there; check app-send's moment, app-turn's length and each montage crop then.
+- Captures: the app section's six exist and are framed by their regions. Of the montage's 22, about ten
+  exist; the rest show the striped placeholder (`missing capture: app-m-<id>`) and take their framing from
+  `focus` once they land. Check each crop then, and app-send's moment against 26.25.
