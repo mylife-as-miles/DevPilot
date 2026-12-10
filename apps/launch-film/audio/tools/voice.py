@@ -47,13 +47,16 @@ def make(cfg, voice, takes, only=None):
     for ln in cfg['lines']:
         if only and ln['id'] not in only:
             continue
-        for k in range(takes):
-            out = os.path.join(d, f"{ln['id']}-{k}.wav")
+        # a brisk line gets its own takes beside the normal ones (<id>-b<k>.wav), in the same voice, quicker
+        sets = [('', G.STYLE)] + ([('b', G.BRISK)] if ln.get('pace') == 'brisk' else [])
+        for tag, style in sets:
+          for k in range(ln.get('takes', takes)):
+            out = os.path.join(d, f"{ln['id']}-{tag}{k}.wav")
             if os.path.exists(out):
                 continue
             for attempt in range(3):
                 try:
-                    raw, u = G.speak(ln.get('sent', ln['text']), voice, cfg['model'], seed=1000 + k)
+                    raw, u = G.speak(ln.get('sent', ln['text']), voice, cfg['model'], style=style, seed=1000 + k)
                     break
                 except RuntimeError as e:
                     print(f"  {ln['id']}-{k}: {e}; again", file=sys.stderr)
@@ -61,7 +64,7 @@ def make(cfg, voice, takes, only=None):
                 print(f"  {ln['id']}-{k}: no take", file=sys.stderr)
                 continue
             open(out, 'wb').write(raw)
-            print(f"{ln['id']}-{k}: {u.get('candidatesTokenCount')} tokens")
+            print(f"{ln['id']}-{tag}{k}: {u.get('candidatesTokenCount')} tokens")
 
 
 def read_take(path):
@@ -114,25 +117,27 @@ def pick(cfg):
     for i, ln in enumerate(lines):
         start = max(ln['at'] - cfg['lead'], prev_end + cfg['gap'])
         hard = min([DUR] + [e for e in ends if e > ln['at']])
-        nxt = lines[i + 1]['at'] + cfg['drift'] - cfg['gap'] if i + 1 < len(lines) else DUR
+        nxt = lines[i + 1]['at'] + lines[i + 1].get('drift', cfg['drift']) - cfg['gap'] if i + 1 < len(lines) else DUR
         limit = min(hard, nxt)
         room = limit - start
         n_words = len(ln['text'].split())
         takes = []
-        for k in range(cfg['takes']):
-            p = os.path.join(d, f"{ln['id']}-{k}.wav")
-            if os.path.exists(p):
-                x = trim(read_take(p))
-                dur = len(x) / SR
-                if 0 < dur <= 0.9 * n_words + 1.0:  # a take far longer than its words is a broken take
-                    takes.append({'k': k, 'path': p, 'x': x, 'dur': dur})
+        for tag in [''] + (['b'] if ln.get('pace') == 'brisk' else []):
+            for k in range(ln.get('takes', cfg['takes'])):
+                p = os.path.join(d, f"{ln['id']}-{tag}{k}.wav")
+                if os.path.exists(p):
+                    x = trim(read_take(p))
+                    dur = len(x) / SR
+                    if 0 < dur <= 0.9 * n_words + 1.0:  # a take far longer than its words is a broken take
+                        takes.append({'k': f'{tag}{k}', 'brisk': bool(tag), 'path': p, 'x': x, 'dur': dur})
         if not takes:
             rows.append({'id': ln['id'], 'at': ln['at'], 'note': 'no usable take'})
             print(f"{ln['id']:11s} no usable take")
             continue
         med = float(np.median([t['dur'] for t in takes]))
         # fits as it is first (the most typical of those), then the shortest
-        order = sorted(takes, key=lambda t: (0, abs(t['dur'] - med)) if t['dur'] <= room else (1, t['dur']))
+        # a normal take that fits before a brisk one that fits: the newsreel's pauses wherever there is room
+        order = sorted(takes, key=lambda t: (0, t['brisk'], abs(t['dur'] - med)) if t['dur'] <= room else (1, 0, t['dur']))
         want = words(ln.get('sent', ln['text']))
         chosen = None
         for t in order:

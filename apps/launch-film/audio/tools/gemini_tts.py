@@ -22,6 +22,12 @@ STYLE = ('# AUDIO PROFILE\nA mature male narrator, in his fifties: the voice of 
          'never casual or subdued.\n'
          'Pace: lively but with clear pauses between sentences; single-word sentences land like a beat.\n'
          'Recording: close to the microphone, dry, no music.\n\n#### TRANSCRIPT\n')
+
+# the same narrator where a line has little room (voice.json "pace": "brisk"): no pauses inside the line
+BRISK = STYLE.replace('Pace: lively but with clear pauses between sentences; single-word sentences land like a beat.',
+                      'Pace: brisk and driving, quicker than usual, with only the shortest breath between sentences; '
+                      'single-word sentences still land like a beat.')
+
 API = 'https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent'
 
 

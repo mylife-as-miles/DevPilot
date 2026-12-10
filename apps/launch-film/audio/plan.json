@@ -454,12 +454,12 @@
   },
   "voice": {
     "about": "The narration (audio/voice.json, audio/tools/voice.py). While it speaks everything else ducks by duck_db; the voice is set over_db above that ducked bed, both measured over the stretches where it speaks. Off: the film as first cut, music and effects alone.",
-    "enabled": false,
+    "enabled": true,
     "file": "gen/voice/voice.wav",
     "chain_about": "The old-film colour the author chose with Gacrux (10 Dec): the band of an optical track (130 Hz to 6.5 kHz), a lift at 2.2 kHz, an even compressor and a soft saturation, run by ffmpeg on the placed narration before it is levelled.",
     "chain": "highpass=f=130:p=2,lowpass=f=6500:p=2,equalizer=f=2200:t=q:w=1.2:g=3,acompressor=threshold=-20dB:ratio=3:attack=6:release=90:makeup=2,asoftclip=type=tanh:output=0.95",
-    "duck_db": 6.0,
-    "over_db": 6.0,
+    "duck_db": 8.0,
+    "over_db": 9.0,
     "hp": 90,
     "hold": 0.35
   }

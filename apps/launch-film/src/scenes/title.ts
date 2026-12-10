@@ -10,7 +10,7 @@
  */
 import { ease, key, seg } from '@devpilot/cines';
 import { el, say, type SceneCtx } from '../stage';
-import { FIRST_CELL, TITLE } from '../kit/story-plan';
+import { FIRST_CELL, TITLE, spoken } from '../kit/story-plan';
 import { buildRobot, robotEl } from '../kit/story-mark';
 import { dither } from '../kit/story-dither';
 import { fieldLayer, fieldShade } from '../kit/story-field';
@@ -24,8 +24,11 @@ export const fieldAt = (t: number) => ({
   s: key(t, [[TITLE.field[0], 1.08], [TITLE.field[1] + 2, 1, 'outCubic']]),
 });
 
-/** the line's words: the first breath on eighths from 18.0, the second from 18.5 */
-const LINE_AT = (i: number, second: number) => (i < second ? TITLE.line.at + i * 0.11 : TITLE.line.second + (i - second) * 0.11);
+/** the line's words land as the narrator says them (design/voice-words.json) */
+const LINE_WORDS = spoken('title-2').words;
+const LINE_AT = (i: number) => LINE_WORDS[i] ?? TITLE.line.at + i * 0.11;
+/** the name, letter by letter from its first sound */
+const NAME_AT = spoken('title-1').words[0];
 
 export async function build(s: SceneCtx) {
   const { film } = s;
@@ -47,7 +50,7 @@ export async function build(s: SceneCtx) {
   // the camera over the title: kicked on each landing, pushing in, then flying through
   const cam = el('div', 's-cam', s.root);
   cam.style.transformOrigin = `${TITLE.markTo[0]}px 470px`;
-  const KICKS = [14.0, 16.25, 18.0, 18.5];
+  const KICKS = [14.0, NAME_AT, LINE_AT(0), LINE_AT(3)];
   film.on((t) => {
     const k = kick(t, KICKS, 8, 0.12, 5);
     const push = 1 + 0.06 * ease.inOutSine(seg(t, 14.0, TITLE.out[0]));
@@ -77,7 +80,7 @@ export async function build(s: SceneCtx) {
   name.style.top = `${TITLE.name.y}px`;
   name.style.transform = 'translateX(-50%)';
   letters.forEach((sp, i) => {
-    const a = TITLE.name.at + i * 0.045;
+    const a = NAME_AT + i * 0.045;
     const o = TITLE.out[0] + i * 0.012;
     let last = '';
     film.on((t) => {
@@ -91,16 +94,14 @@ export async function build(s: SceneCtx) {
     });
   });
 
-  // the line in two breaths, word by word
+  // the line, word by word as it is said
   const words = say('title.2').split(' ');
-  const comma = words.slice(0, -1).map((w) => /,$/.test(w)).lastIndexOf(true);
-  const second = comma >= 0 ? comma + 1 : words.length;
   const line = el('div', 'cap scap line', cam);
   words.forEach((w, i) => {
     const sp = el('span', 'w', line);
     sp.textContent = w;
     if (i < words.length - 1) line.append(document.createTextNode(' '));
-    const a = LINE_AT(i, second);
+    const a = LINE_AT(i);
     const o = TITLE.out[0] + 0.04 + i * 0.012;
     let last = '';
     film.on((t) => {

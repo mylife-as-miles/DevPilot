@@ -23,26 +23,37 @@ export interface CapPlan {
 
 // ── open (0–14): paper and ink ──
 
+/** when each line of the narration is said and its words (audio/tools/word_times.py): the open follows the voice */
+import voiceWords from '../../design/voice-words.json';
+const VW = voiceWords as Record<string, { start: number; end: number; words: number[] }>;
+const said = (id: string) => VW[id];
+/** a line of the narration as it is said: its start, end and each word's time */
+export const spoken = said;
+/** the three close-ups land as their lines start; the pull back comes in the last line's last word */
+const LAND = [said('open-3a').start, said('open-3b').start, said('open-3c').start];
+const BACK: [number, number] = [said('open-3c').end - 0.64, said('open-3c').end - 0.34];
+const WHIP = 0.28;
+
 export const OPEN = {
   caps: [
-    { id: 'open.1', in: 0.15, out: 2.78 },
-    { id: 'open.2', in: 3.05, out: 4.95 },
-    { id: 'open.3a', in: 5.52, out: 6.2 },
-    { id: 'open.3b', in: 6.52, out: 7.2 },
-    { id: 'open.3c', in: 7.52, out: 8.2 },
-    { id: 'open.4', in: 10.0, out: 10.82 },
-    { id: 'open.5', in: 11.0, out: 13.3 },
+    { id: 'open.1', in: said('open-1').words[0], out: 2.78 },
+    { id: 'open.2', in: said('open-2').words[0], out: said('open-2').end - 0.2 },
+    { id: 'open.3a', in: said('open-3a').words[0], out: LAND[1] - WHIP - 0.04 },
+    { id: 'open.3b', in: said('open-3b').words[0], out: LAND[2] - WHIP - 0.04 },
+    { id: 'open.3c', in: said('open-3c').words[0], out: BACK[0] + 0.2 },
+    { id: 'open.4', in: said('open-4').words[0], out: 10.82 },
+    { id: 'open.5', in: said('open-5').words[0], out: 13.3 },
   ] as CapPlan[],
   /** scattered things an agent learned; `at` is when the node builds, `side` where its label stands */
   nodes: [
-    { id: 'decision', kind: 'Decision', name: 'Keep total and currency', x: 560, y: 238, side: 'below', agent: 'claude', at: 5.5 },
-    { id: 'file', kind: 'File', name: 'checkout.ts', x: 1556, y: 392, side: 'left', at: 6.5 },
-    { id: 'test', kind: 'Test', name: 'checkout.test.ts failed', x: 1196, y: 842, side: 'above', at: 7.5 },
-    { id: 'task', kind: 'Task', name: 'Add discounts', x: 336, y: 700, side: 'right', at: 8.5 },
-    { id: 'commit', kind: 'Commit', name: 'Round discounts', x: 1190, y: 214, side: 'below', at: 8.75 },
-    { id: 'account', kind: 'Account', name: 'Work', x: 1604, y: 704, side: 'left', at: 9.0 },
-    { id: 'rule', kind: 'Rule', name: 'Round before applying', x: 648, y: 852, side: 'above', agent: 'codex', at: 9.25 },
-    { id: 'handover', kind: 'Handover', name: 'To Codex', x: 344, y: 392, side: 'right', at: 9.5 },
+    { id: 'decision', kind: 'Decision', name: 'Keep total and currency', x: 560, y: 238, side: 'below', agent: 'claude', at: LAND[0] },
+    { id: 'file', kind: 'File', name: 'checkout.ts', x: 1556, y: 392, side: 'left', at: LAND[1] },
+    { id: 'test', kind: 'Test', name: 'checkout.test.ts failed', x: 1196, y: 842, side: 'above', at: LAND[2] },
+    { id: 'task', kind: 'Task', name: 'Add discounts', x: 336, y: 700, side: 'right', at: BACK[1] - 0.06 },
+    { id: 'commit', kind: 'Commit', name: 'Round discounts', x: 1190, y: 214, side: 'below', at: BACK[1] + 0.04 },
+    { id: 'account', kind: 'Account', name: 'Work', x: 1604, y: 704, side: 'left', at: BACK[1] + 0.14 },
+    { id: 'rule', kind: 'Rule', name: 'Round before applying', x: 648, y: 852, side: 'above', agent: 'codex', at: BACK[1] + 0.24 },
+    { id: 'handover', kind: 'Handover', name: 'To Codex', x: 344, y: 392, side: 'right', at: BACK[1] + 0.34 },
   ] as { id: string; kind: string; name: string; x: number; y: number; side: 'above' | 'below' | 'left' | 'right'; agent?: 'claude' | 'codex'; at: number }[],
   /** on "Scattered." the nodes drift apart (labels stand inside the ring, the hairlines bow outside it) */
   scatter: [10.0, 10.9] as [number, number],
@@ -60,20 +71,20 @@ export const OPEN = {
     ['task', 'test', 12.4, 360],
   ] as [string, string, number, number][],
   edgeDur: 0.45,
-  /** kinetic (10 Dec): when each word of a slammed caption lands */
+  /** kinetic (10 Dec): each word of a slammed caption lands as it is said */
   words: {
-    'open.1': [0.15, 0.4, 0.65, 0.9, 1.4, 1.65],
-    'open.2': [3.1, 3.25, 3.4, 3.55, 3.95, 4.12],
-    'open.3a': [5.52, 5.64],
-    'open.3b': [6.52, 6.62, 6.72, 6.82],
-    'open.3c': [7.52, 7.62, 7.72, 7.82],
-    'open.4': [10.0],
-    'open.5': [11.0, 11.14, 11.28, 11.46],
+    'open.1': said('open-1').words,
+    'open.2': said('open-2').words,
+    'open.3a': said('open-3a').words,
+    'open.3b': said('open-3b').words,
+    'open.3c': said('open-3c').words,
+    'open.4': said('open-4').words,
+    'open.5': said('open-5').words,
   } as Record<string, number[]>,
-  /** open.2 is wiped away word by word from here */
-  wipe: 4.62,
+  /** open.2 is wiped away word by word as its line ends */
+  wipe: said('open-2').end - 0.2,
   /** the camera's whips between framings, [start, end]: to open.2, into the decision, the file, the test, back out */
-  whips: [[2.82, 3.08], [5.18, 5.5], [6.24, 6.5], [7.24, 7.5], [8.28, 8.58]] as [number, number][],
+  whips: [[2.82, 3.08], [LAND[0] - WHIP, LAND[0]], [LAND[1] - WHIP, LAND[1]], [LAND[2] - WHIP, LAND[2]], BACK] as [number, number][],
   /** the labels go, then the graph folds into one cell: the title's first */
   labelsOut: 13.15,
   collapse: [13.4, 13.96] as [number, number],
