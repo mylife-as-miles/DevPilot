@@ -16,7 +16,7 @@ import argparse, base64, io, json, subprocess, sys, wave
 STYLE = ('# AUDIO PROFILE\nThe narrator of a calm, cinematic launch film for a desktop app for coding agents.\n\n'
          "### DIRECTOR'S NOTES\nStyle: plain, precise and unhurried; warm but restrained, quietly confident. "
          'Never a sales or announcer voice: no hype, no exaggerated emphasis.\n'
-         'Pace: natural and steady, a short beat between sentences.\n'
+         'Pace: brisk but never rushed, keeping time with music at 120 BPM; lists flow, only a very short beat between sentences.\n'
          'Recording: close to the microphone, dry studio, no music.\n\n'
          '#### TRANSCRIPT\n')
 API = 'https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent'

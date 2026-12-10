@@ -5,12 +5,12 @@
     $PY audio/tools/voice.py pick                  one take per line -> audio/gen/voice/voice.wav (48 kHz mono, the
                                                    film's length) and audio/voice-picks.json (what was chosen, why)
 
-pick, per line, in order: trim each take to its speech (silence under -40 dB of its peak), hear it (Gemini, cached in
-audio/gen/voice/<voice>/heard.json) until a take says exactly the line's words, preferring takes that fit at the
-line's own time before the next line, a stop or the fade (voice.json ends), then the one nearest the takes' median
-length. A take that does not fit starts earlier, by up to `lead` s and never closer than `gap` to the line before;
-then it is played faster, by up to `stretch` (ffmpeg atempo). Nothing is cut: a take that still does not fit is
-placed and the report says by how much it runs over.
+pick, line by line in order: trim each take to its speech (silence under -40 dB of its peak; a take far longer
+than its words is broken and left out), hear it (Gemini, cached in audio/gen/voice/<voice>/heard.json) until a take
+says exactly the line's words, trying first the takes that fit as they are (the one nearest the takes' median length
+first), then the shortest. The room a line has is voice.json's rule (about). A take longer than its room is played
+faster, by up to `stretch` (ffmpeg atempo). Nothing is cut: a take that still does not fit is placed and the report
+says by how much it runs over.
 
 Light (no models here; Gemini does the speaking and hearing): the takes about 5 s a call, hearing about 4 s a take.
 """
@@ -41,10 +41,12 @@ def words(s):
     return re.sub(r'[^a-z]', '', s)
 
 
-def make(cfg, voice, takes):
+def make(cfg, voice, takes, only=None):
     d = os.path.join(GEN, voice.lower())
     os.makedirs(d, exist_ok=True)
     for ln in cfg['lines']:
+        if only and ln['id'] not in only:
+            continue
         for k in range(takes):
             out = os.path.join(d, f"{ln['id']}-{k}.wav")
             if os.path.exists(out):
@@ -110,20 +112,27 @@ def pick(cfg):
     out = np.zeros(int(SR * DUR))
     rows, prev_end = [], 0.0
     for i, ln in enumerate(lines):
-        nxt = lines[i + 1]['at'] - cfg['gap'] if i + 1 < len(lines) else DUR
-        limit = min([nxt] + [e for e in ends if e > ln['at']])
-        earliest = max(ln['at'] - cfg['lead'], prev_end + cfg['gap'])
+        start = max(ln['at'] - cfg['lead'], prev_end + cfg['gap'])
+        hard = min([DUR] + [e for e in ends if e > ln['at']])
+        nxt = lines[i + 1]['at'] + cfg['drift'] - cfg['gap'] if i + 1 < len(lines) else DUR
+        limit = min(hard, nxt)
+        room = limit - start
+        n_words = len(ln['text'].split())
         takes = []
         for k in range(cfg['takes']):
             p = os.path.join(d, f"{ln['id']}-{k}.wav")
             if os.path.exists(p):
                 x = trim(read_take(p))
-                takes.append({'k': k, 'path': p, 'x': x, 'dur': len(x) / SR})
+                dur = len(x) / SR
+                if 0 < dur <= 0.9 * n_words + 1.0:  # a take far longer than its words is a broken take
+                    takes.append({'k': k, 'path': p, 'x': x, 'dur': dur})
         if not takes:
-            rows.append({'id': ln['id'], 'at': ln['at'], 'note': 'no takes'})
+            rows.append({'id': ln['id'], 'at': ln['at'], 'note': 'no usable take'})
+            print(f"{ln['id']:11s} no usable take")
             continue
         med = float(np.median([t['dur'] for t in takes]))
-        order = sorted(takes, key=lambda t: (t['dur'] > limit - ln['at'], abs(t['dur'] - med)))
+        # fits as it is first (the most typical of those), then the shortest
+        order = sorted(takes, key=lambda t: (0, abs(t['dur'] - med)) if t['dur'] <= room else (1, t['dur']))
         want = words(ln.get('sent', ln['text']))
         chosen = None
         for t in order:
@@ -142,12 +151,11 @@ def pick(cfg):
         if not exact:  # no take heard as exactly the words: the closest, flagged
             import difflib
             chosen = max(order, key=lambda t: difflib.SequenceMatcher(None, words(t['heard']), want).ratio())
-        x, dur = chosen['x'], chosen['dur']
-        start, f = ln['at'], 1.0
-        if start + dur > limit:
-            start = max(earliest, limit - dur)
-        if start + dur > limit:
-            f = min(cfg['stretch'], dur / (limit - start))
+        x, dur, f = chosen['x'], chosen['dur'], 1.0
+        if start < ln['at'] and start + dur <= min(limit, ln['at'] + dur):
+            start = min(ln['at'], limit - dur)  # no earlier than it has to be
+        if dur > room:
+            f = min(cfg['stretch'], dur / room)
             x = faster(x, f)
             dur = len(x) / SR
         i0 = int(SR * start)
@@ -178,6 +186,7 @@ def main():
     ap.add_argument('cmd', choices=['make', 'pick'])
     ap.add_argument('--voice')
     ap.add_argument('--takes', type=int)
+    ap.add_argument('--only', help='comma-separated line ids (make)')
     a = ap.parse_args()
     cfg = load_cfg()
     if a.voice:
@@ -185,7 +194,7 @@ def main():
     if a.cmd == 'make':
         if not cfg['voice']:
             sys.exit('--voice, or a voice in voice.json')
-        make(cfg, cfg['voice'], a.takes or cfg['takes'])
+        make(cfg, cfg['voice'], a.takes or cfg['takes'], set(a.only.split(',')) if a.only else None)
     else:
         pick(cfg)
 
