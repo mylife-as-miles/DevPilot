@@ -451,5 +451,14 @@
     "chunk": 16.0,
     "overlap": 1.0,
     "mix": 1.0
+  },
+  "voice": {
+    "about": "The narration (audio/voice.json, audio/tools/voice.py). While it speaks everything else ducks by duck_db; the voice is set over_db above that ducked bed, both measured over the stretches where it speaks. Off: the film as first cut, music and effects alone.",
+    "enabled": false,
+    "file": "gen/voice/voice.wav",
+    "duck_db": 6.0,
+    "over_db": 6.0,
+    "hp": 90,
+    "hold": 0.35
   }
 }

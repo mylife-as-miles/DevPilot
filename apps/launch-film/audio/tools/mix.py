@@ -15,12 +15,13 @@ gain (dB on top of the rule), sound (a palette name instead of the kind's own).
 
 The chain: stems (score.py) at their gains -> the kick's sidechain written as an envelope -> one room (sends) and
 the arp's ping-pong -> the music's stops (silence before a drop) -> effects levelled against the music where they
-land -> the sum, faded at the end and digital silence after silent_from -> gain to the loudness target -> a 4x
+land -> the narration (plan.json voice, if on) with the rest ducked under it -> the sum, faded at the end and digital silence after silent_from -> gain to the loudness target -> a 4x
 oversampled true-peak limiter -> checked again (BS.1770 integrated, true peak) and written.
 """
 import argparse, json, os, subprocess, sys, time
 
 import numpy as np
+from scipy import signal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -306,6 +307,48 @@ def stop_gate(sc, plan):
     return g
 
 
+# ── voice ──
+
+def voice_bus(plan, bed, N):
+    """the narration (audio/tools/voice.py) over the bed: the bed ducks by duck_db while it speaks, and the voice is
+    set over_db above the ducked bed, both measured (BS.1770) over the stretches where it speaks"""
+    v = plan.get('voice') or {}
+    if not v.get('enabled'):
+        return None, None, {'state': 'off'}
+    path = os.path.join(AUDIO, v['file'])
+    if not os.path.exists(path):
+        return None, None, {'state': f"on, but {v['file']} is not there (audio/tools/voice.py pick)"}
+    import soundfile as sf
+    x, sr = sf.read(path, dtype='float64')
+    if x.ndim > 1:
+        x = x.mean(1)
+    if sr != SR:
+        return None, None, {'state': f'{v["file"]} is {sr} Hz, not {SR}'}
+    x = np.pad(x, (0, max(0, N - len(x))))[:N]
+    x = S.biquad(x, 'hp', v.get('hp', 90), 0.7)
+    # where it speaks: 30 ms RMS over -45 dB of the voice's peak, held over short breaths, then smoothed so the bed
+    # goes down in about 80 ms before a line and comes back over about 400 ms after it
+    w = S.n(0.03)
+    e = np.sqrt(np.convolve(x ** 2, np.ones(w) / w, 'same'))
+    act = (e > np.abs(x).max() * S.db(-45)).astype(float)
+    hold = S.n(v.get('hold', 0.35))
+    act = np.convolve(act, np.ones(hold), 'same') > 0
+    act = act.astype(float)
+    fall, rise = S.n(0.08), S.n(0.4)
+    env = np.convolve(act, np.ones(fall) / fall, 'same')
+    env = np.maximum(env, signal.lfilter([1 - np.exp(-1 / rise)], [1, -np.exp(-1 / rise)], act))
+    env = np.clip(env, 0, 1)
+    duck = S.db(-v['duck_db'] * env)
+    speaks = act > 0.5
+    bed_l = S.lufs(bed[speaks] * duck[speaks][:, None])
+    voice_l = S.lufs(x[speaks])
+    g = bed_l + v['over_db'] - voice_l
+    vo = S.pan2(x * S.db(g), 0.0) / np.sqrt(2)  # centre, the same level in both channels
+    return vo, duck, {'state': 'on', 'file': v['file'], 'speaks_s': round(float(speaks.sum()) / SR, 1),
+                      'bed_lufs_while_speaking': round(bed_l, 2), 'voice_gain_db': round(g, 2),
+                      'duck_db': v['duck_db'], 'over_db': v['over_db']}
+
+
 # ── master ──
 
 def master(x, plan):
@@ -386,6 +429,9 @@ def main():
         fxbus = fxbus + 0.18 * S.convolve(S.biquad(fxbus, 'hp', 300), S.room_ir(rt60=1.2, seed=12))
         fxbus = fxbus * stop_gate(sc, plan)[:, None]
     mix = music + fxbus
+    vo, duck, vrep = voice_bus(plan, mix, sc.N)
+    if vo is not None:
+        mix = mix * duck[:, None] + vo
     y, rep = master(mix, plan)
     os.makedirs(OUT, exist_ok=True)
     wav = os.path.join(OUT, 'mix.wav' if not a.no_fx else 'music.wav')
@@ -404,6 +450,7 @@ def main():
         'score': {'kicks': len(sc.kicks), 'hits': sc.hits, 'stops': sc.stops,
                   'takes': {k: v[1] for k, v in sc.takes.items()}, 'produced': {k: dict(v) for k, v in PRODUCE.items()}},
         'sync': {'events': len(events), 'placed': len(rows), 'dropped': len(dropped), 'notes': notes},
+        'voice': vrep,
         'effects': rows, 'dropped': [{k: d.get(k) for k in ('t', 'kind', 'src', 'why', 'about')} for d in dropped],
         'seconds': round(time.time() - t_start, 1),
     }
@@ -416,7 +463,7 @@ def main():
         sd = os.path.join(OUT, 'stems')
         os.makedirs(sd, exist_ok=True)
         N = S.n(dur)
-        for k, x in list(dry.items()) + [('room', room), ('fx', fxbus)]:
+        for k, x in list(dry.items()) + [('room', room), ('fx', fxbus)] + ([('voice', vo)] if vo is not None else []):
             sf.write(os.path.join(sd, f'{k}.wav'), x[:N].astype(np.float32), SR, subtype='FLOAT')
     if a.picture:
         picture(wav, os.path.join(OUT, f'{name}.png'))
@@ -424,6 +471,7 @@ def main():
           f"{report['measured_here']['true_peak_dbtp']} dBTP here; ffmpeg I {meas['I']} LUFS, LRA {meas['LRA']} LU, "
           f"true peak {meas['TP']} dBFS; tail silent {report['measured_here']['tail_silent']}; "
           f"effects {len(rows)} placed, {len(dropped)} dropped of {len(events)}; {report['seconds']} s")
+    print(f"  voice: {vrep['state']}" + (f", {vrep['voice_gain_db']} dB, bed {vrep['bed_lufs_while_speaking']} LUFS while it speaks" if vo is not None else ''))
     for nline in notes:
         print('  ' + nline)
     for grp, v in PRODUCE.items():
