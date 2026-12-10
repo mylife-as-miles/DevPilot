@@ -7,6 +7,7 @@ import type { Film } from '@devpilot/cines';
 import { ease, seg } from '@devpilot/cines';
 import { caption } from '../stage';
 import { dither } from './story-dither';
+import { snap } from './kinetic';
 
 export interface Cap {
   el: HTMLDivElement;
@@ -24,6 +25,8 @@ export interface CapMotion {
   cell?: number;
   /** seconds between two words going out */
   outStagger?: number;
+  /** the scale a word lands from (0: no snap; default 1.22) */
+  snap?: number;
   /** words that come in at a later moment: [first word index, time] */
   later?: [number, number][];
 }
@@ -56,11 +59,13 @@ export function capKeys(film: Film, cap: Cap, tIn: number, tOut: number, m: CapM
       if (t < o) u = seg(t, a, a + resolve);
       else u = 1 - seg(t, o, o + 0.16);
       dither(w, u, cell);
-      const y = t < o ? rise * (1 - seg(t, a, a + 0.55, ease.settle)) : 0;
-      const ys = y.toFixed(2);
+      const y = t < o ? rise * (1 - seg(t, a, a + 0.4, ease.outExpo)) : 0;
+      // each word lands with a snap (kinetic, 10 Dec)
+      const sc = t < o && m.snap !== 0 ? snap(t, a, { from: m.snap ?? 1.22, dur: 0.3 }).s : 1;
+      const ys = `${y.toFixed(2)}|${sc.toFixed(4)}`;
       if (ys !== lastY) {
         lastY = ys;
-        w.style.transform = y ? `translate3d(0, ${ys}px, 0)` : '';
+        w.style.transform = y || sc !== 1 ? `translate3d(0, ${y.toFixed(2)}px, 0) scale(${sc.toFixed(4)})` : '';
       }
     });
   });

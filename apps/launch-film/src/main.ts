@@ -14,6 +14,7 @@ import { loadFootage, pending } from './clip';
 import { sections, type SceneCtx } from './stage';
 import timeline from './timeline.json';
 import { scenes } from './scenes';
+import { stageCamera } from './kit/kinetic-stage';
 
 declare global {
   interface Window {
@@ -38,6 +39,12 @@ async function boot() {
   await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2000))]);
   await loadFootage();
 
+  // every section paints into one camera that kicks and punches on the film's cuts and hits (kit/kinetic-stage.ts)
+  const cam = document.createElement('div');
+  cam.className = 'kstage';
+  stage.append(cam);
+  stageCamera(film, cam);
+
   // one container per section, in timeline order (later sections paint over earlier ones)
   const ctxs: SceneCtx[] = [];
   for (const s of sections) {
@@ -45,7 +52,7 @@ async function boot() {
     root.className = 'sec';
     root.dataset.sec = s.id;
     root.hidden = true;
-    stage.append(root);
+    cam.append(root);
     const ctx: SceneCtx = { film, root, id: s.id, t0: s.t0, t1: s.t1, local: (t) => t - s.t0, pad: { pre: 0, post: 0 } };
     const build = scenes[s.id];
     if (build) await build(ctx);

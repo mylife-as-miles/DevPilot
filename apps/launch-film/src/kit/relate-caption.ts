@@ -34,7 +34,9 @@ export function relateCaption(s: SceneCtx, id: string, o: CaptionOpts) {
     const b = out - 0.3 + i * 0.015;
     s.film.el(w, {
       opacity: [[a, 0], [a + 0.22, 1, 'outCubic'], [b, 1], [b + 0.22, 0, 'inCubic']],
-      y: [[a, 18], [a + 0.5, 0, 'settle'], [b, 0], [b + 0.25, -10, 'inCubic']],
+      y: [[a, 18], [a + 0.4, 0, 'outExpo'], [b, 0], [b + 0.25, -10, 'inCubic']],
+      // each word lands with a snap (kinetic, 10 Dec)
+      scale: [[a, 1.22], [a + 0.3, 1, 'outBack']],
     });
   });
   s.film.el(c.el, { opacity: [[o.at - 0.01, 0], [o.at, 1], [out + 0.05 + n * 0.015, 1], [out + 0.06 + n * 0.015, 0]] });

@@ -67,3 +67,6 @@ html[data-film] .stage { left: 0; top: 0; transform: none; }
 .scrub { position: fixed; left: 16px; right: 16px; bottom: 12px; display: flex; gap: 12px; align-items: center; font: 12px/1 var(--mono); color: #888; z-index: 10; }
 .scrub input { flex: 1; }
 html[data-film] .scrub { display: none; }
+
+/* the film's camera after the title (kit/kinetic-stage.ts): every section paints into it */
+.kstage { position: absolute; inset: 0; }
