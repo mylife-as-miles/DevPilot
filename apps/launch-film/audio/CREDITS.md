@@ -14,6 +14,7 @@ Every sound in the film is made for it, here, from `audio/plan.json` by the tool
 | `glitch` | Slices in the montage, every second bar | Stable Audio 3.0 Small SFX, through audio.cpp (`takes.glitch`) | Stability AI Community License |
 | `air` | The open's room tone | Stable Audio 3.0 Small SFX, through audio.cpp (`takes.air`) | Stability AI Community License |
 | `subdrop`, `impact`, `shimmer_d`, `whoosh`, `swish`, `bright`, `tick_soft`, `click`, `domino`, `flick` | Sync effects (drops, impacts, builds, whooshes, hairlines, captions, ticks, cuts) | earshot's coded sounds (`pro_sub_drop/soft`, `pro_impact/short`, `pro_shimmer/m0`, `whoosh_fast/crisp`, `swish/soft`, `swish/bright`, `pro_hover_tick/soft`, `pro_click/soft`, `fit/tick/domino`, `swish/flick`) | MIT (earshot, Leon Lin) |
+| The narration | 33 lines over the whole film | A synthetic voice, Gemini text-to-speech (the voice Gacrux), directed as a newsreel narrator (`audio/tools/gemini_tts.py`, lines in `audio/voice.json`), then filtered in the mix to sound like old film (`plan.json` `voice.chain`). No real person's voice or likeness | Generated for the film under Google's Gemini API terms |
 | `hair`, `blip`, `dither`, `cell` | Hairlines, nodes, captions, the cells of the mark lighting | Synthesized in code by `audio/tools/fx.py` | Made for the film |
 
 Stable Audio 3.0 Small is © Stability AI and used under the [Stability AI Community License](https://stability.ai/community-license-agreement), which is free of charge below USD 1M in annual revenue; read the licence for what applies above that.
