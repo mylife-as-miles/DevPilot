@@ -10,7 +10,7 @@
  *               (relate-codebase-impact).
  */
 import type { SceneCtx } from '../stage';
-import { relateCaption } from '../kit/relate-caption';
+import { relateCaption, relateName } from '../kit/relate-caption';
 import { card } from '../kit/relate-card';
 import { CAP, capEnd, links, panelKeys, RIGHT_X } from '../kit/relate-scene';
 import { sync } from '../kit/relate-sync';
@@ -33,7 +33,9 @@ export function build(s: SceneCtx) {
     out: C.cardOut,
     from: [0, 0.5],
     ...BUILD,
-    play: { from: 1.2 },
+    // from the end of the analysis: the counts are there as the card lands (from 1.2 it said "No graph for this
+    // view yet" for 1.3 s beside the graph already drawn, both judges of the third round)
+    play: { from: 2.3 },
   });
   L.add({ node: 'dsc', card: built, at: C.card + 0.2, out: C.cardOut });
   sync(C.card, 'cut', 'Capture: the codebase graph builds in the app and is counted');
@@ -56,4 +58,5 @@ export function build(s: SceneCtx) {
   const c2 = relateCaption(s, 'codebase.2', { ...CAP, at: at2, out: Math.max(capEnd('codebase.2', at2), C.cardOut - 0.2) });
   const at3 = Math.max(C.impact - 0.2, c2.out + 0.1);
   relateCaption(s, 'codebase.3', { ...CAP, at: at3, out: Math.max(capEnd('codebase.3', at3), s.t1 - 0.1) });
+  relateName(s, 'feature.codebase', { ...CAP, at: at1, out: s.t1 - 0.1 });
 }

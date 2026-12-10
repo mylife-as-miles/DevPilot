@@ -7,10 +7,11 @@
  *               checkpoint (relate-handover), then the handover node, and the checkpoint travels to Codex with the
  *               camera; the real continuation preview of what Codex receives (relate-handover-preview), then Codex
  *               in the same chat after the switch, its reply picking up from the checkpoint (relate-handover-continue).
- *   handover.3  a restart: the graph blinks out, but the handover and its checkpoint stay lit.
+ *   handover.3  the switch: Codex starts from the checkpoint in the same chat (from the continue card), and holds
+ *               through the restart, where the graph blinks out but the handover and its checkpoint stay lit.
  */
 import type { SceneCtx } from '../stage';
-import { relateCaption } from '../kit/relate-caption';
+import { relateCaption, relateName } from '../kit/relate-caption';
 import { card } from '../kit/relate-card';
 import { CAP, capEnd, links, panelKeys, regionKeys, RIGHT_X } from '../kit/relate-scene';
 import { sync } from '../kit/relate-sync';
@@ -70,8 +71,10 @@ export function build(s: SceneCtx) {
   const at1 = s.t0 + 0.15;
   const c1 = relateCaption(s, 'handover.1', { ...CAP, at: at1 });
   const at2 = Math.max(Hn.gather - 0.1, c1.out + 0.1);
-  // held over the preview, which shows what it names, until the restart's line
-  const c2 = relateCaption(s, 'handover.2', { ...CAP, at: at2, out: Math.max(capEnd('handover.2', at2), Hn.restart - 0.7) });
-  const at3 = Math.max(Hn.restart - 0.6, c2.out + 0.1);
+  // held over the checkpoint and the preview, which show what it names, until the switch
+  const c2 = relateCaption(s, 'handover.2', { ...CAP, at: at2, out: Math.max(capEnd('handover.2', at2), CONTINUE_AT - 0.1) });
+  // the switch's own line, with Codex picking up in the same chat, held through the restart
+  const at3 = Math.max(CONTINUE_AT + 0.1, c2.out + 0.1);
   relateCaption(s, 'handover.3', { ...CAP, at: at3, out: Math.max(capEnd('handover.3', at3), s.t1 - 0.1) });
+  relateName(s, 'feature.handover', { ...CAP, at: at1, out: s.t1 - 0.1 });
 }

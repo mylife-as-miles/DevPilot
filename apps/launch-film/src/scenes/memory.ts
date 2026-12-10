@@ -14,7 +14,7 @@
  */
 import { seg } from '@devpilot/cines';
 import { el, type SceneCtx } from '../stage';
-import { relateCaption } from '../kit/relate-caption';
+import { relateCaption, relateName } from '../kit/relate-caption';
 import { card } from '../kit/relate-card';
 import { CAP, capEnd, LEFT_X, links, panelKeys, regionKeys, relateEnd, RIGHT_X } from '../kit/relate-scene';
 import { occlude } from '../kit/relate-occlude';
@@ -107,4 +107,5 @@ export function build(s: SceneCtx) {
   const c2 = relateCaption(s, 'memory.2', { ...CAP, at: at2, out: Math.max(capEnd('memory.2', at2), M.restart - 0.1) });
   const at3 = Math.max(M.chat, c2.out + 0.1);
   relateCaption(s, 'memory.3', { ...CAP, at: at3, out: Math.max(capEnd('memory.3', at3), s.t1 - 0.1) });
+  relateName(s, 'feature.memory', { ...CAP, at: at1, out: s.t1 - 0.1 });
 }

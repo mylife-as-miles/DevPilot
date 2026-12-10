@@ -87,13 +87,14 @@ Follow the calls to the related tests.
 What should the next agent know?
 
 22
-00:01:06,600 --> 00:01:11,500
+00:01:06,600 --> 00:01:10,050
 Objective, open work,
 test results, decisions.
 
 23
-00:01:11,600 --> 00:01:13,900
-An unfinished handover survives a restart.
+00:01:10,250 --> 00:01:13,900
+Switch agents mid-task. Codex
+starts from the checkpoint.
 
 24
 00:01:14,150 --> 00:01:15,950

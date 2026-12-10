@@ -48,3 +48,26 @@ export function relateCaption(s: SceneCtx, id: string, o: CaptionOpts) {
   sync(o.at, 'caption', id, out);
   return { ...c, at: o.at, out };
 }
+
+/**
+ * The feature's name over its section's running captions, as the montage names each of its features: in with the
+ * section's first line, held to its end, one step quieter than the lines. Not a caption cue (no sync entry, so the
+ * captions file leaves it out); its copy id sits outside the sections' prefixes ('feature.memory').
+ */
+export function relateName(s: SceneCtx, id: string, o: { x: number; y: number; at: number; out: number }) {
+  const c = caption(id, s.root, { x: o.x, y: o.y - 54, cls: 'rcap rname' });
+  const { at, out } = o;
+  c.words.forEach((w, i) => {
+    const a = at + i * 0.05;
+    const b = out - 0.3 + i * 0.015;
+    s.film.el(w, {
+      opacity: [[a, 0], [a + 0.22, 1, 'outCubic'], [b, 1], [b + 0.22, 0, 'inCubic']],
+      y: [[a, 14], [a + 0.5, 0, 'settle'], [b, 0], [b + 0.25, -8, 'inCubic']],
+    });
+  });
+  s.film.el(c.el, { opacity: [[at - 0.01, 0], [at, 1], [out + 0.1, 1], [out + 0.11, 0]] });
+  const w = say(id).length * 34 * 0.52;
+  const r = [o.x, o.y - 54, w, 34 * 1.3] as const;
+  occlude((t) => (t < at || t > out + 0.2 ? null : { r, a: seg(t, at, at + 0.3) * (1 - seg(t, out - 0.3, out + 0.2)) }));
+  return { ...c, at, out };
+}

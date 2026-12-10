@@ -23,6 +23,7 @@
 .rcap.big { font-size: 60px; font-weight: 640; letter-spacing: -0.034em; }
 .rcap.mid { font-size: 50px; font-weight: 630; letter-spacing: -0.03em; }
 .rcap.paper { color: var(--paper-ink); }
+.rcap.rname { font-size: 34px; font-weight: 600; letter-spacing: -0.02em; color: var(--ivory-2); }
 .rcap.hero { font-size: 72px; font-weight: 650; letter-spacing: -0.04em; }
 
 /* a capture of the app floating over the graph */

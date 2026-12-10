@@ -8,7 +8,7 @@
  *               and brings them back before the agent investigates; the real search (relate-failures-search).
  */
 import type { SceneCtx } from '../stage';
-import { relateCaption } from '../kit/relate-caption';
+import { relateCaption, relateName } from '../kit/relate-caption';
 import { card } from '../kit/relate-card';
 import { CAP, capEnd, links, panelKeys, RIGHT_X } from '../kit/relate-scene';
 import { sync } from '../kit/relate-sync';
@@ -54,4 +54,5 @@ export function build(s: SceneCtx) {
   const c2 = relateCaption(s, 'failures.2', { ...CAP, at: at2, out: Math.max(capEnd('failures.2', at2), F.found + 0.1) });
   const at3 = Math.max(F.found + 0.2, c2.out + 0.1);
   relateCaption(s, 'failures.3', { ...CAP, at: at3, out: Math.max(capEnd('failures.3', at3), s.t1 - 0.1) });
+  relateName(s, 'feature.failures', { ...CAP, at: at1, out: s.t1 - 0.1 });
 }

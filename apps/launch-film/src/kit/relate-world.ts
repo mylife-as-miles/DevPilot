@@ -397,7 +397,9 @@ export function focus(id: string, t: number) {
 }
 /** In the finale only the agents, the Project and the file keep their names: the rest is the graph itself. */
 const FINALE_NAMES = new Set(['claude', 'codex', 'project', 'file']);
-const NAMES_OUT = T.graph.at + 0.35;
+// the other names are already going as the focus widens to the whole graph on the drop (from 83.85), so they never
+// light together: out from 84.35 they all rose to full first and piled up over the pull back (both judges, round 3)
+const NAMES_OUT = T.graph.at - 0.25;
 
 // ── the camera: [x, y, zoom, ox, oy] in global seconds ─────────────────────────────────────────────────────────────
 type CamKey = Key<[number, number, number, number, number]>;

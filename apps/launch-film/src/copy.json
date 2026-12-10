@@ -92,7 +92,7 @@
       "draft": false
     },
     "handover.3": {
-      "text": "An unfinished handover survives a restart.",
+      "text": "Switch agents mid-task. Codex starts from the checkpoint.",
       "draft": false
     },
     "failures.1": {
@@ -233,6 +233,22 @@
     },
     "end.notice": {
       "text": "Agent turns are scripted. Projects and accounts are samples. The Relate stores and searches are real.",
+      "draft": false
+    },
+    "feature.memory": {
+      "text": "Project memory",
+      "draft": false
+    },
+    "feature.codebase": {
+      "text": "Codebase graph",
+      "draft": false
+    },
+    "feature.handover": {
+      "text": "Intelligent handover",
+      "draft": false
+    },
+    "feature.failures": {
+      "text": "Engineering experience",
       "draft": false
     }
   }

@@ -102,9 +102,10 @@ export function build(s: SceneCtx) {
     [28.0, frame(WHOLE, 0.84, { oy: -30 })],
     [29.0, stage(400, 1.7), ease.unfold],
     [31.6, stage(385, 1.71), ease.inOutSine],
-    // done: the Worked line and the answer, the same frame drifting on
-    [32.0, stage(340, 1.71)],
-    [35.45, stage(330, 1.74), ease.inOutSine],
+    // done: the Worked line and the answer, the same frame drifting on; the frame's top stays below the session
+    // header (window y 44), which half in view at the edge read as cut (three judges over two rounds)
+    [32.0, stage(362, 1.71)],
+    [35.45, stage(356, 1.74), ease.inOutSine],
     // the models: the panel over the composer, the window's lower edge above the caption
     [35.5, stage(690, 1.72)],
     [37.2, stage(697, 1.76), ease.unfold],
