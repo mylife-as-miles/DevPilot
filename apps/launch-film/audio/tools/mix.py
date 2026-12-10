@@ -319,7 +319,14 @@ def voice_bus(plan, bed, N):
     if not os.path.exists(path):
         return None, None, {'state': f"on, but {v['file']} is not there (audio/tools/voice.py pick)"}
     import soundfile as sf
-    x, sr = sf.read(path, dtype='float64')
+    if v.get('chain'):
+        # the voice's own colour (plan.json voice.chain), by ffmpeg, before anything here measures it
+        import io
+        r = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-af', v['chain'], '-ar', str(SR), '-ac', '1',
+                            '-c:a', 'pcm_f32le', '-f', 'wav', '-'], capture_output=True, check=True)
+        x, sr = sf.read(io.BytesIO(r.stdout), dtype='float64')
+    else:
+        x, sr = sf.read(path, dtype='float64')
     if x.ndim > 1:
         x = x.mean(1)
     if sr != SR:

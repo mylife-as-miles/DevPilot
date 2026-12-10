@@ -13,12 +13,15 @@ instruction it opened with.
 """
 import argparse, base64, io, json, subprocess, sys, wave
 
-STYLE = ('# AUDIO PROFILE\nThe narrator of a calm, cinematic launch film for a desktop app for coding agents.\n\n'
-         "### DIRECTOR'S NOTES\nStyle: plain, precise and unhurried; warm but restrained, quietly confident. "
-         'Never a sales or announcer voice: no hype, no exaggerated emphasis.\n'
-         'Pace: brisk but never rushed, keeping time with music at 120 BPM; lists flow, only a very short beat between sentences.\n'
-         'Recording: close to the microphone, dry studio, no music.\n\n'
-         '#### TRANSCRIPT\n')
+STYLE = ('# AUDIO PROFILE\nA mature male narrator, in his fifties: the voice of a mid-century newsreel and '
+         'educational film. Resonant, bright and projected baritone with a Mid-Atlantic accent and crisp diction.\n\n'
+         "### THE SCENE\nHe narrates a playful, fast motion-design film; the music is quick and the pictures snap "
+         'on every word.\n\n'
+         "### DIRECTOR'S NOTES\nStyle: theatrical and confident, a touch of showmanship and warmth, a melody that "
+         'rises on questions and lands firmly on answers. Short words are punchy. Never a modern tech-ad voice, '
+         'never casual or subdued.\n'
+         'Pace: lively but with clear pauses between sentences; single-word sentences land like a beat.\n'
+         'Recording: close to the microphone, dry, no music.\n\n#### TRANSCRIPT\n')
 API = 'https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent'
 
 

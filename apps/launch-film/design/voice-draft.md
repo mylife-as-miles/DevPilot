@@ -1,4 +1,10 @@
-# Voice-over: draft package (not made)
+# Voice-over: Gacrux, newsreel, made 10 Dec
+
+The author chose Gacrux (Gemini TTS) with the newsreel direction and the old-film colour (10 Dec: "Gacrux... And it should the old film vibe"). The direction is `STYLE` in `audio/tools/gemini_tts.py`; the colour is `voice.chain` in `audio/plan.json`, run by the mix. The open's three close-ups now have a line each (5.5, 6.5, 7.5 s), as the camera lands on each.
+
+What follows is the package as drafted before the choice.
+
+## Draft (before the choice)
 
 The reference the author named (github.com/Leonxlnx/motion-recreation, its demo video) is narrated: earshot
 hears speech through its first 15 s (AST speech 0.79 at 3.6 s, "voice-over narration"), and its captions are the
@@ -22,7 +28,7 @@ feature names over the Relate chapters, and the three disclaimers on the end car
 | --- | --- | --- |
 | 0.15 | What did your agents learn yesterday? | |
 | 3.0 | A new chat starts without it. | |
-| 5.5 | The decision. The file it touched. The test that failed. | one take, as the three captions stack |
+| 5.5 / 6.5 / 7.5 | The decision. / The file it touched. / The test that failed. | three lines since the kinetic open (one per close-up) |
 | 10.0 | Scattered. | |
 | 11.0 | Unless they are connected. | |
 | 16.25 | Devpilot. | |

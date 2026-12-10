@@ -1,7 +1,7 @@
 {
  "about": "The narration (design/voice-draft.md): the film's own captions, spoken at their own times. 'at' is the line's caption start, 'text' the caption's words, 'sent' what the voice is given where it differs (a name spelled out). audio/tools/voice.py makes the takes and lays one per line: a line starts at its time, or up to 'lead' s earlier, never within 'gap' of the line before; it may push the next line up to 'drift' s past that line's own time; it ends before the next of 'ends' (the music's stops at 13.75, 83.75 and 107.75 and the fade at 114.6; the stop at 43.75 is crossed on purpose, the Relate line running into the first chapter); a line that still does not fit is played faster, up to 'stretch'. mix.py lays the result over the music (plan.json voice).",
  "model": "gemini-3.8-flash-tts",
- "voice": null,
+ "voice": "Gacrux",
  "takes": 3,
  "gap": 0.15,
  "lead": 0.4,
@@ -16,7 +16,9 @@
  "lines": [
   {"id": "open-1", "at": 0.15, "text": "What did your agents learn yesterday?"},
   {"id": "open-2", "at": 3.0, "text": "A new chat starts without it."},
-  {"id": "open-3", "at": 5.5, "text": "The decision. The file it touched. The test that failed."},
+  {"id": "open-3a", "at": 5.5, "text": "The decision."},
+  {"id": "open-3b", "at": 6.5, "text": "The file it touched."},
+  {"id": "open-3c", "at": 7.5, "text": "The test that failed."},
   {"id": "open-4", "at": 10.0, "text": "Scattered."},
   {"id": "open-5", "at": 11.0, "text": "Unless they are connected."},
   {"id": "title-1", "at": 16.25, "text": "Devpilot.", "sent": "DevPilot."},
