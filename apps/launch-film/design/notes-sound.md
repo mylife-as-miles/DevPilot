@@ -22,6 +22,21 @@ sampled from the reference films (they were only measured).
 
 ## The score
 
+**Since 10 Dec: the stomp score** (`music.style` 'stomp', `arrange_stomp` in `audio/tools/score.py`), after the author
+asked for "a more upbeat sound like apple kinetic stomp typography" and removed the narration. D major, I V vi IV
+(D A Bm G), the same 120 BPM grid and sections. The kit is made in `audio/tools/synth.py`: `stomp` (a chest thump
+falling in pitch, the board's knock, a slap) sung by a gang of four to six (`gang`), `hand_clap` by a gang of five,
+`tamb`, `snap`, `strum` (Karplus-Strong strings, low to high on a down stroke), `piano`, `glock`. Grooves per bar
+(`stomp_bar`): anthem (stomp stomp clap, the open and the turn into Relate), bounce (the title, the app's first
+half, memory, codebase), drive (the app's second half, handover), peak (failures, the graph), fast (the montage).
+The five things are D F# A C# E on the glockenspiel. Every caption word lands on an eighth note (`src/kit/beat.ts`)
+and the sync files carry it as a `word` point: on a stomp or clap of the groove it needs nothing more, elsewhere a
+snap and a small clap mark it (`word_hits`). The stomps are the sidechain's kicks. earshot's genre and mood hints
+for the first mix (code layers): the title and memory "upbeat corporate pop", "celebratory and joyful"; the montage
+"energetic and driving".
+
+What follows describes the score before it (`music.style` 'synth', `arrange`), kept in the code.
+
 D minor with a Dorian colour, 120 BPM, a loop of Dm9, Bbmaj9, Fmaj9, C6/9, turned by Gm9 and A7sus4. One motif
 ties it to the picture: the five "nodes", D F A C E (a Dm9 chord spelled upward). They are plucked one per dot as
 the open's nodes appear (read from the `node` points of `design/sync-story.json`), the lead plays them at the graph

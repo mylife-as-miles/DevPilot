@@ -1,4 +1,7 @@
-# Voice-over: Gacrux, newsreel, made 10 Dec
+# Voice-over: made 10 Dec, removed the same day
+
+The author heard the Gacrux narration in the full film and removed it: "The voice over is bad remove it... Make it a more upbeat sound like apple kinetic stomp typography". The film has no voice; `plan.json` `voice.enabled` is false. What follows is the record of what was made.
+
 
 The author chose Gacrux (Gemini TTS) with the newsreel direction and the old-film colour (10 Dec: "Gacrux... And it should the old film vibe"). The direction is `STYLE` in `audio/tools/gemini_tts.py`; the colour is `voice.chain` in `audio/plan.json`, run by the mix. The open's three close-ups now have a line each (spoken from 5.3, 6.56 and 8.1 s), and the camera lands on each as it is said: the open is timed to the voice (`design/voice-words.json`). Lines with `pace: 'brisk'` in `audio/voice.json` are also made with a brisker direction, and a take that fits its slot wins. Two lines say less than their caption, so the voice fits its time: "Relate by Neo four J, on your machine." (caption: "Relate by Neo4j, embedded. On your machine.") and "Free and open source." (caption: "Free and open source. Built with Relate by Neo4j.").
 

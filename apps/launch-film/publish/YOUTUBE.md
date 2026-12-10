@@ -51,7 +51,7 @@ About this video: agent turns are scripted, with Devpilot's Demo agent and stand
 
 Devpilot is an independent project and is not affiliated with or endorsed by Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.
 
-Music and sound made for this film: in code, with Stable Audio 3.0 Small run locally (Stability AI Community License) and earshot's coded sounds (MIT). The narrator is a synthetic voice made with Gemini text-to-speech.
+Music and sound made for this film: in code, with Stable Audio 3.0 Small run locally (Stability AI Community License) and earshot's coded sounds (MIT).
 ```
 
 Optional, at the very end of the description, if the author wants viewers who come from YouTube to find the entry

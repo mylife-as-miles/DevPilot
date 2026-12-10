@@ -2,7 +2,7 @@
 
 Devpilot's launch film and demo for the Relate by Neo4j Hackathon 2026: 1:56 at 1920x1080, motion graphics drawn in
 code with [`@devpilot/cines`](../../packages/cines) over real captures of the app, to a score made on the film's
-clock, narrated by a newsreel voice (Gemini TTS, the voice Gacrux) through an old-film filter. The heart of it is what Devpilot builds on RelateDB: project memory, the codebase graph, intelligent handover
+clock: an upbeat stomp-and-clap score in D major, every caption word landing on its beat. The heart of it is what Devpilot builds on RelateDB: project memory, the codebase graph, intelligent handover
 and engineering experience, one local graph shared by Claude Code, Codex and their accounts.
 
 ```sh
@@ -21,9 +21,11 @@ node apps/launch-film/scripts/render.mjs --stills 3,44,92   # single frames for 
 - `src/copy.json` holds every word on screen; `design/FACTS.md` says where each claim comes from.
 - `src/kit/kinetic.ts` and `src/kit/kinetic-stage.ts` are the film's kinetic grammar: words snap in past their
   size, the camera whips between framings and is kicked on every hit of the sync files, cuts land on the bar.
-- `audio/` makes the score, the sound design and the voice (`audio/voice.json` the lines, `audio/tools/voice.py`
-  makes and picks the takes, `audio/tools/word_times.py` times every spoken word into `design/voice-words.json`,
-  which the open's captions and camera read) and masters `audio/out/mix.wav`.
+- `src/kit/beat.ts` puts every caption word on an eighth note of the grid (stomp typography); the open and the title
+  read theirs from `design/beat-words.json`. `scripts/dump-sync.mjs` writes them into the sync files as `word` hits.
+- `audio/` makes the score (`audio/tools/score.py`, `music.style` 'stomp': stomps, claps, tambourine, guitar, piano,
+  glockenspiel, every word a hit) and the sound design, and masters `audio/out/mix.wav`. A narration was made and
+  removed (10 Dec); its tools (`audio/voice.json`, `audio/tools/voice.py`) stay, switched off.
 - `design/DECISIONS.md` is the production's memory; `design/TEAM.md` how the team that built it worked.
 - `HANDOVER.md` is where the work stands and how a new session picks it up, with every reference.
 
