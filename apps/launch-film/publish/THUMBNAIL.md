@@ -27,8 +27,11 @@ gradient text, no glow, no uppercase.
 
 ## Make it
 
-From the film: `node apps/launch-film/scripts/render.mjs --stills 86` gives the graph scene's widest picture (check
-the time with the director), which can be the base; add the two lines of words in Inter 600 over its left third.
-Check it at 320x180 before uploading: the words and the two coloured dots must still read.
+`bash apps/launch-film/publish/thumbnail/make.sh` rebuilds it: the graph scene's widest still (89.8 s, where only the
+agents, the Project and the file keep their names) scaled to 49% of the height and set right of centre, its left edge
+fading into the ink; "One graph." / "Two agents." in Inter 600 on the left; the small mark at the bottom left. It
+writes `out/thumbnail-1280.png` (about 490 KB). The words are 75 px at 1280 wide, not 120: at 120 they would not fit
+beside a graph that reads. Checked at 320x180: the words, the orange Claude Code mark and the graph still read. The
+bottom-right 200x100, where YouTube puts the duration, holds only the field.
 
 [yt]: https://support.google.com/youtube/answer/72431
