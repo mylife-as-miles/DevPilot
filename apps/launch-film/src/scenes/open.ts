@@ -78,7 +78,7 @@ const WORDS = OPEN.words;
 
 /** Keys a slammed caption: each word snaps in at its time (dither in two frames, scale past 1 and back), and on the
  *  way out blows out (a touch larger, gone in dither order). `wipe`: out left to right, a word at a time. */
-function slamKeys(film: SceneCtx['film'], cap: Cap, at: number[], out: number, o: { from?: number; wipe?: number; cell?: number } = {}) {
+function slamKeys(film: SceneCtx['film'], cap: Cap, at: number[], out: number, o: { from?: number; wipe?: number; cell?: number; blow?: number } = {}) {
   const cell = o.cell ?? 4;
   cap.words.forEach((w, i) => {
     const a = at[i] ?? at[at.length - 1];
@@ -92,7 +92,7 @@ function slamKeys(film: SceneCtx['film'], cap: Cap, at: number[], out: number, o
       else {
         const v = seg(t, oo, oo + 0.14);
         u = 1 - v;
-        sc = 1 + 0.12 * ease.outCubic(v);
+        sc = 1 + (o.blow ?? 0.12) * ease.outCubic(v);
       }
       dither(w, u, cell);
       const v = sc.toFixed(4);
@@ -146,7 +146,8 @@ export function build(s: SceneCtx) {
   for (const [id, f] of closeCaps) {
     const cap = worldCap(id, world, f.x, f.y + 96, 'near');
     const c = OPEN.caps.find((x) => x.id === id)!;
-    slamKeys(film, cap, WORDS[id], c.out, { from: 1.28, cell: 2 });
+    // a close-up's words go in place (a blow-out swells them into each other as the camera pulls back)
+    slamKeys(film, cap, WORDS[id], c.out, { from: 1.28, cell: 2, blow: 0 });
   }
   const sc = worldCap('open.4', world, 960, 540, 'slam');
   slamKeys(film, sc, WORDS['open.4'], 10.82, { from: 1.6, cell: 5 });
