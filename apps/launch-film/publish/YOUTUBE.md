@@ -34,7 +34,7 @@ Project intelligence on Relate by Neo4j, an embedded graph database that runs on
 - Intelligent handover: switch agents mid-task; the objective, open work, test results and related decisions go along.
 - Engineering experience: what failed, what was tried and what passed, found before an agent investigates again.
 
-And the rest of the app: a navigator for long chats, /until it passes, race two agents, lanes, the triage deck, before and after, review comments, spare quota, widgets in answers, several accounts with their limits in view, sub-agents across agents, tracked work, queued or steered messages, while you were away, stop all chats, pull requests and checks, a browser and a terminal beside the chat, customize the look, and your phone as a remote.
+And the rest of the app: a navigator for long chats, /until it passes, race two agents, lanes, the triage deck, before and after, review comments, spare quota, widgets in answers, several accounts with their limits in view, "Check with Codex" reviews, sub-agents across agents, tracked work, queued or steered messages, while you were away, stop all chats, pull requests and checks, a browser and a terminal beside the chat, customize the look, and your phone as a remote.
 
 Free and open source under the MIT license. No account, no markup. Windows and Linux today; macOS is experimental. This is a preview.
 
