@@ -133,13 +133,15 @@ const MONTAGE_FIRST = 90.0;
 /** the last feature's label holds this long before the wall */
 const MONTAGE_LAST_HOLD = 2.0;
 
+/** windows on screen at once: each is replaced by the one that comes LANES places after it */
+export const MONTAGE_LANES = 2;
+
 /**
- * Three lanes, each window replaced by the fourth after it: a label is up for three gaps. The lanes turn
- * so that the first and the last window stand in the centre (the phone, the calm last card). The gaps are one
- * or two beats, two before each chapter's first feature and then wherever they lift the shortest stretch,
- * so every label holds two seconds or more and each cut lands on a beat. The first chapter's title lands
- * with the first feature on the drop; every other comes a beat before its first feature, between two cuts,
- * and holds through its chapter.
+ * Two lanes, each window replaced by the second after it: a label is up for two gaps. The gaps are one or two
+ * beats, two before each chapter's first feature and then wherever they lift the shortest stretch of two gaps,
+ * so each cut lands on a beat and every label holds a second or more. The first chapter's title lands with the
+ * first feature on the drop; every other comes a beat before its first feature, between two cuts, and holds
+ * through its chapter.
  */
 export const MONTAGE = (() => {
   const t0 = 90;
@@ -149,9 +151,10 @@ export const MONTAGE = (() => {
   const fold: [number, number] = [107.6, 108.0];
   const order = MONTAGE_CHAPTERS.flatMap((c, ch) => c.features.map((id) => ({ id, ch })));
   const n = order.length;
+  const L = MONTAGE_LANES;
   const budget = Math.round((wall[0] - MONTAGE_LAST_HOLD - MONTAGE_FIRST) / 0.5);
   // every gap a beat; two beats before each chapter's first feature (its title comes a beat before it),
-  // then two beats wherever it lifts the shortest stretch of three gaps (a label's time up)
+  // then two beats wherever it lifts the shortest stretch of L gaps (a label's time up)
   const gaps: number[] = new Array(Math.max(0, n - 1)).fill(1);
   let extra = budget - gaps.length;
   order.forEach((o, i) => {
@@ -160,8 +163,9 @@ export const MONTAGE = (() => {
   const worst = (g: number[]) => {
     let lo = Infinity;
     let k = 0;
-    for (let i = 0; i + 2 < g.length; i++) {
-      const v = g[i] + g[i + 1] + g[i + 2];
+    for (let i = 0; i + L - 1 < g.length; i++) {
+      let v = 0;
+      for (let j = 0; j < L; j++) v += g[i + j];
       if (v < lo) [lo, k] = [v, 1];
       else if (v === lo) k++;
     }
@@ -182,8 +186,9 @@ export const MONTAGE = (() => {
   }
   const at: number[] = [MONTAGE_FIRST];
   gaps.forEach((g) => at.push(at[at.length - 1] + g * 0.5));
-  const turn = (((1 - (n - 1)) % 3) + 3) % 3;
-  const slots = order.map((o, i) => ({ id: o.id, ch: o.ch, at: at[i], lane: (i + turn) % 3, gone: i + 3 < n ? at[i + 3] : wall[0], beats: gaps[i] ?? 0 }));
+  // the last window stands on the right
+  const turn = (((1 - (n - 1)) % L) + L) % L;
+  const slots = order.map((o, i) => ({ id: o.id, ch: o.ch, at: at[i], lane: (i + turn) % L, gone: i + L < n ? at[i + L] : wall[0], beats: gaps[i] ?? 0 }));
   const chapters = MONTAGE_CHAPTERS.map((c, ch) => ({ id: c.id, in: ch === 0 ? t0 : (slots.find((sl) => sl.ch === ch)?.at ?? t0) - 0.5, out: 0 }));
   chapters.forEach((c, i) => (c.out = (i + 1 < chapters.length ? chapters[i + 1].in : wall[0]) - 0.15));
   return { t0, t1, wall, fold, slots, chapters };
@@ -242,16 +247,16 @@ export function syncPoints(): SyncPoint[] {
   for (const c of APP.caps) add(c.in, 'caption', c.id, c.out);
   add(APP.exit[0], 'whoosh', 'the window recedes into ink');
 
-  add(MONTAGE.t0, 'drop', 'montage: the ring of pixel tiles opens; the first chapter title');
+  add(MONTAGE.t0, 'drop', 'montage: the first window and the first chapter title');
   for (const c of MONTAGE.chapters) add(c.in, 'caption', c.id, c.out);
   for (const s of MONTAGE.slots) {
-    add(s.at, 'cut', `montage: ${s.id} lands in the ${['left', 'centre', 'right'][s.lane]} lane`);
+    add(s.at, 'cut', `montage: ${s.id} lands in the ${['left', 'right'][s.lane]} lane`);
     add(s.at, 'caption', `montage.${s.id}`, s.gone - 0.14);
-    add(s.at, 'tick', 'the ring steps one place');
+    add(s.at, 'tick', 'the window settles over the one it replaces');
   }
   add(MONTAGE.wall[0], 'impact', 'every feature on one wall');
   add(MONTAGE.wall[0] + 0.06, 'build', 'the wall fills in dither order');
-  add(MONTAGE.fold[0], 'whoosh', 'the wall and the ring fold into the mark');
+  add(MONTAGE.fold[0], 'whoosh', 'the wall folds into the mark');
 
   add(END.build, 'impact', 'end card: the mark builds');
   for (let i = 1; i < 12; i++) add(END.build + (i * END.dur) / 12, 'build', `the robot builds in dither order, ${i} of 11`);

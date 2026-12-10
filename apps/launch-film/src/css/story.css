@@ -27,6 +27,10 @@
 /* the notice as fine print: small, ivory at 60%, two lines at most */
 .s-under.fine-under { height: 300px; background: linear-gradient(to top, rgb(12 12 14 / 0.86) 0%, rgb(12 12 14 / 0.7) 40%, rgb(12 12 14 / 0) 100%); }
 .cap.scap.fine { font-size: 24px; font-weight: 480; letter-spacing: -0.004em; color: var(--ivory); opacity: 0.6; white-space: normal; width: 1340px; text-align: center; line-height: 1.4; }
+/* the running caption outside the Relate part: the Relate captions' size and place (relate.css .rcap) */
+.cap.scap.run { font-size: 40px; font-weight: 620; letter-spacing: -0.022em; }
+/* the montage: a feature's name above its window's left edge */
+.cap.scap.tag { font-size: 36px; font-weight: 600; letter-spacing: -0.02em; }
 /* the montage: a chapter's title at the top, a feature's name under its window (two lines at most) */
 .cap.scap.head { font-size: 46px; font-weight: 620; letter-spacing: -0.026em; }
 .cap.scap.lane { font-size: 36px; font-weight: 600; letter-spacing: -0.02em; white-space: normal; width: 540px; text-align: center; line-height: 1.16; }
@@ -59,8 +63,12 @@
 .s-win .s-wveil { position: absolute; inset: 0; background: var(--shell); }
 .s-under { position: absolute; left: 0; right: 0; bottom: 0; height: 380px; background: linear-gradient(to top, rgb(12 12 14 / 0.92) 0%, rgb(12 12 14 / 0.62) 45%, rgb(12 12 14 / 0) 100%); }
 
-/* the montage: a window per feature, the website's pixel tiles on a ring under them */
+/* the montage: a window per feature; a light capture gets a little ink over it (.m-dim) */
 .m-card { position: absolute; left: 0; top: 0; overflow: hidden; border-radius: var(--r-xl); background: var(--shell);
   box-shadow: var(--shadow-window), 0 0 0 1px var(--rim); }
 .m-card .clip { left: 0; top: 0; transform-origin: 0 0; }
+.m-dim { position: absolute; inset: 0; background: #0c0c0e; pointer-events: none; }
+/* a frame that cuts the conversation: its cut edge fades into the capture's own ground */
+.m-fade { position: absolute; left: 0; top: 0; bottom: 0; width: 120px; pointer-events: none;
+  background: linear-gradient(to right, rgb(11 11 13) 0%, rgb(11 11 13 / 0.85) 30%, rgb(11 11 13 / 0) 100%); }
 .m-icon, .m-tile { position: absolute; left: 0; top: 0; image-rendering: pixelated; transform-origin: 50% 50%; }

@@ -1,55 +1,66 @@
 /**
  * montage (90–108 s), owned by scenes-story.
  *
- * The whole app, as the website tells it: its chapters as titles at the top ("Everything the CLIs can
- * do, finally in view." and the three after it), and under each its features as floating windows in
- * three lanes. A window lands on a beat in the next lane, replacing the oldest, so three stand at once
- * and every label holds at least two seconds; the windows of a chapter that has ended step back a
- * little. Below, a ring of pixel tiles (the website's own set, and the same grid for the features it has
- * none for) orbits in perspective and steps one place on every cut, so the newest feature's tile stands
- * at its front; a tile lights while its feature is up, and every tile while the wall stands. At 106.5 every feature stands on one wall (the last
- * three windows glide into it, the rest resolve in dither order from the centre), and at 107.6 the wall
- * and the ring fold into the centre, where the end card's mark lights on 108.0.
+ * The whole app, as the website tells it: its chapters as the running caption at the lower left (where the Relate
+ * part's captions stand: "Everything is included." and the three after it), and over it its features as two large
+ * windows side by side, each named above its upper left corner. A window lands on a beat in the other lane, over the
+ * one it replaces, so a lane is never empty and every name holds a second or more; the windows of a chapter that
+ * has ended step back a little. At 106.5 every feature stands on one wall (the last two windows glide into it, the
+ * rest resolve in dither order from the centre), and at 107.6 the wall folds into the centre, where the end card's
+ * mark lights on 108.0.
  */
 import { clamp, ease, lerp, seg } from '@devpilot/cines';
 import { clip, type Clip } from '../clip';
 import { el, type SceneCtx } from '../stage';
-import { END, MONTAGE } from '../kit/story-plan';
-import { featureTile, IVORY_INKS, tileCanvas } from '../kit/story-icons';
+import { END, MONTAGE, MONTAGE_LANES } from '../kit/story-plan';
 import { capKeys, storyCap } from '../kit/story-text';
 import { dither } from '../kit/story-dither';
 import { fieldLayer, fieldShade } from '../kit/story-field';
 import { grain } from '../kit/story-grain';
 import { regionOr, seqTime } from '../kit/story-cam';
+import { CAP } from '../kit/relate-scene';
 import '../css/story.css';
 
-/** a window: 16:10, as the captures */
-const WIN = [560, 350] as const;
-const LANE_X = [352, 960, 1568];
-const WIN_Y = 452;
-const LABEL_Y = WIN_Y + WIN[1] / 2 + 26;
-const HEAD_Y = 112;
+/** a window: 16:10, as the captures; two side by side between the captions' left edge and its mirror */
+const WIN = [820, 512] as const;
+const LANE_X = [CAP.x + WIN[0] / 2, 1920 - CAP.x - WIN[0] / 2];
+const WIN_Y = 480;
+/** a feature's name: above its window, on the window's left edge */
+const TAG_Y = WIN_Y - WIN[1] / 2 - 60;
 /** the wall: thumbnails at this scale of a window */
-const THUMB = 0.3;
+const THUMB = 0.2;
 const WALL_CY = 470;
 const WALL_GAP = 16;
-/** the ring, seen from above its front: a wide flat ellipse under the windows */
-const RING = { cx: 960, cy: 905, rx: 1000, ry: 95 };
-const TILE = 80;
+/** how long a window takes to resolve over the one it replaces */
+const IN = 0.14;
+/** captures that are mostly a light page: a little ink over them, and a slower arrival, so they never flash */
+const LIGHT: Record<string, number> = { compare: 0.16 };
 
 /** the part of a capture a window shows: its `focus` region with a margin, grown to the window's shape */
 /**
- * Exact frames (x, y, width; the height is the window's aspect) where the manifest's focus would show a lane's
- * branch name: `sable/...` is the upstream's name, so the race and the lanes are framed below their lane lines.
+ * Exact frames (x, y, width; the height is the window's aspect) for captures whose manifest focus is too wide to read
+ * at a window's size: the panel that carries the feature, and the conversation beside it as far as it fits, its cut
+ * edge fading into the capture's own ground (`fade`). The race is framed below its lane lines and the lanes on their
+ * landing row: `sable/...` is the upstream's branch name.
  */
-const FRAME: Record<string, [number, number, number]> = {
-  'app-m-race': [304, 210, 1104],
-  'app-m-lanes': [290, 175, 1150],
+const FRAME: Record<string, { x: number; y: number; w: number; fade?: boolean }> = {
+  'app-m-race': { x: 304, y: 210, w: 1104 },
+  'app-m-lanes': { x: 905, y: 566, w: 535 },
+  'app-m-subagents': { x: 560, y: 0, w: 880, fade: true },
+  'app-m-tracked': { x: 560, y: 0, w: 880, fade: true },
+  'app-m-browser': { x: 560, y: 0, w: 880, fade: true },
+  'app-m-terminal': { x: 560, y: 0, w: 880, fade: true },
+  'app-m-review': { x: 560, y: 0, w: 880, fade: true },
+  'app-m-navigator': { x: 640, y: 40, w: 800, fade: true },
+  'app-m-phone': { x: 262, y: 112, w: 920 },
+  'app-m-customize': { x: 262, y: 112, w: 920 },
+  'app-m-stopall': { x: 390, y: 110, w: 652 },
+  'app-m-steer': { x: 520, y: 100, w: 740, fade: true },
 };
 
 function framing(c: Clip, name = '') {
   const f = FRAME[name];
-  if (f) return { x: f[0], y: f[1], k: WIN[0] / f[2] };
+  if (f) return { x: f.x, y: f.y, k: WIN[0] / f.w };
   const r = regionOr(c, 'focus', [0, 0, 1440, 900]);
   const pad = Math.min(r[2], r[3]) * 0.06;
   const asp = WIN[0] / WIN[1];
@@ -87,54 +98,10 @@ export function build(s: SceneCtx) {
   fieldShade(s.root);
   film.el(field, { opacity: [[s.t0, 0], [s.t0 + 0.6, 0.62], [fold[0], 0.62], [s.t1, 0.4]] });
 
-  const ringLayer = el('div', 'layer', s.root);
   const cards = el('div', 'layer', s.root);
   const words = el('div', 'layer', s.root);
 
-  // ── the ring: one pixel tile per feature, in the order they come (the site's own where it has one) ──
-  const tiles = slots.map((sl) => {
-    // monochrome: the app's rule, no tinted tiles (the site's pairs are the site's)
-    const c = tileCanvas(featureTile(sl.id), 10, 1, IVORY_INKS);
-    c.className = 'm-tile';
-    ringLayer.append(c);
-    return c;
-  });
-  const m = tiles.length;
-  /** one place per cut, settled on the cut's own clock */
-  const phase = (t: number) => {
-    let p = 0;
-    for (let i = 1; i < n; i++) {
-      const a = slots[i].at;
-      p += seg(t, a - 0.04, a - 0.04 + Math.min(0.42, (a - slots[i - 1].at) * 0.75), ease.settle);
-    }
-    return p;
-  };
-  /** how lit a tile is: while its feature stands in a lane, and all of them on the wall */
-  const lit = (j: number, t: number) => {
-    const sl = slots[j];
-    return Math.max(seg(t, sl.at, sl.at + 0.24) * (1 - seg(t, sl.gone - 0.2, sl.gone)), seg(t, wall[0], wall[0] + 0.4));
-  };
-  film.on((t) => {
-    const p = phase(t);
-    const open = seg(t, s.t0, s.t0 + 0.8, ease.unfold);
-    const f = seg(t, fold[0], fold[1], ease.inCubic);
-    tiles.forEach((c, j) => {
-      const th = Math.PI / 2 + ((j - p) * 2 * Math.PI) / m - f * 0.9;
-      const sin = Math.sin(th);
-      const depth = (sin + 1) / 2;
-      const r = lerp(0.35, 1, open);
-      const x = lerp(RING.cx + Math.cos(th) * RING.rx * r, END.centre[0], f);
-      const y = lerp(RING.cy + sin * RING.ry * r, END.centre[1], f);
-      const l = lit(j, t);
-      const sc = (0.42 + 0.58 * depth ** 1.3) * (1 + 0.14 * l) * (1 - 0.8 * f);
-      const o = Math.min(1, 0.22 + 0.5 * depth ** 2 + 0.6 * l) * open * (1 - seg(t, fold[1] - 0.14, fold[1]));
-      c.style.transform = `translate3d(${(x - TILE / 2).toFixed(1)}px, ${(y - TILE / 2).toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
-      c.style.opacity = o.toFixed(3);
-      c.style.zIndex = String(Math.round(depth * 100));
-    });
-  });
-
-  // ── the wall's places: the last three windows take those nearest their lanes, the rest in order ──
+  // ── the wall's places: the last windows take those nearest their lanes, the rest in order ──
   const places = wallPlaces(n);
   const placeOf: number[] = new Array(n).fill(-1);
   const free = new Set(places.map((_, i) => i));
@@ -166,13 +133,20 @@ export function build(s: SceneCtx) {
     card.style.display = 'none';
     card.append(c.el);
     c.el.style.transform = `translate3d(${(-fr.x * fr.k).toFixed(1)}px, ${(-fr.y * fr.k).toFixed(1)}px, 0) scale(${fr.k.toFixed(4)})`;
+    if (FRAME[`app-m-${sl.id}`]?.fade) el('div', 'm-fade', card);
+    const light = LIGHT[sl.id] ?? 0;
+    if (light) el('div', 'm-dim', card).style.opacity = String(light);
+    const inDur = light ? 0.32 : IN;
     const glides = sl.gone >= wall[0];
     const [px, py] = places[placeOf[i]];
     const wallIn = wall[0] + 0.05 + (Math.hypot(px - 960, (py - WALL_CY) * 2) / far) * 0.32;
     const next = chapters[sl.ch + 1];
+    // the window that replaces this one resolves over it: this one stays whole until that is done
+    const nextIn = slots[i + MONTAGE_LANES] && LIGHT[slots[i + MONTAGE_LANES].id] ? 0 : IN;
+    const leaves = glides ? wall[0] : sl.gone + nextIn + 0.02;
     let shown = false;
     film.on((t) => {
-      const inLane = t >= sl.at - 0.01 && t < (glides ? wall[0] : sl.gone);
+      const inLane = t >= sl.at - 0.01 && t < leaves;
       const inWall = t >= (glides ? wall[0] : wallIn) && t < fold[1];
       const on = inLane || inWall;
       if (on !== shown) {
@@ -191,13 +165,13 @@ export function build(s: SceneCtx) {
       if (inLane) {
         cx = LANE_X[sl.lane];
         cy = WIN_Y;
-        sc = (1 + 0.035 * (1 - seg(t, sl.at, sl.at + 0.38, ease.settle))) * (1 + 0.015 * seg(t, sl.at, sl.gone));
-        u = seg(t, sl.at, sl.at + 0.14) * (glides ? 1 : 1 - seg(t, sl.gone - 0.12, sl.gone));
+        sc = (1 + 0.03 * (1 - seg(t, sl.at, sl.at + 0.38, ease.settle))) * (1 + 0.012 * seg(t, sl.at, sl.gone));
+        u = seg(t, sl.at, sl.at + inDur);
       } else {
         const g = glides ? seg(t, wall[0], wall[0] + 0.5, ease.inOutCubic) : 1;
         cx = lerp(LANE_X[sl.lane], px, g);
         cy = lerp(WIN_Y, py, g);
-        sc = lerp(1.015, THUMB, g);
+        sc = lerp(1.012, THUMB, g);
         u = glides ? 1 : seg(t, wallIn, wallIn + 0.1);
         o = lerp(o, 1, g);
         // the wall comes a little closer while it stands
@@ -212,20 +186,25 @@ export function build(s: SceneCtx) {
         sc *= 1 - 0.92 * f;
         u *= 1 - seg(t, fold[0] + 0.1, fold[1] - 0.04);
       }
-      dither(card, u, inLane ? 8 : 12);
+      // a light page: the window lands dark at once, then the page fades in, as a page loads (its dither cells
+      // would read as a checkerboard on the ink, and a fade of the whole window shows the one under it through it)
+      if (light && inLane) {
+        dither(card, 1, 8);
+        c.el.style.opacity = u.toFixed(3);
+      } else dither(card, u, inLane ? 8 : 12);
       card.style.opacity = o.toFixed(3);
       card.style.transform = `translate3d(${Math.round(cx - WIN[0] / 2)}px, ${Math.round(cy - WIN[1] / 2)}px, 0) scale(${sc.toFixed(4)})`;
     });
 
-    // its name under its window
-    const cap = storyCap(`montage.${sl.id}`, words, LANE_X[sl.lane], LABEL_Y, { cls: 'lane' });
-    capKeys(film, cap, sl.at, sl.gone - 0.2, { stagger: 0.045, resolve: 0.12, rise: 10, outStagger: 0.01 });
-    if (next) film.on((t) => (cap.el.style.opacity = (1 - 0.3 * seg(t, next.in, next.in + 0.25)).toFixed(3)));
+    // its name above its window's left edge
+    const tag = storyCap(`montage.${sl.id}`, words, LANE_X[sl.lane] - WIN[0] / 2, TAG_Y, { align: 'left', cls: 'tag' });
+    capKeys(film, tag, sl.at, sl.gone - 0.2, { stagger: 0.045, resolve: 0.12, rise: 10, outStagger: 0.01 });
+    if (next) film.on((t) => (tag.el.style.opacity = (1 - 0.3 * seg(t, next.in, next.in + 0.25)).toFixed(3)));
   });
 
-  // ── the chapters' titles ──
+  // ── the chapters' lines: the running caption, where the Relate part's stand ──
   for (const ch of chapters) {
-    const cap = storyCap(ch.id, words, 960, HEAD_Y, { cls: 'head' });
+    const cap = storyCap(ch.id, words, CAP.x, CAP.y, { align: 'left', cls: 'run' });
     capKeys(film, cap, ch.in, ch.out, { stagger: 0.05, resolve: 0.16, rise: 12, outStagger: 0.012 });
   }
 
