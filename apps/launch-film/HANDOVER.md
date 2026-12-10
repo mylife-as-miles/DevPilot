@@ -3,6 +3,13 @@
 For the next agent session. Read this first, then `design/DECISIONS.md`, `design/TEAM.md` and the repository's
 `CLAUDE.md` (its "Design language" section twice). Written 9 Dec 2026, about 23:00 UTC.
 
+**Where it stands (10 Dec, about 04:40 UTC):** the cut is final and delivered to the author as
+`out/devpilot-launch.mp4` (116.000 s, 1920x1080, 30 fps, 223 MiB, -14.1 LUFS, -1.5 dBFS true peak), with
+`out/thumbnail-1280.png` and `publish/captions.srt`. Four judges' rounds: the fourth passed (7.71 and 7.57); what each
+round fixed and left is in `design/DECISIONS.md`. Left to the author: upload to YouTube, put its link in `DEVPOST.md`,
+read the Devpost Rules tab by hand (it answers 403 to automated reads), submit, and answer decision 6 below (is the
+Relate project intelligence the hackathon work?).
+
 **Deadline: Fri 11 Dec 2026, 6 PM Pacific** (Relate by Neo4j Hackathon submissions close). The video must be
 1 to 2 minutes. Upload it a day early: processing can take hours.
 
