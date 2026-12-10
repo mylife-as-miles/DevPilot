@@ -47,8 +47,8 @@ export const P: Record<string, [number, number]> = {
   // handover, lower left
   s3: [-900, 300],
   w: [-640, 500],
-  td1: [-880, 740],
-  td2: [-470, 760],
+  td1: [-910, 740],
+  td2: [-390, 760],
   chk: [-230, 640],
   cp: [-420, 320],
   hand: [60, 640],
@@ -372,9 +372,20 @@ const FOCUS: [number, Set<string> | null][] = [
   [T.failures.card2, new Set(['s6'])],
   [T.graph.at, null],
 ];
+/**
+ * Agent marks that rest behind a card: the camera brings Claude Code under the card of what Codex received, and a
+ * mark and a card both half lit read as two layers of text. It rests from half a second before the card and comes
+ * back with the source session it is about.
+ */
+const BEHIND: [number, number, string][] = [[T.memory.card2, T.memory.inspect, 'claude']];
 /** 0..1: how much a node is what the moment is about (blended over half a second at each section's start). */
 export function focus(id: string, t: number) {
-  if (ALWAYS.has(id)) return 1;
+  if (ALWAYS.has(id)) {
+    // an agent's mark rests while a card lies over it, from before the card comes until the card goes
+    let f = 1;
+    for (const [a, b, who] of BEHIND) if (who === id) f -= seg(t, a - 0.45, a + 0.05) - seg(t, b - 0.15, b + 0.35);
+    return f;
+  }
   let f = 0;
   for (let i = 0; i < FOCUS.length; i++) {
     const [at, set] = FOCUS[i];
