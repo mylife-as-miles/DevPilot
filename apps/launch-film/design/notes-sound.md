@@ -116,6 +116,17 @@ placed, 98 dropped, each with its reason in `audio/out/mix.json`):
   The first mix was 0.23; the produced harmony brought it to 0.34. Visual events with an onset within 100 ms 50%
   (refs median 81%, range from 45%); one visual event with no sound, at 43.67, in the stop before 44 (meant).
 - earshot realness per code stem before the produced layers: 0.01 (clap) to 0.18 (kick).
+- The delivered file (`out/devpilot-launch.mp4`, 10 Dec), earshot run on it after delivery:
+  - `measure`: 116.011 s, -14.1 LUFS, true peak -1.5 dBTP, LRA 4.3 LU, no clipped samples; `mix.wav` -14.0 LUFS,
+    -1.6 dBTP, none. The limiter's deepest gain reduction 2.32 dB (`mix.json` `master_passes`).
+  - Stems (`audio/out/stems`, float, pre-master): `harm` peaks at +2.6 dBFS (331 samples at or over full scale) and
+    `clap` at +1.3 (23). earshot counts these as clipped, but the stems are 32-bit float before the master's -5.3 dB
+    gain and no stem has a flat top (no two equal neighbouring samples above 0.5 in `harm` or `clap`), so nothing
+    was cut. The other eight peak at -1.6 dBFS or lower.
+  - `critique`: 22 of 23 in range, the same one out (realness p_real 0.41, the same four code-synthesized windows:
+    20-24, 28-32, 36-40, 68-72 s); onsets on visual events within 100 ms 62%; the one cut with no sound still
+    43.67, in the stop.
+  - `timeline` and `sheet`: nothing new; the stops at 13.75, 43.75, 83.75 and 107.75 show as the four dark lines.
 
 
 ## Left open
@@ -125,7 +136,8 @@ placed, 98 dropped, each with its reason in `audio/out/mix.json`):
   is the older soft resolve); the produced claps and hats (`produce_beat.enabled`, off: see The score); how busy the
   relate chapters are (the relate scene asks for 13 impacts and 11 whooshes in 48 s; `fx.kinds.impact.min_gap`,
   `whoosh.min_gap`).
-- Realness stays under earshot's threshold (0.34 against 0.40) because the drums, sub and bass are code by the brief.
+- Realness stays low (0.34 at first, under the 0.40 line for "code-synthesized"; 0.41 on the delivered file, just
+  inside earshot's "uncertain" band of 0.40 to 0.77) because the drums, sub and bass are code by the brief.
   The next step, if wanted: the kick and bass played again the same way (a third `produce` group), which costs the
   exact grid the brief asks for.
 - Nobody has listened. `audio/LISTEN.md` lists what to listen for and the knob for each.
