@@ -5,13 +5,14 @@
  *               build round it.
  *   handover.2  objective, open work, test results and the decisions gather into one HandoverCheckpoint; the real
  *               checkpoint (relate-handover), then the handover node, and the checkpoint travels to Codex with the
- *               camera; the real continuation preview of what Codex receives (relate-handover-preview).
+ *               camera; the real continuation preview of what Codex receives (relate-handover-preview), then Codex
+ *               in the same chat after the switch, its reply picking up from the checkpoint (relate-handover-continue).
  *   handover.3  a restart: the graph blinks out, but the handover and its checkpoint stay lit.
  */
 import type { SceneCtx } from '../stage';
 import { relateCaption } from '../kit/relate-caption';
 import { card } from '../kit/relate-card';
-import { CAP, capEnd, links, panelKeys, RIGHT_X } from '../kit/relate-scene';
+import { CAP, capEnd, links, panelKeys, regionKeys, RIGHT_X } from '../kit/relate-scene';
 import { sync } from '../kit/relate-sync';
 import { T } from '../kit/relate-world';
 
@@ -22,7 +23,14 @@ const CHECK = 66.9;
  * Code's turn left (open work, what it reported, the test it ran); what Codex receives, then the memories it carries.
  */
 const CHECKPOINT = panelKeys([[CHECK, 126, 384], [CHECK + 0.6, 352, 376, 'settle']], RIGHT_X);
-const PREVIEW = panelKeys([[Hn.card, 102, 308], [Hn.card + 1.3, 307, 283, 'settle']], RIGHT_X);
+const PREVIEW = panelKeys([[Hn.card, 102, 308], [Hn.card + 0.8, 307, 283, 'settle']], RIGHT_X);
+/**
+ * Codex continues in the same chat: the switch line, the person's message, then its reply, streamed in from 2.0 to
+ * 2.47 s of the capture ("Picked up from Claude Code's checkpoint: ..."). The window opens on the chat under the switch
+ * line while Codex thinks and settles on the reply as it lands, then holds it whole.
+ */
+const CONTINUE_AT = 70.15;
+const CONTINUE = regionKeys([[CONTINUE_AT, [300, 350, 580, 280]], [CONTINUE_AT + 0.25, [300, 350, 580, 280]], [CONTINUE_AT + 0.75, [306, 492, 568, 104], 'settle']], RIGHT_X);
 
 export function build(s: SceneCtx) {
   const L = links(s);
@@ -41,12 +49,23 @@ export function build(s: SceneCtx) {
   const preview = card(s, {
     name: 'relate-handover-preview',
     at: Hn.card,
-    out: Hn.cardOut,
-    cut: 'in',
+    out: CONTINUE_AT,
+    cut: true,
     ...PREVIEW,
   });
-  L.add({ node: 'codex', card: preview, at: Hn.card + 0.4, out: Hn.cardOut });
+  L.add({ node: 'codex', card: preview, at: Hn.card + 0.4, out: CONTINUE_AT });
   sync(Hn.card, 'cut', 'Hard cut: what Codex receives with its next message (objective, memories, code references)');
+
+  const cont = card(s, {
+    name: 'relate-handover-continue',
+    at: CONTINUE_AT,
+    out: Hn.cardOut,
+    cut: 'in',
+    play: { from: 1.7 },
+    ...CONTINUE,
+  });
+  L.add({ node: 'codex', card: cont, at: CONTINUE_AT, dur: 0.01, out: Hn.cardOut });
+  sync(CONTINUE_AT, 'cut', "Hard cut: Codex continues in the same chat; its reply picks up from Claude Code's checkpoint");
 
   const at1 = s.t0 + 0.15;
   const c1 = relateCaption(s, 'handover.1', { ...CAP, at: at1 });

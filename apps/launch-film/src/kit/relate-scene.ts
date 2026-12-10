@@ -63,6 +63,21 @@ export function panelKeys(keys: readonly (readonly [number, number, number, Ease
   const fade: [number, number, number, number] = [10, 10, 10, 10];
   return { view, box, fade };
 }
+/**
+ * Any region of a capture at the panel's window width (the chat column, say): keys are [t, [x, y, w, h], ease?] in
+ * the capture's CSS px, the window as tall as the view's shape at that width, centred on `cy`. Pick views that hold
+ * whole rows and the column's full width, so nothing stands cut at the window's edge.
+ */
+export function regionKeys(keys: readonly (readonly [number, Rect, EaseLike?])[], x: number, cy = 470, width = PANEL.card) {
+  const view: ViewKey[] = keys.map(([t, r, e]) => (e ? [t, r, e] : [t, r]) as ViewKey);
+  const box: Key<Rect>[] = keys.map(([t, [, , w, h], e]) => {
+    const r: Rect = [x, Math.round(cy - (h * width) / w / 2), width, Math.round((h * width) / w)];
+    return (e ? [t, r, e] : [t, r]) as Key<Rect>;
+  });
+  const fade: [number, number, number, number] = [14, 14, 10, 10];
+  return { view, box, fade };
+}
+
 /** the window's left edge for a panel on the right of the frame, and on the left */
 export const RIGHT_X = 1000;
 export const LEFT_X = 60;

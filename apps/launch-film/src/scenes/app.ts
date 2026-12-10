@@ -90,9 +90,13 @@ export function build(s: SceneCtx) {
     // leans in on the composer as the prompt is typed
     [25.0, frame(near(R.typeComposer, 140), 0.86, { ox: -30, oy: -10, max: 1.9 }), ease.unfold],
     [26.0, frame(near(R.typeComposer, 120), 0.86, { oy: -10, max: 1.95 })],
-    // the send: on the key, then back as home hands over to the chat
-    [26.45, frame(near(R.sendComposer, 90), 0.9, { oy: -10, max: 2.05 }), ease.inOutCubic],
-    [27.7, frame(WHOLE, 0.84, { oy: -30 }), ease.unfold],
+    // the send: on the key through the press, then a cut on the beat to the whole window as home hands over to the
+    // chat. app-send plays at 1.6x from 26.0 and its composer leaves home on frame 22 (26.458), so the close view holds
+    // to 26.45 and the next video frame (26.467) is the whole window: the composer in the dock, the message at the
+    // top. Pulled back slowly, the close view held the emptied middle of the stage (both judges of the second round)
+    [26.42, frame(near(R.sendComposer, 90), 0.9, { oy: -10, max: 2.05 }), ease.inOutCubic],
+    [26.45, frame(near(R.sendComposer, 90), 0.9, { oy: -10, max: 2.05 })],
+    [26.46, frame(WHOLE, 0.84, { oy: -30 })],
     // the live turn: the stage fills the frame edge to edge (no sliver of the sidebar), and from here the camera only
     // drifts: no zoom in and out
     [28.0, frame(WHOLE, 0.84, { oy: -30 })],

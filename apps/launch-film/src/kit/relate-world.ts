@@ -63,9 +63,9 @@ export const P: Record<string, [number, number]> = {
 // ── the moments every section is cut to (global seconds) ─────────────────────────────────────────────────────────
 export const T = {
   relate: { at: 40, cap1: 40.35, window: 41.75, cap2: 42.15, pullBack: 42.0, pushIn: 43.3, end: 44 },
-  memory: { at: 44, path: 44.3, save: 46.5, saveOut: 48.3, restart: 48.6, chat: 49.0, search: 49.55, deliver: 50.35, card2: 50.9, inspect: 52.3, end: 54 },
+  memory: { at: 44, path: 44.3, save: 46.5, saveOut: 48.3, restart: 48.6, chat: 49.0, search: 49.55, deliver: 50.35, card2: 50.9, inspect: 52.5, end: 54 },
   codebase: { at: 54, bloom: 54.0, history: 56.3, card: 57.4, cardOut: 59.7, impact: 60.3, card2: 61.6, end: 64 },
-  handover: { at: 64, gather: 66.7, hand: 67.9, card: 68.6, cardOut: 71.3, restart: 72.2, end: 74 },
+  handover: { at: 64, gather: 66.7, hand: 67.9, card: 68.6, cardOut: 71.8, restart: 72.2, end: 74 },
   failures: { at: 74, fix: 76.2, card: 77.6, cardOut: 80.0, found: 80.6, card2: 82.3, end: 84 },
   graph: { at: 84, end: 90 },
 } as const;
@@ -417,10 +417,10 @@ const CAM: CamKey[] = [
   [50.5, [165, -20, 0.745, 0, 70]],
   // what Codex received: Codex on the right, the capture on the left
   [51.35, [1000, 120, 0.58, 710, 0], 'settle'],
-  [52.2, [1010, 120, 0.59, 710, 0]],
+  [52.4, [1010, 120, 0.59, 710, 0]],
   // back to the source: the session, the capture of its provenance on the right
-  [52.85, [-560, -150, 0.95, -560, 70], 'inOutCubic'],
-  [53.8, [-550, -150, 0.97, -560, 70]],
+  [53.05, [-560, -150, 0.95, -560, 70], 'inOutCubic'],
+  [53.9, [-550, -150, 0.97, -560, 70]],
   // codebase: whip to the code round the file
   [54.25, [600, -105, 0.95, -40, 30], 'inOutCubic'],
   [57.0, [620, -110, 0.98, -40, 30]],
@@ -436,9 +436,9 @@ const CAM: CamKey[] = [
   [67.35, [-520, 420, 0.86, -470, -60], 'settle'],
   // follow the checkpoint to Codex
   [68.6, [1060, 240, 0.86, -470, -30], 'inOutCubic'],
-  [71.0, [1070, 240, 0.88, -470, -30]],
+  [71.4, [1070, 240, 0.88, -470, -30]],
   // the restart: wide on the transfer that survives it
-  [71.75, [0, 330, 0.5, 0, -40], 'inOutCubic'],
+  [72.1, [0, 330, 0.5, 0, -40], 'inOutCubic'],
   [73.6, [10, 330, 0.51, 0, -40]],
   // failures: whip to the lower right
   [74.25, [740, 400, 1.0, -120, -60], 'inOutCubic'],

@@ -16,7 +16,7 @@ import { seg } from '@devpilot/cines';
 import { el, type SceneCtx } from '../stage';
 import { relateCaption } from '../kit/relate-caption';
 import { card } from '../kit/relate-card';
-import { CAP, capEnd, LEFT_X, links, panelKeys, relateEnd, RIGHT_X } from '../kit/relate-scene';
+import { CAP, capEnd, LEFT_X, links, panelKeys, regionKeys, relateEnd, RIGHT_X } from '../kit/relate-scene';
 import { occlude } from '../kit/relate-occlude';
 import { sync } from '../kit/relate-sync';
 import { T } from '../kit/relate-world';
@@ -25,13 +25,16 @@ const M = T.memory;
 
 /**
  * The cards show the panel across its whole width (`panelKeys`): the save opens on the list and settles on the decision
- * as it arrives; what Codex received; the decision's evidence. The save plays at half speed from 1.4 s: the decision
- * lands at 46.97 and the window leaves before the second memory (2.2 s) pushes it down.
+ * as it arrives; the decision's evidence. The save plays at half speed from 1.4 s: the decision lands at 46.97 and the
+ * window leaves before the second memory (2.2 s) pushes it down. What Codex did with what it received is its own
+ * chat (`regionKeys`): its title, the person's message and its answer at one scale, then the answer alone, "as the
+ * project decision says" (both judges of the second round asked to see an agent use what Relate returned, not only a
+ * caption saying so).
  */
 const SAVE_OUT = M.save + 1.6;
 const SAVE = panelKeys([[M.save, 395, 200], [M.save + 0.75, 462, 140, 'settle']], RIGHT_X, 400);
-const DELIVERED = panelKeys([[M.card2, 222, 183], [M.card2 + 0.45, 255, 140, 'settle']], LEFT_X, 500);
-const DETAIL = panelKeys([[M.inspect, 580, 300], [M.inspect + 0.9, 724, 158, 'settle']], RIGHT_X);
+const DELIVERED = regionKeys([[M.card2, [300, 12, 580, 288]], [M.card2 + 0.6, [300, 12, 580, 288]], [M.card2 + 1.05, [306, 192, 568, 104], 'settle']], LEFT_X, 500);
+const DETAIL = panelKeys([[M.inspect, 580, 300], [M.inspect + 0.7, 724, 158, 'settle']], RIGHT_X);
 
 export function build(s: SceneCtx) {
   const { film } = s;
@@ -49,17 +52,18 @@ export function build(s: SceneCtx) {
   L.add({ node: 'm1', card: save, at: M.save + 0.25, out: SAVE_OUT });
   sync(M.save, 'cut', 'Capture: Claude Code saves the decision; the row arrives in Project memory');
 
-  // the fresh Codex chat with what it received with its first message
+  // the fresh Codex chat: the person's message and Codex's answer, which keeps the decision it received
   const delivered = card(s, {
     name: 'relate-delivered',
     at: M.card2,
     out: M.inspect,
-    cut: 'out',
+    // whole in one frame: faded in, its words and the graph's labels under it stood half lit over each other
+    cut: true,
     from: [1, 0.5],
     ...DELIVERED,
   });
   L.add({ node: 's2', card: delivered, at: M.card2 + 0.15, out: M.inspect });
-  sync(M.card2, 'cut', 'Capture: the fresh Codex chat, the decision delivered with its first message');
+  sync(M.card2, 'cut', 'Capture: the fresh Codex chat; its answer keeps total and currency, as the project decision says');
 
   // the source, inspected: the decision opened with its evidence (agent, session, time)
   const detail = card(s, {

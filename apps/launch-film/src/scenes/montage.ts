@@ -56,6 +56,8 @@ const FRAME: Record<string, { x: number; y: number; w: number; fade?: boolean }>
   'app-m-customize': { x: 262, y: 112, w: 920 },
   'app-m-stopall': { x: 390, y: 110, w: 652 },
   'app-m-steer': { x: 520, y: 100, w: 740, fade: true },
+  // the switcher's menu and the limits beside it, both whole (the region's framing cut the limits pane mid-word)
+  'app-m-accounts': { x: 2, y: 484, w: 660 },
 };
 
 function framing(c: Clip, name = '') {
