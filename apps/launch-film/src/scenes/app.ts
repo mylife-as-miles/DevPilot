@@ -16,12 +16,13 @@ import { ease, key, seg, wob } from '@devpilot/cines';
 import { clip, type Clip } from '../clip';
 import { el, type SceneCtx } from '../stage';
 import { APP } from '../kit/story-plan';
-import { camStyle, frame, regionOr, seqTime, type CamKey, type Rect } from '../kit/story-cam';
+import { camStyle, frame, regionOr, seqTime, type Cam, type CamKey, type Rect } from '../kit/story-cam';
 import { capKeys, storyCap } from '../kit/story-text';
 import { dither } from '../kit/story-dither';
 import { fieldLayer, fieldShade } from '../kit/story-field';
 import { grain } from '../kit/story-grain';
 import { fieldAt } from './title';
+import { CAP } from '../kit/relate-scene';
 import '../css/story.css';
 
 const WHOLE: Rect = [0, 0, 1440, 900];
@@ -76,6 +77,9 @@ export function build(s: SceneCtx) {
     panel: regionOr(clips['app-models'], 'panel', [880, 330, 360, 440]),
   };
   const near = (r: Rect, pad: number): Rect => [r[0] - pad, r[1] - pad * 0.6, r[2] + pad * 2, r[3] + pad * 1.2];
+  /** the window's stage (its sheet, x 288 to 1432 of the capture) across the frame, edges just past the frame's (1.70x
+   *  and more), capture row `cy` at the frame's centre */
+  const stage = (cy: number, sc: number): Cam => ({ cx: 860, cy, ls: Math.log(Math.max(1.7, sc)), ox: 0, oy: 0, rx: 0, ry: 0 });
 
   // ── the camera ──
   const rest = frame(WHOLE, 0.8, { oy: -18 });
@@ -84,25 +88,24 @@ export function build(s: SceneCtx) {
     [APP.enter[1], rest, ease.settle],
     [24.0, { ...rest, ls: rest.ls + 0.015 }],
     // leans in on the composer as the prompt is typed
-    [25.0, frame(near(R.typeComposer, 140), 0.86, { oy: -10, max: 1.9 }), ease.unfold],
+    [25.0, frame(near(R.typeComposer, 140), 0.86, { ox: -30, oy: -10, max: 1.9 }), ease.unfold],
     [26.0, frame(near(R.typeComposer, 120), 0.86, { oy: -10, max: 1.95 })],
     // the send: on the key, then back as home hands over to the chat
     [26.45, frame(near(R.sendComposer, 90), 0.9, { oy: -10, max: 2.05 }), ease.inOutCubic],
     [27.7, frame(WHOLE, 0.84, { oy: -30 }), ease.unfold],
-    // the live turn
+    // the live turn: the stage fills the frame edge to edge (no sliver of the sidebar), and from here the camera only
+    // drifts: no zoom in and out
     [28.0, frame(WHOLE, 0.84, { oy: -30 })],
-    [29.0, frame(near(R.live, 220), 0.9, { oy: -70, max: 1.6 }), ease.unfold],
-    [31.6, frame(near(R.timeline, 40), 0.92, { oy: -60, max: 1.5 }), ease.inOutSine],
-    // done: the Worked line, then the answer
-    [32.0, frame(near(R.worked, 200), 0.9, { oy: -60, max: 1.7 }), ease.outCubic],
-    [33.3, frame(near(R.worked, 180), 0.9, { oy: -60, max: 1.75 })],
-    [34.3, frame(near(R.answer, 60), 0.88, { oy: -60, max: 1.5 }), ease.inOutCubic],
-    [35.45, frame(near(R.answer, 50), 0.88, { oy: -60, max: 1.52 })],
-    // the models: both agents in one panel
-    [35.5, frame(near(R.panel, 260), 0.88, { oy: -50, max: 1.4 })],
-    [37.2, frame(near(R.panel, 120), 0.88, { oy: -60, max: 1.75 }), ease.unfold],
-    [APP.exit[0], frame(near(R.panel, 100), 0.88, { oy: -60, max: 1.8 })],
-    [APP.exit[1], { ...frame(near(R.panel, 100), 0.88, { oy: -90, max: 1.8 }), ls: Math.log(1.2) }, ease.inCubic],
+    [29.0, stage(400, 1.7), ease.unfold],
+    [31.6, stage(385, 1.71), ease.inOutSine],
+    // done: the Worked line and the answer, the same frame drifting on
+    [32.0, stage(340, 1.71)],
+    [35.45, stage(330, 1.74), ease.inOutSine],
+    // the models: the panel over the composer, the window's lower edge above the caption
+    [35.5, stage(690, 1.72)],
+    [37.2, stage(697, 1.76), ease.unfold],
+    [APP.exit[0], stage(697, 1.78)],
+    [APP.exit[1], { ...stage(690, 1.78), ls: Math.log(1.78 * 1.2) }, ease.inCubic],
   ];
   film.on((t) => {
     const c = camStyle(cams, t);
@@ -129,7 +132,8 @@ export function build(s: SceneCtx) {
   const under = el('div', 's-under', s.root);
   film.el(under, { opacity: [[28.2, 0], [28.6, 1], [APP.exit[0], 1], [APP.exit[1], 0]] });
   for (const c of APP.caps) {
-    const cap = storyCap(c.id, s.root, 960, 952);
+    // the running caption: where the Relate part's stand
+    const cap = storyCap(c.id, s.root, CAP.x, CAP.y, { align: 'left', cls: 'run' });
     capKeys(film, cap, c.in, c.out, { stagger: 0.075 });
   }
 
