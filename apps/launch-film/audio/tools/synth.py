@@ -380,6 +380,162 @@ def bass_note(midi, dur, vel=1.0, seed=0, cut=420.0, env_amt=900.0, tau=0.06, su
 
 # ── space ──
 
+# ── stomp and clap (10 Dec: the author asked for "a more upbeat sound like Apple kinetic stomp typography") ──
+
+def stomp(seed=0, pitch=1.0, wood=1.0):
+    """one foot stomped on a wooden stage: a low chest thump that falls in pitch, the board's knock, a dry slap"""
+    rng = np.random.default_rng(seed)
+    L = n(0.45)
+    t = np.arange(L) / SR
+    f = (62 + 70 * np.exp(-t / 0.018)) * pitch
+    body = sine(f, L) * perc(L, 0.001, 0.11)
+    thump = biquad(noise(L, seed, 'brown'), 'lp', 220) * perc(L, 0.001, 0.07) * 6.0
+    knock = (biquad(noise(L, seed + 1), 'bp', 170 * pitch * rng.uniform(0.95, 1.05), 4.0) * perc(L, 0.0005, 0.05)
+             + 0.6 * biquad(noise(L, seed + 2), 'bp', 410 * rng.uniform(0.93, 1.07), 3.0) * perc(L, 0.0005, 0.03))
+    slap = biquad(noise(L, seed + 3), 'bp', 1900, 0.8) * perc(L, 0.0003, 0.008) * 0.35
+    x = body + thump * 0.8 + knock * 1.6 * wood + slap
+    return fade(sat(x * 0.9, 1.6), 0.0003, 0.05)
+
+
+def gang(make, k=4, seed=0, spread_ms=14.0, width=0.75, gain=None):
+    """k performers on one hit: each its own take, a few ms apart, spread across the stereo field (stereo out)"""
+    rng = np.random.default_rng(seed)
+    parts = []
+    for i in range(k):
+        x = make(seed * 31 + i, rng)
+        off = n(rng.uniform(0, spread_ms) / 1000.0)
+        pan = (-width + 2 * width * i / max(1, k - 1)) * rng.uniform(0.8, 1.0)
+        parts.append((off, pan2(x, pan) * (gain[i] if gain else rng.uniform(0.75, 1.0))))
+    L = max(o + len(x) for o, x in parts)
+    out = np.zeros((L, 2))
+    for o, x in parts:
+        out[o: o + len(x)] += x
+    return out / math.sqrt(k)
+
+
+def hand_clap(seed=0, bright=1.0):
+    """one person's clap: a cupped or flat clap (the centre moves), three quick reflections in the palms"""
+    rng = np.random.default_rng(seed)
+    L = n(0.32)
+    fc = rng.uniform(900, 1700) * bright
+    nz = biquad(noise(L, seed), 'bp', fc, rng.uniform(0.8, 1.4))
+    env = np.zeros(L)
+    for k, off in enumerate((0.0, rng.uniform(0.004, 0.007), rng.uniform(0.009, 0.013))):
+        i = n(off)
+        env[i:] = np.maximum(env[i:], perc(L - i, 0.0004, 0.004 if k < 2 else rng.uniform(0.05, 0.075)))
+    air = biquad(noise(L, seed + 5), 'hp', 4200) * perc(L, 0.0003, 0.02) * 0.3
+    return fade(nz * env + air, 0.0003, 0.04)
+
+
+def snap(seed=0):
+    """a finger snap: a bright crack and a short knock"""
+    L = n(0.15)
+    x = biquad(noise(L, seed), 'bp', 2600, 1.6) * perc(L, 0.0003, 0.012) + \
+        0.4 * biquad(noise(L, seed + 1), 'bp', 900, 2.0) * perc(L, 0.0003, 0.02)
+    return fade(x, 0.0002, 0.02)
+
+
+def tamb(seed=0, decay=0.09, hit=1.0):
+    """a tambourine: the jingles (metallic partials that ring a little) and, on a hit, the skin"""
+    rng = np.random.default_rng(seed)
+    L = n(decay * 4 + 0.05)
+    t = np.arange(L) / SR
+    jing = np.zeros(L)
+    for k in range(9):
+        f = rng.uniform(5200, 11500)
+        jing += np.sin(2 * np.pi * f * t + rng.uniform(0, 6)) * np.exp(-t / (decay * rng.uniform(0.6, 1.2)))
+    nz = biquad(noise(L, seed + 2), 'hp', 6000) * perc(L, 0.001, decay * 0.6)
+    j = (jing / 9 * 0.8 + nz) * (1 - np.exp(-t / 0.0015))
+    skin = biquad(noise(L, seed + 3), 'bp', 380, 1.2) * perc(L, 0.0005, 0.03) * 0.5 * hit
+    return fade(j + skin, 0.0003, 0.03)
+
+
+@njit(cache=True)
+def _ks(L, period, excite, damp, bright):
+    """Karplus-Strong: a delay line of `period` samples, fed once with `excite`, averaged and damped each pass"""
+    out = np.zeros(L)
+    p = int(period)
+    frac = period - p
+    buf = np.zeros(p + 2)
+    for i in range(min(p + 2, len(excite))):
+        buf[i] = excite[i]
+    idx = 0
+    prev = 0.0
+    for i in range(L):
+        a = buf[idx % (p + 1)]
+        b = buf[(idx + 1) % (p + 1)]
+        y = a + frac * (b - a)
+        out[i] = y
+        avg = bright * y + (1 - bright) * prev
+        prev = y
+        buf[idx % (p + 1)] = avg * damp
+        idx += 1
+    return out
+
+
+def string(midi, dur, vel=1.0, seed=0, bright=0.62, damp=0.9965):
+    """a plucked steel string (Karplus-Strong), the pick's attack bright, the body a little warm"""
+    f = float(hz(midi))
+    L = n(dur)
+    period = SR / f
+    rng = np.random.default_rng(seed)
+    ex = rng.uniform(-1, 1, int(period) + 2)
+    ex = ex - ex.mean()
+    x = _ks(L, period, ex, damp, bright)
+    x = biquad(x, 'hp', 80)
+    return x * vel
+
+
+def strum(midis, dur, vel=1.0, seed=0, down=True, gap=0.011, mute=None):
+    """a strummed acoustic guitar chord: the strings one after another (down: low to high), the body's resonance,
+    the pick's scrape; `mute` (s) damps the chord after that long, as a palm or the strumming hand does"""
+    order = list(midis) if down else list(midis)[::-1]
+    L = n(dur + 0.4)
+    out = np.zeros(L)
+    for k, m in enumerate(order):
+        i = n(k * gap)
+        x = string(m, dur + 0.4 - k * gap, vel * (1.0 - 0.05 * k), seed + k)
+        out[i: i + len(x)] += x[: L - i]
+    t = np.arange(L) / SR
+    if mute is not None:
+        out *= np.where(t < mute, 1.0, np.exp(-(t - mute) / 0.03))
+    out = biquad(out, 'peak', 180, 1.0, 3.0)
+    out = biquad(out, 'peak', 2800, 0.8, 2.0)
+    scrape = biquad(noise(L, seed + 50), 'bp', 3500, 0.7) * perc(L, 0.002, 0.03) * 0.08 * vel
+    return fade(out * 0.35 + scrape, 0.0005, 0.06)
+
+
+def piano(midi, dur, vel=1.0, seed=0, bright=1.0):
+    """a bright upright piano note: stretched partials, each dying sooner the higher it is, a hammer knock"""
+    f = float(hz(midi))
+    L = n(dur + 0.9)
+    t = np.arange(L) / SR
+    B = 0.0004
+    x = np.zeros(L)
+    for k in range(1, 11):
+        fk = f * k * math.sqrt(1 + B * k * k)
+        if fk > 15000:
+            break
+        a = (1.0 / k ** 1.1) * (bright if k > 2 else 1.0) * (1 + 0.6 * vel * (k > 3))
+        x += a * np.sin(2 * np.pi * fk * t + seed * 0.7 * k) * np.exp(-t / (1.6 / (1 + 0.35 * k) * (1.2 if f < 300 else 0.8)))
+    x *= 1 - np.exp(-t / 0.0012)
+    rel = t > dur
+    x[rel] *= np.exp(-(t[rel] - dur) / 0.09)
+    ham = biquad(noise(L, seed + 9), 'bp', min(3000, 4 * f), 1.0) * perc(L, 0.0005, 0.012) * 0.15 * vel
+    return fade((x * 0.3 + ham) * vel, 0.0005, 0.04)
+
+
+def glock(midi, dur=1.4, vel=1.0):
+    """a glockenspiel bar: a pure tone with its bar's high partials, which die quickly"""
+    f = float(hz(midi))
+    L = n(dur)
+    t = np.arange(L) / SR
+    x = (np.sin(2 * np.pi * f * t) * np.exp(-t / 0.9) + 0.35 * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t / 0.15)
+         + 0.18 * np.sin(2 * np.pi * f * 5.4 * t) * np.exp(-t / 0.05))
+    x *= 1 - np.exp(-t / 0.0008)
+    return fade(x * vel * 0.5, 0.0003, 0.08)
+
+
 def room_ir(rt60=1.9, seed=11, predelay=0.018, length=None, damp=0.55):
     """a stereo room: a few early reflections and a decorrelated tail whose highs die sooner than its lows"""
     L = n(length or rt60 * 1.3)

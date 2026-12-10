@@ -5,7 +5,7 @@
  * is 2 s, a beat 0.5 s. No DOM here.
  */
 
-export type SyncKind = 'cut' | 'caption' | 'node' | 'hairline' | 'build' | 'impact' | 'whoosh' | 'tick' | 'drop';
+export type SyncKind = 'cut' | 'caption' | 'node' | 'hairline' | 'build' | 'impact' | 'whoosh' | 'tick' | 'drop' | 'word';
 export interface SyncPoint {
   /** a caption's end, where the line leaves */
   t1?: number;
@@ -23,11 +23,12 @@ export interface CapPlan {
 
 // ── open (0–14): paper and ink ──
 
-/** when each line of the narration is said and its words (audio/tools/word_times.py): the open follows the voice */
-import voiceWords from '../../design/voice-words.json';
-const VW = voiceWords as Record<string, { start: number; end: number; words: number[] }>;
+/** where each word of the open and the title lands, on the grid's eighth notes (stomp typography, 10 Dec): the open
+ * follows its words. (Until 10 Dec it followed the narration, design/voice-words.json; the author removed the voice.) */
+import beatWords from '../../design/beat-words.json';
+const VW = beatWords as unknown as Record<string, { start: number; end: number; words: number[] }>;
 const said = (id: string) => VW[id];
-/** a line of the narration as it is said: its start, end and each word's time */
+/** a line as it lands: its start, end and each word's time */
 export const spoken = said;
 /** the three close-ups land as their lines start; the pull back comes in the last line's last word */
 const LAND = [said('open-3a').start, said('open-3b').start, said('open-3c').start];
@@ -105,8 +106,8 @@ export const TITLE = {
   dur: 0.9,
   lift: [16.0, 16.7] as [number, number],
   markTo: [960, 344] as [number, number],
-  name: { at: 16.25, y: 446 },
-  line: { at: 18.0, second: 18.5, y: 640 },
+  name: { at: 16.0, y: 446 },
+  line: { at: 18.0, second: 19.0, y: 640 },
   out: [21.45, 21.95] as [number, number],
   field: [14.0, 16.0] as [number, number],
 };
@@ -254,7 +255,7 @@ export function syncPoints(): SyncPoint[] {
   add(0, 'cut', 'open: paper and grain');
   for (const c of OPEN.caps) add(c.in, 'caption', c.id, c.out);
   for (const n of OPEN.nodes) add(n.at, 'node', `node ${n.kind.toLowerCase()} builds (${n.name})`);
-  for (const [id, ts] of Object.entries(OPEN.words)) for (const t of ts.slice(1)) add(t, 'tick', `${id}: a word slams in`);
+  for (const [id, ts] of Object.entries(OPEN.words)) for (const t of ts) add(t, 'word', `${id}: a word slams in`);
   for (const [a, b] of OPEN.whips) add((a + b) / 2, 'whoosh', 'the camera whips to the next framing');
   add(OPEN.wipe, 'tick', 'open.2 is wiped away');
   add(OPEN.scatter[0], 'impact', 'a shock ring blows the nodes apart');
@@ -268,8 +269,8 @@ export function syncPoints(): SyncPoint[] {
   add(TITLE.lift[0], 'whoosh', 'the mark lifts; the name rises');
   add(TITLE.name.at, 'caption', 'title.1', TITLE.out[0]);
   add(TITLE.line.at, 'caption', 'title.2', TITLE.out[0]);
-  add(TITLE.line.second, 'tick', 'title.2: its second half (after the comma)');
-  for (const t of [16, 18, 20]) add(t, 'tick', 'the field throbs on the bar');
+  add(said('title-1').words[0], 'word', 'title.1: the name stomps in');
+  for (const t of said('title-2').words) add(t, 'word', 'title.2: a word slams in');
   add(TITLE.out[0] + 0.25, 'whoosh', 'the camera flies through the title; a flash cuts to the app');
 
   add(APP.enter[0], 'impact', 'the app window lands on the field');

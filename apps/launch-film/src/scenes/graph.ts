@@ -14,7 +14,7 @@ import { sync } from '../kit/relate-sync';
 export function build(s: SceneCtx) {
   const at = s.t0 + 1.0;
   const out = Math.max(at + 0.25 * say('graph.1').split(' ').length + 0.6 + 0.2, s.t1 - 1.1);
-  // the sentences land on the beats: each one's words rise together, half a beat apart
+  // the sentences land on the beats, a word on each eighth note (stomp typography)
   const words = say('graph.1').split(' ');
   const sentenceOf: number[] = [];
   let n = 0;
@@ -22,6 +22,6 @@ export function build(s: SceneCtx) {
     sentenceOf.push(n);
     if (/[.!?]$/.test(w)) n++;
   }
-  relateCaption(s, 'graph.1', { x: 960, y: 900, at, out, align: 'center', cls: 'big', starts: (i) => sentenceOf[i] * 0.5 + (i - sentenceOf.indexOf(sentenceOf[i])) * 0.04 });
+  relateCaption(s, 'graph.1', { x: 960, y: 900, at, out, align: 'center', cls: 'big' });
   for (let k = 0; k < n; k++) sync(at + k * 0.5, 'tick', `Caption phrase lands: ${words.filter((_, i) => sentenceOf[i] === k).join(' ')}`);
 }

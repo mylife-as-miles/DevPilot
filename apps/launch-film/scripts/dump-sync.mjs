@@ -36,6 +36,11 @@ try {
   await page.waitForFunction(() => window.FILM?.ready, null, { timeout: 60_000 });
   const relate = await page.evaluate(() => window.SYNC_RELATE());
   const story = await page.evaluate(async () => (await import('/src/kit/story-plan.ts')).syncPoints());
+  // every caption's words, as they land on the grid (src/kit/beat.ts): the score stomps on them
+  const have = new Set(story.filter((p) => p.kind === 'word').map((p) => p.t));
+  const words = (await page.evaluate(() => window.SYNC_WORDS?.() ?? [])).filter((t) => !have.has(t));
+  story.push(...words.map((t) => ({ t, kind: 'word', about: 'a caption word lands on the beat' })));
+  story.sort((a, b) => a.t - b.t || a.kind.localeCompare(b.kind));
   if (errors.length) console.warn('page errors:', errors.slice(0, 5));
   write('sync-story.json', story);
   write('sync-relate.json', relate);

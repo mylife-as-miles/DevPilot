@@ -42,6 +42,21 @@ CHORDS = {
     'Dmadd9': (38, [50, 53, 57, 64], [62, 64, 65, 69, 74]),
 }
 LOOP = ['Dm9', 'Bbmaj9', 'Fmaj9', 'C69']
+
+# the stomp score (10 Dec): D major, bright and open. bass root, piano voicing, guitar (open-chord strings low to high),
+# pad voicing. The loop is I V vi IV (D A Bm G); the five things are D F# A C# E, the Dmaj9 of the drop.
+UP = {
+    'D':     (38, [62, 66, 69, 74], [50, 57, 62, 66], [50, 57, 62, 66]),
+    'A':     (33, [61, 64, 69, 73], [45, 52, 57, 61, 64], [49, 52, 57, 61]),
+    'Bm':    (35, [62, 66, 71, 74], [47, 54, 59, 62, 66], [50, 54, 59, 62]),
+    'G':     (31, [62, 67, 71, 74], [43, 47, 50, 55, 59, 67], [50, 55, 59, 62]),
+    'Em':    (40, [64, 67, 71, 76], [40, 47, 52, 55, 59, 64], [52, 55, 59, 64]),
+    'Asus4': (33, [62, 64, 69, 74], [45, 52, 57, 62, 64], [50, 52, 57, 62]),
+    'Dadd9': (38, [62, 64, 66, 69, 76], [50, 57, 62, 64, 66], [50, 57, 62, 64, 66]),
+}
+UP_LOOP = ['D', 'A', 'Bm', 'G']
+UP_CHAPTER = ['G', 'D', 'A', 'Bm', 'Asus4']
+UP_NODES = [74, 78, 81, 85, 88]       # D5 F#5 A5 C#6 E6
 CHAPTER = ['Dm9', 'Bbmaj9', 'Fmaj9', 'C69', 'A7sus4']
 NODES = [74, 77, 81, 84, 88]          # D5 F5 A5 C6 E6: the five things, the Dm9 of the drop
 FEATURES = ('memory', 'codebase', 'handover', 'failures')
@@ -57,6 +72,7 @@ class Score:
         self.N = S.n(dur + 4.0)
         self.st = {k: np.zeros((self.N, 2)) for k in STEMS}
         self.kicks = []            # times of every kick: the sidechain is written from them
+        self.claps = []            # times of every gang clap (the stomp score: a word on a clap needs no hit of its own)
         self.hits = []             # (t, what): the score's own accents, so effects do not double them
         self.stops = []            # (t0, t1): the music stops for a breath before a hit
         self.plan = plan
@@ -173,6 +189,55 @@ class Score:
             * S.perc(S.n(0.5), 0.002, 0.16 if kind == 'beat' else 0.09)
             + 0.25 * S.sine(S.hz(50), S.n(0.5)) * S.perc(S.n(0.5), 0.002, 0.05), 'lp', 600 if kind == 'beat' else 900))
         S.add(self.st['pulse'], x, t, self.vel(v, 0.03))
+
+    # ── stomp and clap (10 Dec) ──
+
+    def stomp(self, t, v=1.0, k=4, big=False):
+        """a gang of feet on a wooden stage; it is the beat's kick (the sidechain is written from it)"""
+        key = ('stomp', big, int(self.rng.integers(4)))
+        x = self.sample(key, lambda: S.gang(lambda sd, r: S.stomp(sd, r.uniform(0.9, 1.1) * (0.85 if big else 1.0),
+                                                                   1.3 if big else 1.0), k + (2 if big else 0),
+                                            int(self.rng.integers(1000)), 12.0, 0.55))
+        S.add(self.st['kick'], x, t, self.vel(v, 0.04) * (1.4 if big else 1.0))
+        self.kicks.append(t)
+
+    def gclap(self, t, v=1.0, k=5):
+        """a gang of hand claps, a few ms apart across the stereo field"""
+        x = self.sample(('gclap', k, int(self.rng.integers(4))), lambda: S.gang(
+            lambda sd, r: S.hand_clap(sd, r.uniform(0.9, 1.1)), k, int(self.rng.integers(1000, 2000)), 16.0, 0.8))
+        S.add(self.st['clap'], x, t, self.vel(v))
+        self.claps.append(t)
+
+    def snp(self, t, v=1.0, pan=0.25):
+        x = self.sample(('snap', int(self.rng.integers(3))), lambda: S.snap(int(self.rng.integers(2000, 3000))))
+        S.add(self.st['perc'], x, t, self.vel(v, 0.1), pan=pan)
+
+    def tambo(self, t, v=1.0, hit=0.0, pan=0.35):
+        x = self.sample(('tamb', hit > 0, int(self.rng.integers(4))),
+                        lambda: S.tamb(int(self.rng.integers(3000, 4000)), 0.07 if hit == 0 else 0.11, 1.0 if hit else 0.0))
+        S.add(self.st['hats'], x, t, self.vel(v, 0.12), pan=pan)
+
+    def guitar(self, t, chord, dur, v=1.0, down=True, mute=None):
+        midis = UP[chord][2]
+        x = self.sample(('strum', chord, down, round(dur, 3), mute), lambda: S.strum(
+            midis, dur, 1.0, seed=len(midis) * 7 + (0 if down else 3), down=down, mute=mute))
+        S.add(self.st['arp'], x, t, self.vel(v, 0.08), pan=-0.3 if down else 0.3)
+
+    def piano_ch(self, t, chord, dur, v=1.0, bright=1.0):
+        for k, m in enumerate(UP[chord][1]):
+            x = self.sample(('piano', m, round(dur, 3), round(bright, 2)), lambda m=m, k=k: S.piano(m, dur, 1.0, k, bright))
+            S.add(self.st['keys'], x, t + 0.003 * k, 0.5 * self.vel(v, 0.05), pan=-0.3 + 0.6 * k / 3)
+
+    def upad(self, t, chord, dur, cut=1600.0, v=1.0, cut_to=None, attack=0.25, release=0.6):
+        L = S.n(dur + release)
+        curve = None if cut_to is None else np.geomspace(cut, cut_to, L)
+        x = S.pad(UP[chord][3], dur, seed=int(self.rng.integers(1000)), cutoff=cut, cut_curve=curve, attack=attack,
+                  release=release)
+        S.add(self.st['pad'], x, t, v)
+
+    def glk(self, t, midi, v=1.0, stem='pluck', pan=0.0, ring=1.6):
+        x = self.sample(('glock', midi, ring), lambda: S.glock(midi, ring))
+        S.add(self.st[stem], x, t, self.vel(v, 0.04), pan=pan)
 
     def sub_drop(self, t, v=1.0):
         x = self.sample(('drop',), lambda: S.sub_drop(4, f0=110.0, f1=S.hz(26), dur=1.8))
@@ -556,6 +621,331 @@ def arrange(sc, tl, sync):
         sc.pluck(tb + 0.004, NODES[0], 0.45, ring=2.2, pan=-0.2)
 
 
+# ── the stomp score (10 Dec: "a more upbeat sound like Apple kinetic stomp typography") ──
+#
+# The whole film on one stomp-and-clap groove in D major, I V vi IV: a gang of feet on a wooden stage is the kick,
+# a gang of hand claps the backbeat, a tambourine the eighths, a strummed guitar and a bright piano bouncing on the
+# off-beats, a plucked bass, a glockenspiel for the five things. Every caption word lands on an eighth note
+# (src/kit/beat.ts) and is a hit: where the groove has no stomp or clap there, a snap or a small clap marks it.
+
+def stomp_bar(sc, t, style, v=1.0, first=True, last=False, bar_i=0):
+    """one bar of the groove: anthem (stomp stomp clap), bounce, drive, peak, fast"""
+    for k in range(16):
+        ts = t + k * STEP
+        if style == 'anthem':
+            if k in (0, 2, 8, 10) and (k or first):
+                sc.stomp(ts, v * (1.0 if k % 8 == 0 else 0.82))
+            if k in (4, 12):
+                sc.gclap(ts, v * 0.95)
+            continue
+        if style == 'bounce':
+            if k in (0, 8) and (k or first):
+                sc.stomp(ts, v)
+            if k == 6 or (k == 14 and bar_i % 2 == 1 and not last):
+                sc.stomp(ts, v * 0.62)
+            if k in (4, 12):
+                sc.gclap(ts, v * 0.95)
+            if k in (2, 6, 10, 14):
+                sc.tambo(ts, v * 0.5)
+            continue
+        if k % 4 == 0 and (k or first):
+            sc.stomp(ts, v)
+        if style in ('peak', 'fast') and k in (6, 14) and not (last and k == 14):
+            sc.stomp(ts, v * 0.55)
+        if k in (4, 12):
+            sc.gclap(ts, v)
+        if style == 'peak' and k == 15 and not last:
+            sc.gclap(ts, v * 0.5, k=3)
+        if style == 'fast' and k in (7, 15) and not last:
+            sc.gclap(ts, v * 0.45, k=3)
+        acc = 0.62 if k % 4 == 2 else (0.34 if k % 2 == 0 else 0.2)
+        if style == 'drive' and k % 2 == 1:
+            continue
+        sc.tambo(ts, v * acc, hit=1.0 if (k % 4 == 2 and style != 'drive') else 0.0, pan=0.35 if k % 2 == 0 else -0.25)
+
+
+def ubass_bar(sc, t, chord, style, v=1.0):
+    root = UP[chord][0]
+    if style == 'hold':
+        sc.bass(t, root, BAR - 0.05, v * 0.85, bright=0.9)
+    elif style == 'bounce':     # the root on the beat, its octave popping on the off-beat
+        for k in range(0, 16, 2):
+            on = k % 4 == 0
+            sc.bass(t + k * STEP, root + (0 if on else 12), 0.22 if on else 0.11, v * (1.0 if on else 0.7), bright=1.1)
+    elif style == 'drive':      # driving eighths, the fifth and the octave walking at the bar's end
+        for k in range(0, 16, 2):
+            m = root + {10: 7, 12: 12, 14: 7}.get(k, 0)
+            sc.bass(t + k * STEP, m, 0.13, v * (1.0 if k % 4 == 0 else 0.8), bright=1.25)
+
+
+def upiano_bar(sc, t, chord, style, v=1.0, bright=1.0):
+    if style == 'hold':
+        sc.piano_ch(t, chord, BAR * 0.9, v, bright)
+    elif style == 'off':        # the upbeat bounce: a short chord on every off-beat
+        for k in (2, 6, 10, 14):
+            sc.piano_ch(t + k * STEP, chord, 0.15, v * (1.0 if k in (2, 10) else 0.86), bright)
+    elif style == 'push':       # pop pushes: on one, the and of two, three and the and of four
+        for k, d in ((0, 0.32), (6, 0.22), (8, 0.3), (14, 0.16)):
+            sc.piano_ch(t + k * STEP, chord, d, v * (1.0 if k in (0, 8) else 0.85), bright)
+
+
+def guitar_bar(sc, t, chord, style, v=1.0):
+    if style == 'strum':        # down, down up, up down up
+        for k, down in ((0, True), (4, True), (6, False), (10, False), (12, True), (14, False)):
+            sc.guitar(t + k * STEP, chord, 0.45 if k in (0, 12) else 0.26, v * (1.0 if down else 0.68), down)
+    elif style == 'chop':       # muted eighths
+        for k in range(0, 16, 2):
+            sc.guitar(t + k * STEP, chord, 0.14, v * (0.92 if k % 4 == 0 else 0.62), k % 4 == 0, mute=0.09)
+
+
+def clap_roll(sc, t_end, beats=1.0, v=0.85):
+    """claps that speed up into t_end: eighths, then sixteenths"""
+    t0 = t_end - beats * BEAT
+    t, k = t0, 0
+    while t < t_end - 1e-6:
+        f = (t - t0) / (t_end - t0)
+        sc.gclap(t, v * (0.35 + 0.65 * f ** 1.4), k=3 if f < 0.5 else 5)
+        t += STEP if f >= 0.5 else STEP * 2
+        k += 1
+
+
+def stomp_lift(sc, t, v=1.0, boom=-10.0):
+    """a chapter starts: the gang stomps together with a crash, a boom under it"""
+    sc.stomp(t, v, big=True)
+    sc.gclap(t, 0.7 * v)
+    sc.crash(t, 0.8 * v)
+    sc.texture('boom', t, boom, 'start', fout=1.2, lp=2500)
+    sc.hits.append((t, 'lift'))
+
+
+def word_hits(sc, sync):
+    """stomp typography: every caption word is a hit. On a stomp or a clap of the groove it needs nothing more; elsewhere
+    a finger snap marks it (a small clap where the groove is loud), and the effects thin themselves around it"""
+    words = sorted({round(float(e['t']), 3) for e in sync if e.get('kind') == 'word'})
+    have = np.array(sorted(sc.kicks + sc.claps) or [-99.0])
+    for t in words:
+        if np.abs(have - t).min() < 0.03:
+            sc.hits.append((t, 'word'))
+            continue
+        sc.snp(t, 0.85, pan=0.3 if int(round(t / STEP)) % 2 else -0.3)
+        sc.gclap(t, 0.42, k=2)
+        sc.hits.append((t, 'word'))
+
+
+def arrange_stomp(sc, tl, sync):
+    sec = section_map(tl)
+    get = lambda k: sec.get(k)  # noqa: E731
+
+    # open: the feet and the hands alone, stomp stomp clap; the five things ring on a glockenspiel as they appear;
+    # a pad and the bass come in under the close-ups; "Scattered." is the whole gang at once; claps roll into the drop
+    if get('open'):
+        t0, t1 = get('open')
+        bars = bars_of(t0, t1)
+        prog = ['D', 'D', 'G', 'G', 'Bm', 'G', 'Asus4']
+        scatter = next((e['t'] for e in sync if e['kind'] == 'impact' and t0 + 8 <= e['t'] < t1 - 2), t0 + 10.0)
+        for i, tb in enumerate(bars):
+            last = i == len(bars) - 1
+            v = 0.62 + 0.06 * i
+            if tb + BAR <= scatter - 0.1 or tb >= scatter:
+                stomp_bar(sc, tb, 'anthem', v, first=not (abs(tb - scatter) < 1e-6), last=last)
+            else:   # the bar that ends on the scatter: its last beat breathes
+                for k in (0, 2, 4, 8):
+                    (sc.stomp if k != 4 else sc.gclap)(tb + k * STEP, v)
+            if i >= 2:
+                sc.upad(tb, prog[i], BAR - (0.3 if last else 0), cut=500 + 260 * i, cut_to=700 + 300 * i,
+                        v=0.22 + 0.07 * i, attack=1.0 if i == 2 else 0.25, release=0.25 if last else 0.6)
+            if 3 <= i and not last:
+                sc.bass(tb, UP[prog[i]][0], BAR - 0.05, 0.5, bright=0.7)
+            if i >= 2:
+                for k in (2, 6, 10, 14):
+                    if tb + k * STEP < t1 - 0.5:
+                        sc.tambo(tb + k * STEP, 0.3 + 0.05 * i)
+        nodes = [e['t'] for e in sync if e['kind'] == 'node' and t0 <= e['t'] < t1 - 0.5]
+        for k, tn in enumerate(sorted(nodes)):
+            m = UP_NODES[k % len(UP_NODES)] + 12 * (k // len(UP_NODES))
+            sc.glk(tn, m, 0.7, pan=[-0.35, 0.3, -0.15, 0.4, 0.0][k % 5])
+        sc.stomp(scatter, 1.0, big=True)
+        sc.gclap(scatter, 0.9, k=7)
+        sc.crash(scatter, 0.55)
+        sc.hits.append((scatter, 'scatter'))
+        rise = t1 - 0.25
+        sc.texture('riser', rise, -9, 'peak', cut=rise, fin=0.5, fout=0.012, hp=300)
+        clap_roll(sc, rise, 4.0, 0.8)
+        sc.stop(rise, t1)
+
+    # title: the drop; the whole band, bouncing
+    if get('title'):
+        t0, t1 = get('title')
+        bars = bars_of(t0, t1)
+        sc.stomp(t0, 1.2, big=True)
+        sc.gclap(t0, 0.9, k=7)
+        sc.sub_drop(t0, 0.8)
+        sc.crash(t0, 1.0)
+        sc.texture('boom', t0, -5, 'start', fout=1.5)
+        sc.hits.append((t0, 'drop'))
+        for i, tb in enumerate(bars):
+            ch = UP_LOOP[i % 4]
+            stomp_bar(sc, tb, 'bounce', 0.95, first=i > 0, bar_i=i)
+            ubass_bar(sc, tb, ch, 'bounce', 0.9)
+            upiano_bar(sc, tb, ch, 'off', 0.9, 1.1)
+            guitar_bar(sc, tb, ch, 'strum', 0.8)
+            sc.upad(tb, ch, BAR, cut=2200, v=0.55)
+        clap_roll(sc, t1, 1.0, 0.8)
+
+    # app: the groove settles in, then drives; the last bar turns on Asus4
+    if get('app'):
+        t0, t1 = get('app')
+        bars = bars_of(t0, t1)
+        sc.crash(t0, 0.6)
+        sc.hits.append((t0, 'section'))
+        for i, tb in enumerate(bars):
+            last = i == len(bars) - 1
+            ch = 'Asus4' if last else UP_LOOP[i % 4]
+            drive = i >= 4
+            stomp_bar(sc, tb, 'drive' if drive else 'bounce', 0.95, bar_i=i, last=last)
+            ubass_bar(sc, tb, ch, 'drive' if drive else 'bounce', 0.9)
+            upiano_bar(sc, tb, ch, 'push' if drive else 'off', 0.85)
+            guitar_bar(sc, tb, ch, 'chop' if drive else 'strum', 0.75)
+            sc.upad(tb, ch, BAR, cut=1500, v=0.45)
+            if i % 4 == 3 and not last:
+                clap_roll(sc, tb + BAR, 0.5, 0.6)
+        clap_roll(sc, t1, 1.0, 0.75)
+
+    # relate: the turn; only the feet and the hands, G then Asus4 held, a swell into the features
+    if get('relate'):
+        t0, t1 = get('relate')
+        sc.stomp(t0, 1.0, big=True)
+        sc.crash(t0, 0.55)
+        sc.texture('boom', t0, -12, 'start', fout=1.5, lp=1800)
+        sc.hits.append((t0, 'turn'))
+        for i, tb in enumerate(bars_of(t0, t1)):
+            ch = ['G', 'Asus4'][i % 2]
+            last = i == 1
+            stomp_bar(sc, tb, 'anthem', 0.8, first=i > 0, last=last)
+            sc.upad(tb, ch, BAR - (0.25 if last else 0), cut=2200, cut_to=3000 if last else 2200, v=0.7, attack=0.12,
+                    release=0.2 if last else 0.8)
+            sc.piano_ch(tb, ch, BAR * 0.9 - (0.25 if last else 0), 0.6, 0.9)
+            sc.sub(tb, UP[ch][0], BAR - (0.3 if last else 0.05), 0.35)
+        sc.texture('swell', t1, -8, 'peak', cut=t1, fin=0.3, fout=0.012)
+        sc.stop(t1 - 0.25, t1)
+
+    # the features: four chapters of five bars, each opening on the gang stomping together, each a layer richer
+    for ci, fid in enumerate(FEATURES):
+        if not get(fid):
+            continue
+        t0, t1 = get(fid)
+        bars = bars_of(t0, t1)
+        stomp_lift(sc, t0, 1.0, boom=-7 if ci == 0 else -11)
+        for i, tb in enumerate(bars):
+            ch = UP_CHAPTER[i % len(UP_CHAPTER)]
+            last = i == len(bars) - 1
+            style = ['bounce', 'bounce', 'drive', 'peak'][ci]
+            stomp_bar(sc, tb, style, 0.95, first=i > 0, bar_i=i, last=last)
+            ubass_bar(sc, tb, ch, 'drive' if ci >= 2 else 'bounce', 0.9)
+            upiano_bar(sc, tb, ch, 'push' if ci == 2 else 'off', 0.82, 0.95 + 0.07 * ci)
+            guitar_bar(sc, tb, ch, 'chop' if ci >= 2 else 'strum', 0.7 + 0.04 * ci)
+            sc.upad(tb, ch, BAR, cut=1300 + 250 * ci, v=0.45 + 0.04 * ci)
+            if ci in (1, 3):   # the glockenspiel climbs the chord on the off-beats
+                tones = sorted(set(m % 12 for m in UP[ch][1]))
+                for j, k in enumerate((2, 6, 10, 14)):
+                    m = 74 + ((tones[j % len(tones)] - 2) % 12)
+                    sc.glk(tb + k * STEP, m, 0.35 + 0.05 * ci, stem='lead', pan=0.4 if j % 2 else -0.4, ring=0.8)
+        if fid != 'failures':
+            clap_roll(sc, t1, 1.0 if ci < 2 else 1.5, 0.65 + 0.08 * ci)
+        else:
+            rise = t1 - 0.25
+            sc.texture('riser', rise, -6, 'peak', cut=rise, fin=0.6, fout=0.012, hp=250)
+            clap_roll(sc, rise, 4.0, 0.9)
+            sc.stop(rise, t1)
+
+    # graph: the peak; the glockenspiel plays the five things as one line over the whole band
+    if get('graph'):
+        t0, t1 = get('graph')
+        bars = bars_of(t0, t1)
+        sc.stomp(t0, 1.25, big=True)
+        sc.gclap(t0, 1.0, k=7)
+        sc.sub_drop(t0, 0.9)
+        sc.crash(t0, 1.1)
+        sc.texture('boom', t0, -4, 'start', fout=1.5)
+        sc.hits.append((t0, 'peak'))
+        prog = ['D', 'A', 'G']
+        for i, tb in enumerate(bars):
+            ch = prog[i % 3]
+            stomp_bar(sc, tb, 'peak', 1.0, first=i > 0, bar_i=i, last=i == len(bars) - 1)
+            ubass_bar(sc, tb, ch, 'drive', 1.0)
+            upiano_bar(sc, tb, ch, 'off', 0.95, 1.2)
+            guitar_bar(sc, tb, ch, 'strum', 0.85)
+            sc.upad(tb, ch, BAR, cut=3400, v=0.7)
+        line = [(0.0, UP_NODES[0]), (0.25, UP_NODES[1]), (0.5, UP_NODES[2]), (0.75, UP_NODES[3]), (1.0, UP_NODES[4]),
+                (2.0, 86), (2.5, 85), (3.0, 81), (4.0, 86)]
+        for dt, m in line:
+            if t0 + dt < t1:
+                sc.glk(t0 + dt, m, 0.85, stem='lead', ring=1.4)
+        clap_roll(sc, t1, 1.0, 0.9)
+
+    # montage: the fastest; stomps on every beat, claps doubling, a clap stutter at the end of every second bar
+    if get('montage'):
+        t0, t1 = get('montage')
+        bars = bars_of(t0, t1)
+        sc.crash(t0, 0.9)
+        sc.stomp(t0, 1.1, big=True)
+        sc.hits.append((t0, 'section'))
+        for i, tb in enumerate(bars):
+            last = i == len(bars) - 1
+            ch = 'Asus4' if last else UP_LOOP[i % 4]
+            stomp_bar(sc, tb, 'fast', 1.0, first=i > 0, bar_i=i, last=last)
+            ubass_bar(sc, tb, ch, 'drive', 1.0)
+            upiano_bar(sc, tb, ch, 'off', 0.88, 1.15)
+            guitar_bar(sc, tb, ch, 'chop', 0.8)
+            sc.upad(tb, ch, BAR, cut=2200, v=0.5)
+            if i % 2 == 1 and not last:
+                st = tb + 3 * BEAT
+                for k in range(4):
+                    sc.gclap(st + k * STEP, 0.35 + 0.12 * k, k=3)
+        rise = t1 - 0.25
+        sc.texture('riser', rise, -8, 'peak', cut=rise, fin=0.5, fout=0.012, hp=300)
+        clap_roll(sc, rise, 2.0, 0.9)
+        sc.stop(rise, t1)
+
+    # end: the last stomp, the chord ringing; the feet and hands once more, quieter; the button: everyone at once on
+    # D add9, the glockenspiel playing the five things, ringing into the fade
+    if get('end'):
+        t0, t1 = get('end')
+        sc.stomp(t0, 1.2, big=True)
+        sc.gclap(t0, 0.9, k=7)
+        sc.sub_drop(t0, 0.7)
+        sc.crash(t0, 0.9)
+        sc.texture('boom', t0, -5, 'start', fout=2.0)
+        sc.hits.append((t0, 'end'))
+        sc.piano_ch(t0, 'D', 1.8, 0.9, 1.0)
+        sc.guitar(t0, 'D', 1.6, 0.8, True)
+        sc.upad(t0, 'D', BAR, cut=2400, cut_to=1800, v=0.75)
+        sc.sub(t0, 38, 1.6, 0.6)
+        own = [e['t'] for e in sync if e['kind'] in ('impact', 'drop') and t0 + BAR + BEAT <= e['t'] <= t1 - 2.0]
+        tb = max(own) if own else float(sc.plan['music'].get('end_button') or 113.0)
+        tb = round(tb / STEP) * STEP
+        for b in bars_of(t0 + BAR, tb - 0.01):
+            stomp_bar(sc, b, 'anthem', 0.55, last=True)
+        sc.upad(t0 + BAR, 'G', tb - t0 - BAR, cut=1600, cut_to=2600, v=0.6, attack=0.3, release=0.12)
+        sc.piano_ch(t0 + BAR, 'G', 1.7, 0.5, 0.8)
+        for k, m in enumerate(UP_NODES[:4]):
+            sc.glk(tb - 1.0 + k * 0.25, m, 0.45 + 0.04 * k, pan=[-0.35, 0.3, -0.15, 0.4][k])
+        sc.texture('swell', tb, -10, 'peak', cut=tb, fout=0.02)
+        tail = max(1.0, t1 - 0.9 - tb)
+        sc.stomp(tb, 1.1, big=True)
+        sc.gclap(tb, 0.9, k=7)
+        sc.sub(tb, 38, min(1.4, tail), 0.6)
+        sc.crash(tb, 0.6)
+        sc.texture('boom', tb, -10, 'start', fout=1.2)
+        sc.hits.append((tb, 'button'))
+        sc.piano_ch(tb, 'Dadd9', tail, 0.85, 1.0)
+        sc.guitar(tb, 'Dadd9', tail, 0.75, True)
+        sc.upad(tb, 'Dadd9', tail, cut=2600, cut_to=900, v=0.75, attack=0.01, release=0.9)
+        sc.glk(tb, UP_NODES[4], 0.75, ring=2.2)
+
+    word_hits(sc, sync)
+
+
 def duck_env(N, kicks, depth_db, release):
     """the sidechain as an envelope from the kick times: down within 4 ms of each kick, back over `release` s"""
     g = np.ones(N)
@@ -577,7 +967,8 @@ def render(plan, sync=(), dur=None):
     """render every stem; returns (Score, timeline)"""
     tl = timeline()
     sc = Score(dur or float(tl['dur']), plan)
-    arrange(sc, tl, list(sync))
+    style = plan.get('music', {}).get('style', 'synth')
+    (arrange_stomp if style == 'stomp' else arrange)(sc, tl, list(sync))
     return sc, tl
 
 

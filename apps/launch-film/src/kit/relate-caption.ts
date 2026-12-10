@@ -8,6 +8,7 @@ import { caption, say, type SceneCtx } from '../stage';
 import { seg } from '@devpilot/cines';
 import { occlude } from './relate-occlude';
 import { sync } from './relate-sync';
+import { beatStarts, wordHit } from './beat';
 
 export interface CaptionOpts {
   x: number;
@@ -17,7 +18,7 @@ export interface CaptionOpts {
   align?: 'left' | 'center';
   cls?: string;
   parent?: HTMLElement;
-  /** each word's start, from the line's `at` (default: 0.05 s apart) */
+  /** each word's start, from the line's `at` (default: stomp typography, on the grid's eighth notes) */
   starts?: (i: number, word: string) => number;
 }
 
@@ -29,8 +30,10 @@ export function relateCaption(s: SceneCtx, id: string, o: CaptionOpts) {
   const out = o.out ?? o.at + need + 0.2;
   if (out - o.at < need - 1e-6) console.warn(`[relate] caption ${id} holds ${(out - o.at).toFixed(2)} s, needs ${need.toFixed(2)} s`);
   const n = c.words.length;
+  const grid = beatStarts(o.at, n, out - 0.8);
   c.words.forEach((w, i) => {
-    const a = o.at + (o.starts ? o.starts(i, w.textContent ?? '') : i * 0.05);
+    const a = o.starts ? o.at + o.starts(i, w.textContent ?? '') : grid[i];
+    wordHit(a);
     const b = out - 0.3 + i * 0.015;
     s.film.el(w, {
       opacity: [[a, 0], [a + 0.22, 1, 'outCubic'], [b, 1], [b + 0.22, 0, 'inCubic']],

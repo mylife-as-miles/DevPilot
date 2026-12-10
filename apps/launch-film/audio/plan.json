@@ -20,22 +20,24 @@
   },
   "music": {
     "about": "Stem gains in dB before the bus (0 is the level each stem is written at in score.py). sends are the share of each stem sent to the shared room.",
+    "style": "stomp",
+    "style_about": "stomp (10 Dec, the author: \"a more upbeat sound like Apple kinetic stomp typography\"): tools/score.py arrange_stomp, D major, a gang of stomps and claps, tambourine, strummed guitar, bouncing piano, glockenspiel; every caption word is a hit. synth: the score before it (D minor, electronic), tools/score.py arrange.",
     "gains": {
-      "kick": -2.0,
-      "clap": -5,
-      "hats": -7,
-      "perc": -11,
-      "bass": -5.0,
-      "pad": -3.5,
-      "keys": -2.5,
-      "arp": -10.0,
-      "pluck": -8.5,
-      "lead": -6.5,
+      "kick": -4.6,
+      "clap": -1.2,
+      "hats": -14.8,
+      "perc": -4.3,
+      "bass": -9.5,
+      "pad": -5.8,
+      "keys": -6.1,
+      "arp": -5.0,
+      "pluck": -12.4,
+      "lead": -10.1,
       "pulse": -4.0,
       "textures": 0
     },
     "sends": {
-      "clap": 0.18,
+      "clap": 0.2,
       "hats": 0.06,
       "perc": 0.12,
       "pad": 0.28,
@@ -43,7 +45,8 @@
       "arp": 0.22,
       "pluck": 0.34,
       "lead": 0.3,
-      "textures": 0.1
+      "textures": 0.1,
+      "kick": 0.07
     },
     "chorus": {
       "keys": 0.75,
@@ -245,12 +248,12 @@
           "every": 0.12,
           "pitched": [
             81,
-            84,
+            85,
             86,
             88,
-            89,
+            90,
             93,
-            96,
+            97,
             98
           ],
           "bed_db": 0,
@@ -294,10 +297,10 @@
         "priority": 4,
         "pitched": [
           86,
-          89,
+          90,
           91,
           93,
-          96
+          97
         ],
         "skip_in": [
           "open"
@@ -313,7 +316,8 @@
         "quiet_lufs": -34,
         "cap_dbfs": -9,
         "min_gap": 0.35,
-        "priority": 3
+        "priority": 3,
+        "skip_near_score_hit": true
       },
       "tick": {
         "sounds": [
@@ -325,7 +329,8 @@
         "quiet_lufs": -35,
         "cap_dbfs": -11,
         "min_gap": 0.2,
-        "priority": 2
+        "priority": 2,
+        "skip_near_score_hit": true
       },
       "cut": {
         "sounds": [
@@ -427,7 +432,7 @@
       "pluck",
       "lead"
     ],
-    "prompt": "lush warm analog synth pads, soft electric piano chords, plucked synth arpeggios and a smooth synth lead, polished modern electronic music production, wide stereo, 120 BPM, D minor",
+    "prompt": "upbeat feel-good indie folk pop, bright acoustic piano chords bouncing on the off-beats, strummed acoustic guitar, glockenspiel, warm pads, polished modern production, wide stereo, 120 BPM, D major",
     "noise": 0.4,
     "seed": 701,
     "steps": 8,
@@ -454,7 +459,8 @@
   },
   "voice": {
     "about": "The narration (audio/voice.json, audio/tools/voice.py). While it speaks everything else ducks by duck_db; the voice is set over_db above that ducked bed, both measured over the stretches where it speaks. Off: the film as first cut, music and effects alone.",
-    "enabled": true,
+    "enabled": false,
+    "off_about": "Off since 10 Dec: the author, on the Gacrux take: \"The voice over is bad remove it\". The tools and lines stay (audio/voice.json, tools/voice.py) in case a voice comes back.",
     "file": "gen/voice/voice.wav",
     "chain_about": "The old-film colour the author chose with Gacrux (10 Dec): the band of an optical track (130 Hz to 6.5 kHz), a lift at 2.2 kHz, an even compressor and a soft saturation, run by ffmpeg on the placed narration before it is levelled.",
     "chain": "highpass=f=130:p=2,lowpass=f=6500:p=2,equalizer=f=2200:t=q:w=1.2:g=3,acompressor=threshold=-20dB:ratio=3:attack=6:release=90:makeup=2,asoftclip=type=tanh:output=0.95",
