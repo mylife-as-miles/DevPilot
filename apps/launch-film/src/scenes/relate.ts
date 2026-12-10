@@ -89,6 +89,11 @@ export async function build(s: SceneCtx) {
   const rows = Math.ceil(maxH / CELL);
   const order = dissolveOrder(cols, rows, { from: [0.5, 0.5], noise: 0.35, spread: 0.5, seed: 44 });
   const opening = (t: number) => seg(t, R.window, R.window + 0.36);
+  // the paper arrives over the app's ink as the open's ink arrived over its paper: cells from the centre outward
+  const fullCols = Math.ceil(1920 / CELL);
+  const fullRows = Math.ceil(1080 / CELL);
+  const fullOrder = dissolveOrder(fullCols, fullRows, { from: [0.5, 0.5], noise: 0.35, spread: 0.5, seed: 45 });
+  const arriving = (t: number) => seg(t, s.t0, s.t0 + 0.32);
   film.on((t) => {
     const on = t >= s.t0 && t < R.end;
     if (paper.hidden === on) paper.hidden = !on;
@@ -98,6 +103,18 @@ export async function build(s: SceneCtx) {
     pc.fillStyle = '#f4f4f1';
     pc.fillRect(0, 0, 1920, 1080);
     pg.paint(pc, t, cam(t));
+    const a = arriving(t);
+    if (a < 1) {
+      pc.globalCompositeOperation = 'destination-out';
+      pc.fillStyle = '#000';
+      pc.beginPath();
+      for (let i = 0; i < fullOrder.length; i++) {
+        if (fullOrder[i] < a) continue;
+        pc.rect((i % fullCols) * CELL, Math.floor(i / fullCols) * CELL, CELL, CELL);
+      }
+      pc.fill();
+      pc.globalCompositeOperation = 'source-over';
+    }
     const u = opening(t);
     if (u <= 0) return;
     const [x, y, w, h] = key(t, WIN);

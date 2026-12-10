@@ -25,7 +25,7 @@ export interface CapPlan {
 
 export const OPEN = {
   caps: [
-    { id: 'open.1', in: 0.5, out: 2.9 },
+    { id: 'open.1', in: 0.15, out: 2.9 },
     { id: 'open.2', in: 3.0, out: 5.3 },
     { id: 'open.3a', in: 5.5, out: 9.5 },
     { id: 'open.3b', in: 6.5, out: 9.55 },
