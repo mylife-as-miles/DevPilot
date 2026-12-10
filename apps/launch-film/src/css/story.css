@@ -72,3 +72,11 @@
 .m-fade { position: absolute; left: 0; top: 0; bottom: 0; width: 120px; pointer-events: none;
   background: linear-gradient(to right, rgb(11 11 13) 0%, rgb(11 11 13 / 0.85) 30%, rgb(11 11 13 / 0) 100%); }
 .m-icon, .m-tile { position: absolute; left: 0; top: 0; image-rendering: pixelated; transform-origin: 50% 50%; }
+
+/* the kinetic kit (kit/kinetic.ts) */
+.k-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.k-rings { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
+.cap.scap.slam { font-size: 112px; font-weight: 660; letter-spacing: -0.045em; line-height: 1.06; }
+.cap.scap.big { font-size: 84px; font-weight: 640; letter-spacing: -0.04em; line-height: 1.05; }
+.cap .w { display: inline-block; transform-origin: 50% 70%; }
+.cap.scap.near { font-size: 30px; font-weight: 640; letter-spacing: -0.026em; }

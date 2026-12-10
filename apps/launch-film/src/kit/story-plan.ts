@@ -25,13 +25,13 @@ export interface CapPlan {
 
 export const OPEN = {
   caps: [
-    { id: 'open.1', in: 0.15, out: 2.9 },
-    { id: 'open.2', in: 3.0, out: 5.3 },
-    { id: 'open.3a', in: 5.5, out: 9.5 },
-    { id: 'open.3b', in: 6.5, out: 9.55 },
-    { id: 'open.3c', in: 7.5, out: 9.6 },
-    { id: 'open.4', in: 10.0, out: 10.9 },
-    { id: 'open.5', in: 11.0, out: 13.4 },
+    { id: 'open.1', in: 0.15, out: 2.78 },
+    { id: 'open.2', in: 3.05, out: 4.95 },
+    { id: 'open.3a', in: 5.52, out: 6.2 },
+    { id: 'open.3b', in: 6.52, out: 7.2 },
+    { id: 'open.3c', in: 7.52, out: 8.2 },
+    { id: 'open.4', in: 10.0, out: 10.82 },
+    { id: 'open.5', in: 11.0, out: 13.3 },
   ] as CapPlan[],
   /** scattered things an agent learned; `at` is when the node builds, `side` where its label stands */
   nodes: [
@@ -60,6 +60,20 @@ export const OPEN = {
     ['task', 'test', 12.4, 360],
   ] as [string, string, number, number][],
   edgeDur: 0.45,
+  /** kinetic (10 Dec): when each word of a slammed caption lands */
+  words: {
+    'open.1': [0.15, 0.4, 0.65, 0.9, 1.4, 1.65],
+    'open.2': [3.1, 3.25, 3.4, 3.55, 3.95, 4.12],
+    'open.3a': [5.52, 5.64],
+    'open.3b': [6.52, 6.62, 6.72, 6.82],
+    'open.3c': [7.52, 7.62, 7.72, 7.82],
+    'open.4': [10.0],
+    'open.5': [11.0, 11.14, 11.28, 11.46],
+  } as Record<string, number[]>,
+  /** open.2 is wiped away word by word from here */
+  wipe: 4.62,
+  /** the camera's whips between framings, [start, end]: to open.2, into the decision, the file, the test, back out */
+  whips: [[2.82, 3.08], [5.18, 5.5], [6.24, 6.5], [7.24, 7.5], [8.28, 8.58]] as [number, number][],
   /** the labels go, then the graph folds into one cell: the title's first */
   labelsOut: 13.15,
   collapse: [13.4, 13.96] as [number, number],
@@ -229,7 +243,10 @@ export function syncPoints(): SyncPoint[] {
   add(0, 'cut', 'open: paper and grain');
   for (const c of OPEN.caps) add(c.in, 'caption', c.id, c.out);
   for (const n of OPEN.nodes) add(n.at, 'node', `node ${n.kind.toLowerCase()} builds (${n.name})`);
-  add(OPEN.scatter[0], 'whoosh', 'the nodes drift apart');
+  for (const [id, ts] of Object.entries(OPEN.words)) for (const t of ts.slice(1)) add(t, 'tick', `${id}: a word slams in`);
+  for (const [a, b] of OPEN.whips) add((a + b) / 2, 'whoosh', 'the camera whips to the next framing');
+  add(OPEN.wipe, 'tick', 'open.2 is wiped away');
+  add(OPEN.scatter[0], 'impact', 'a shock ring blows the nodes apart');
   for (const [a, b, t] of OPEN.edges) add(t, 'hairline', `hairline ${a} to ${b}`);
   add(OPEN.collapse[0], 'whoosh', 'the graph folds into one cell');
   add(OPEN.veil[0], 'tick', 'paper turns to ink from the cell');
@@ -241,7 +258,8 @@ export function syncPoints(): SyncPoint[] {
   add(TITLE.name.at, 'caption', 'title.1', TITLE.out[0]);
   add(TITLE.line.at, 'caption', 'title.2', TITLE.out[0]);
   add(TITLE.line.second, 'tick', 'title.2: its second half (after the comma)');
-  add(TITLE.out[0], 'whoosh', 'title dissolves; the app window comes forward');
+  for (const t of [16, 18, 20]) add(t, 'tick', 'the field throbs on the bar');
+  add(TITLE.out[0] + 0.25, 'whoosh', 'the camera flies through the title; a flash cuts to the app');
 
   add(APP.enter[0], 'impact', 'the app window lands on the field');
   for (const s of APP.shots.slice(1)) add(s.at, 'cut', `${s.name}${s.cut === 'veil' ? ' (dither cut)' : ''}`);
