@@ -2,7 +2,7 @@
 
 Devpilot's launch film and demo for the Relate by Neo4j Hackathon 2026: 1:56 at 1920x1080, motion graphics drawn in
 code with [`@devpilot/cines`](../../packages/cines) over real captures of the app, to a score made on the film's
-clock. The heart of it is what Devpilot builds on RelateDB: project memory, the codebase graph, intelligent handover
+clock, narrated by a newsreel voice (Gemini TTS, the voice Gacrux) through an old-film filter. The heart of it is what Devpilot builds on RelateDB: project memory, the codebase graph, intelligent handover
 and engineering experience, one local graph shared by Claude Code, Codex and their accounts.
 
 ```sh
@@ -19,7 +19,11 @@ node apps/launch-film/scripts/render.mjs --stills 3,44,92   # single frames for 
 - `src/clip.ts` plays the app's captures (stills and frame sequences in `public/footage/`, described by the
   manifests next to them) on the film's clock; a render waits until every picture of a frame is decoded.
 - `src/copy.json` holds every word on screen; `design/FACTS.md` says where each claim comes from.
-- `audio/` makes the score and sound design and masters `audio/out/mix.wav`.
+- `src/kit/kinetic.ts` and `src/kit/kinetic-stage.ts` are the film's kinetic grammar: words snap in past their
+  size, the camera whips between framings and is kicked on every hit of the sync files, cuts land on the bar.
+- `audio/` makes the score, the sound design and the voice (`audio/voice.json` the lines, `audio/tools/voice.py`
+  makes and picks the takes, `audio/tools/word_times.py` times every spoken word into `design/voice-words.json`,
+  which the open's captions and camera read) and masters `audio/out/mix.wav`.
 - `design/DECISIONS.md` is the production's memory; `design/TEAM.md` how the team that built it worked.
 - `HANDOVER.md` is where the work stands and how a new session picks it up, with every reference.
 

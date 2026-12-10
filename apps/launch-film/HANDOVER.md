@@ -10,6 +10,14 @@ round fixed and left is in `design/DECISIONS.md`. Left to the author: upload to 
 read the Devpost Rules tab by hand (it answers 403 to automated reads), submit, and answer decision 6 below (is the
 Relate project intelligence the hackathon work?).
 
+**Since then (10 Dec, the author's second pass):** the author asked for the film to move like two new reference reels
+("too slow, too paced, too non-dynamic") and for a narrator like the OpenAI motion reel's. Both are built: the
+kinetic grammar (`src/kit/kinetic.ts`, `kinetic-stage.ts`; the open and the title rewritten, every caption's words
+snap in, the stage is kicked on every hit and cut on the bar in the app section) and the voice-over (Gemini TTS,
+Gacrux, newsreel direction, an old-film filter; `audio/voice.json`, `design/voice-draft.md`). The row "Motion" and
+the row "Voice" in `design/DECISIONS.md` say what each does. The new cut renders to `out/launch-r6.mp4`; once the
+author accepts it, it replaces `out/devpilot-launch.mp4` as the upload.
+
 **Deadline: Fri 11 Dec 2026, 6 PM Pacific** (Relate by Neo4j Hackathon submissions close). The video must be
 1 to 2 minutes. Upload it a day early: processing can take hours.
 
@@ -156,8 +164,8 @@ Osita Miles (the author; GitHub `mylife-as-miles`) asked for these, in order:
 - **Real agent turns cost the author's quota.** Use the Demo agent only.
 - For captures, point `SABLE_HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `HOME` at empty throwaway folders.
 - **Paid generations wait for the author's go** on a full package: the script, the voice, the exact prompt, the model
-  and the cost. This covers ElevenLabs, Gemini voices and Higgsfield. There is no narration now, by decision: captions,
-  music and sound tell the story.
+  and the cost. This covers ElevenLabs, Gemini voices and Higgsfield. Gemini TTS for the narration is approved (fractions
+  of a cent a line); ElevenLabs was refused on 10 Dec by a payment problem on the account.
 - **Nothing copied from the references:** no footage, artwork, soundtrack or type. motion-recreation's audio and art
   are unlicensed.
 - **Design:** the app's own language.
@@ -268,7 +276,7 @@ Each is small. Put them to the author with a recommendation and record the answe
 6. **The Devpost paragraph on work done for the hackathon** needs the author's confirmation.
 7. **The Relate sequences' scale.** At 2x, Chromium paints only 13 to 18 fps of the motion. Re-capture at
    `RELATE_SCALE=1.5` for smoother motion, or try the mixed mode in `notes-capture-relate.md`.
-8. **A voice-over**, only if the author wants one. It costs credits: show the script, voice and cost first.
+8. **A voice-over**: decided 10 Dec, Gacrux with the old-film filter (the row "Voice" in `DECISIONS.md`).
 
 ## 8. References
 
@@ -283,7 +291,13 @@ Each is small. Put them to the author with a recommendation and record the answe
   | `6bf2e17d-393892.mp4` | 31 s | An OpenAI-style launch reel | Dark blue "too many tabs" with code fragments; a signal line that splits into branching curves to icons ("research_final_v4", "meeting at 5pm"); a blue ring, "connected."; the wordmark building; "What will we build?" composer over a photograph; posters fanned in a ring; a code editor over a misty forest, checks running down and a red line fixed; a voxel cube; labelled dots on paper growing into a labelled tree; "One place to Imagine / Discover" over flowers; the mark |
   | `77d29fb4-392084.mp4` | 33 s | A Gemini reel by the Instagram creator @schurhauz | Dark gradient, "Intelligence evolved"; a dot that becomes a cursor; a dot-matrix halftone dissolve to white; the Gemini composer ("Flash", mic) over a photograph; the sidebar; an image edit; a blue send key clicked; floating cards round a dot; "Welcome to Gemini era"; an end card with store badges |
 
-  What the film took from them, as ideas only:
+  On 10 Dec the author uploaded two more reels, also 1280x720 at 30 fps and also not in the repository: a 33 s
+  motion reel (`VID_20261208_135338_004.mp4`) and a 31 s narrated one, "Had an idea. Made it move. A personal motion
+  project for OpenAI". From them the film took, as ideas only: words that slam in one at a time, a camera that
+  whips and is kicked on the hits, cuts on the bar, flashes and shock rings at a change of world, and a narrator who
+  speaks the captions.
+
+  What the film took from the first three, as ideas only:
   - music-led cuts on the beat;
   - a composer pill as the hero;
   - UI floating in space;

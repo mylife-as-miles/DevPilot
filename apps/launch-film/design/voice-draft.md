@@ -1,6 +1,6 @@
 # Voice-over: Gacrux, newsreel, made 10 Dec
 
-The author chose Gacrux (Gemini TTS) with the newsreel direction and the old-film colour (10 Dec: "Gacrux... And it should the old film vibe"). The direction is `STYLE` in `audio/tools/gemini_tts.py`; the colour is `voice.chain` in `audio/plan.json`, run by the mix. The open's three close-ups now have a line each (5.5, 6.5, 7.5 s), as the camera lands on each.
+The author chose Gacrux (Gemini TTS) with the newsreel direction and the old-film colour (10 Dec: "Gacrux... And it should the old film vibe"). The direction is `STYLE` in `audio/tools/gemini_tts.py`; the colour is `voice.chain` in `audio/plan.json`, run by the mix. The open's three close-ups now have a line each (spoken from 5.3, 6.56 and 8.1 s), and the camera lands on each as it is said: the open is timed to the voice (`design/voice-words.json`). Lines with `pace: 'brisk'` in `audio/voice.json` are also made with a brisker direction, and a take that fits its slot wins. Two lines say less than their caption, so the voice fits its time: "Relate by Neo four J, on your machine." (caption: "Relate by Neo4j, embedded. On your machine.") and "Free and open source." (caption: "Free and open source. Built with Relate by Neo4j.").
 
 What follows is the package as drafted before the choice.
 
