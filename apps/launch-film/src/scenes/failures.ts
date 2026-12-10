@@ -10,15 +10,17 @@
 import type { SceneCtx } from '../stage';
 import { relateCaption } from '../kit/relate-caption';
 import { card } from '../kit/relate-card';
-import { CAP, capEnd, links } from '../kit/relate-scene';
+import { CAP, capEnd, links, panelKeys, RIGHT_X } from '../kit/relate-scene';
 import { sync } from '../kit/relate-sync';
 import { T } from '../kit/relate-world';
 
 const F = T.failures;
-const BOX: [number, number, number, number] = [1000, 150, 860, 640];
-/** the key lines the cards push in on (capture CSS px): failed, the verified attempt, passed; then the search's find */
-const EPISODE: [number, number, number, number] = [905, 395, 392, 225];
-const FOUND: [number, number, number, number] = [905, 200, 392, 170];
+/**
+ * The cards show the panel across its whole width (`panelKeys`): the episode, settling on failed, the verified
+ * attempt and passed; the later chat's search, settling on what it found once the detail opens (2.70 s).
+ */
+const EPISODE = panelKeys([[F.card, 200, 420], [F.card + 0.8, 382, 238, 'settle']], RIGHT_X);
+const FOUND = panelKeys([[F.card2, 196, 210], [F.card2 + 0.45, 198, 160, 'settle']], RIGHT_X);
 
 export function build(s: SceneCtx) {
   const L = links(s);
@@ -28,10 +30,9 @@ export function build(s: SceneCtx) {
     at: F.card,
     out: F.cardOut,
     from: [0, 0.5],
-    box: [[F.card, BOX]],
-    view: [[F.card, [905, 96, 510, 400]], [F.card + 0.8, EPISODE, 'settle']],
+    ...EPISODE,
   });
-  L.add({ node: 'ep', card: episode, region: EPISODE, at: F.card + 0.2, out: F.cardOut });
+  L.add({ node: 'ep', card: episode, at: F.card + 0.2, out: F.cardOut });
   sync(F.card, 'cut', 'Capture: the episode (failed, the verified attempt, passed)');
 
   const search = card(s, {
@@ -40,11 +41,10 @@ export function build(s: SceneCtx) {
     out: s.t1,
     cut: 'out',
     from: [0, 0.5],
-    box: [[F.card2, BOX]],
-    view: [[F.card2, [905, 0, 510, 380]], [F.card2 + 0.45, FOUND, 'settle']],
+    ...FOUND,
     play: { from: 2.3 },
   });
-  L.add({ node: 's6', card: search, region: FOUND, at: F.card2 + 0.3, out: s.t1 });
+  L.add({ node: 's6', card: search, at: F.card2 + 0.3, out: s.t1 });
   sync(F.card2, 'cut', 'Capture: the later Claude Code chat finds the failure Codex hit and fixed');
 
   const at1 = s.t0 + 0.15;

@@ -16,26 +16,22 @@ import { seg } from '@devpilot/cines';
 import { el, type SceneCtx } from '../stage';
 import { relateCaption } from '../kit/relate-caption';
 import { card } from '../kit/relate-card';
-import { CAP, capEnd, links, relateEnd } from '../kit/relate-scene';
+import { CAP, capEnd, LEFT_X, links, panelKeys, relateEnd, RIGHT_X } from '../kit/relate-scene';
 import { occlude } from '../kit/relate-occlude';
 import { sync } from '../kit/relate-sync';
 import { T } from '../kit/relate-world';
 
 const M = T.memory;
 
-const RIGHT: [number, number, number, number] = [1150, 180, 710, 580];
 /**
- * The key lines each card pushes in on (capture CSS px): the app's 13 px words read 26 px at 1080p, about 14 px on a
- * phone; the panel is shown whole first.
+ * The cards show the panel across its whole width (`panelKeys`): the save opens on the list and settles on the decision
+ * as it arrives; what Codex received; the decision's evidence. The save plays at half speed from 1.4 s: the decision
+ * lands at 46.97 and the window leaves before the second memory (2.2 s) pushes it down.
  */
-const SAVED_ROW: [number, number, number, number] = [905, 462, 352, 140];
-const DELIVERED_ROW: [number, number, number, number] = [905, 262, 352, 125];
-const EVIDENCE: [number, number, number, number] = [905, 727, 352, 130];
-/** the save plays at half speed from 1.4 s: the decision lands at 46.97 and the window leaves before the second memory (2.2 s) pushes it down */
 const SAVE_OUT = M.save + 1.6;
-const LEFT: [number, number, number, number] = [60, 170, 700, 560];
-/** the rows' second lines run past these narrow views: a wider fade on the right lets them dissolve, not stop */
-const WIDE: [number, number, number, number] = [44, 44, 12, 72];
+const SAVE = panelKeys([[M.save, 395, 200], [M.save + 0.75, 462, 140, 'settle']], RIGHT_X, 400);
+const DELIVERED = panelKeys([[M.card2, 222, 183], [M.card2 + 0.45, 255, 140, 'settle']], LEFT_X, 500);
+const DETAIL = panelKeys([[M.inspect, 580, 300], [M.inspect + 0.9, 724, 158, 'settle']], RIGHT_X);
 
 export function build(s: SceneCtx) {
   const { film } = s;
@@ -47,12 +43,10 @@ export function build(s: SceneCtx) {
     at: M.save,
     out: SAVE_OUT,
     from: [0, 0.5],
-    box: [[M.save, RIGHT]],
-    view: [[M.save, [905, 330, 510, 407]], [M.save + 0.45, [905, 440, 510, 180], 'settle'], [M.save + 0.75, SAVED_ROW, 'settle']],
+    ...SAVE,
     play: { from: 1.4, speed: 0.5 },
-    fade: WIDE,
   });
-  L.add({ node: 'm1', card: save, region: SAVED_ROW, at: M.save + 0.25, out: SAVE_OUT });
+  L.add({ node: 'm1', card: save, at: M.save + 0.25, out: SAVE_OUT });
   sync(M.save, 'cut', 'Capture: Claude Code saves the decision; the row arrives in Project memory');
 
   // the fresh Codex chat with what it received with its first message
@@ -62,11 +56,9 @@ export function build(s: SceneCtx) {
     out: M.inspect,
     cut: 'out',
     from: [1, 0.5],
-    box: [[M.card2, LEFT]],
-    view: [[M.card2, 'delivered'], [M.card2 + 0.45, DELIVERED_ROW, 'settle']],
-    fade: WIDE,
+    ...DELIVERED,
   });
-  L.add({ node: 's2', card: delivered, region: DELIVERED_ROW, at: M.card2 + 0.15, out: M.inspect });
+  L.add({ node: 's2', card: delivered, at: M.card2 + 0.15, out: M.inspect });
   sync(M.card2, 'cut', 'Capture: the fresh Codex chat, the decision delivered with its first message');
 
   // the source, inspected: the decision opened with its evidence (agent, session, time)
@@ -75,11 +67,9 @@ export function build(s: SceneCtx) {
     at: M.inspect,
     out: s.t1,
     cut: true,
-    box: [[M.inspect, RIGHT]],
-    view: [[M.inspect, 'detail'], [M.inspect + 0.5, 'detail'], [M.inspect + 0.9, EVIDENCE, 'settle']],
-    fade: WIDE,
+    ...DETAIL,
   });
-  L.add({ node: 's1', card: detail, region: EVIDENCE, at: M.inspect + 0.5, out: s.t1 });
+  L.add({ node: 's1', card: detail, at: M.inspect + 0.5, out: s.t1 });
   sync(M.inspect, 'cut', 'Hard cut: the decision opened, its evidence names the source session');
 
   // the real retrieval path, once, lit as the lookup walks it (SCHEMA.md, the actual Cypher)

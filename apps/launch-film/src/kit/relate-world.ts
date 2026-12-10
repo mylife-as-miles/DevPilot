@@ -361,9 +361,15 @@ const ALWAYS = new Set(['claude', 'codex']);
 const FOCUS: [number, Set<string> | null][] = [
   [T.relate.at, null],
   [T.memory.at, new Set(['project', 'file', 't1', 'm1', 's1', 'term1', 'term2', 'term3', 's2', 'v1'])],
+  // while the card shows what Codex received, the decision's side rests behind it: only the way Codex came is lit
+  [T.memory.card2, new Set(['project', 'file', 't1', 's2'])],
+  // the provenance: the memory, the session it came from, the task and the file it touched
+  [T.memory.inspect, new Set(['project', 'file', 't1', 'm1', 's1', 'term1', 'term2', 'term3'])],
   [T.codebase.at, new Set(['project', 'file', 'dsc', 'q', 'ad', 'h', 'rt', 'tct', 'tdt', 'c0', 'm2'])],
   [T.handover.at, new Set(['s3', 'w', 'td1', 'td2', 'chk', 'cp', 'hand', 'v1', 'm1'])],
   [T.failures.at, new Set(['s2', 'o1', 'ep', 'a1', 'o2', 's6', 'tdt'])],
+  // the later chat finds it: the card shows what it found, the old run rests behind it
+  [T.failures.card2, new Set(['s6'])],
   [T.graph.at, null],
 ];
 /** 0..1: how much a node is what the moment is about (blended over half a second at each section's start). */
@@ -393,29 +399,29 @@ const CAM: CamKey[] = [
   [44.0, [-350, -100, 1.0, 0, 10], 'inOutCubic'],
   // memory: the path, right to left; room for the capture on the right
   [46.0, [-345, -100, 1.02, 0, 10]],
-  [46.65, [-470, -66, 0.73, -470, 30], 'settle'],
-  [48.3, [-465, -66, 0.74, -470, 30]],
+  [46.65, [-470, -66, 0.68, -470, 30], 'settle'],
+  [48.3, [-465, -66, 0.69, -470, 30]],
   // the restart, then wide: the fresh Codex chat, the file and the path in one view
   [49.25, [160, -20, 0.74, 0, 70], 'inOutCubic'],
   [50.5, [165, -20, 0.745, 0, 70]],
   // what Codex received: Codex on the right, the capture on the left
-  [51.35, [1000, 120, 0.9, 560, 0], 'settle'],
-  [52.2, [1010, 120, 0.92, 560, 0]],
+  [51.35, [1000, 120, 0.58, 710, 0], 'settle'],
+  [52.2, [1010, 120, 0.59, 710, 0]],
   // back to the source: the session, the capture of its provenance on the right
-  [52.85, [-560, -150, 0.95, -470, 20], 'inOutCubic'],
-  [53.8, [-550, -150, 0.97, -470, 20]],
+  [52.85, [-560, -150, 0.95, -560, 70], 'inOutCubic'],
+  [53.8, [-550, -150, 0.97, -560, 70]],
   // codebase: whip to the code round the file
   [54.25, [600, -105, 0.95, -40, 30], 'inOutCubic'],
   [57.0, [620, -110, 0.98, -40, 30]],
-  [57.9, [640, -140, 0.9, -480, 40], 'settle'],
-  [59.7, [650, -140, 0.92, -480, 40]],
+  [57.9, [640, -140, 0.8, -520, 40], 'settle'],
+  [59.7, [650, -140, 0.82, -520, 40]],
   [60.3, [640, -130, 0.95, -60, 30], 'settle'],
   [61.4, [650, -130, 0.98, -60, 30]],
-  [61.95, [650, -150, 0.9, -380, 40], 'settle'],
-  [63.6, [660, -150, 0.92, -380, 40]],
+  [61.95, [650, -150, 0.8, -520, 40], 'settle'],
+  [63.6, [660, -150, 0.82, -520, 40]],
   // handover: whip to the lower left
-  [64.25, [-560, 470, 1.0, -140, -60], 'inOutCubic'],
-  [66.6, [-540, 450, 1.03, -140, -60]],
+  [64.25, [-560, 470, 0.9, -140, -60], 'inOutCubic'],
+  [66.6, [-540, 450, 0.93, -140, -60]],
   [67.35, [-520, 420, 0.86, -470, -60], 'settle'],
   // follow the checkpoint to Codex
   [68.6, [1060, 240, 0.86, -470, -30], 'inOutCubic'],
@@ -429,10 +435,10 @@ const CAM: CamKey[] = [
   [78.0, [740, 470, 0.95, -400, -60], 'settle'],
   [79.9, [750, 470, 0.97, -400, -60]],
   // the later chat on the left: what fixed it reaches it before it repeats the work
-  [80.7, [-200, 520, 0.7, 0, -60], 'inOutCubic'],
-  [82.2, [-210, 520, 0.71, 0, -60]],
-  [82.85, [-800, 520, 0.85, -300, 0], 'settle'],
-  [83.75, [-810, 520, 0.87, -300, 0]],
+  [80.7, [-200, 520, 0.7, 0, 0], 'inOutCubic'],
+  [82.2, [-210, 520, 0.71, 0, 0]],
+  [82.85, [-850, 520, 0.85, -330, 0], 'settle'],
+  [83.75, [-860, 520, 0.87, -330, 0]],
   // graph: the pull back on the drop, then a slow drift
   [85.6, [0, 90, 0.43, 0, -50], 'settle'],
   [90.0, [20, 90, 0.4, 0, -50], 'inOutSine'],
@@ -441,6 +447,11 @@ const CAM: CamKey[] = [
 export function cam(t: number): Cam {
   const [x, y, zoom, ox, oy] = key(t, CAM);
   return { x, y, zoom, ox, oy };
+}
+
+/** The named nodes in focus that have appeared by t and where they stand (for checks of the framing, `scripts/check-framing.mjs`). */
+export function namedAt(t: number) {
+  return NODES.filter((n) => n.label && n.at <= t && focus(n.id, t) > 0.5).map((n) => ({ id: n.id, label: n.label as string, at: nodeAt(n.id, t) }));
 }
 
 /** Where a node stands on the stage at t (for links from the graph into a capture). */

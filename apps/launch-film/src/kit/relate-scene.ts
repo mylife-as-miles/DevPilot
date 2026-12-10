@@ -6,17 +6,18 @@
  *   const L = links(s);
  *   L.add({ node: 'm1', card: save, region: 'list', at: 46.7, out: 48.2 });
  */
-import { seg } from '@devpilot/cines';
+import { key, seg, type EaseLike, type Key } from '@devpilot/cines';
 import type { SceneCtx } from '../stage';
 import { stageCanvas } from './graph';
 import { holdFor } from './relate-caption';
-import { drawLink, type Card, type Rect } from './relate-card';
+import { drawLink, type Card, type Rect, type ViewKey } from './relate-card';
 import { nodeAt, T } from './relate-world';
 
 export interface LinkSpec {
   node: string;
   card: Card;
-  region: string | Rect;
+  /** what the hairline reaches: a capture region, or the window itself (default) */
+  region?: string | Rect;
   at: number;
   out: number;
   /** how long the hairline takes to reach the capture (0.5 s) */
@@ -37,11 +38,34 @@ export function links(s: SceneCtx) {
     for (const l of live) {
       const u = seg(t, l.at, l.at + (l.dur ?? 0.5) / 0.7);
       const fade = (1 - seg(t, l.out - 0.25, l.out)) * Math.min(1, l.card.shown(t) * 1.5);
-      drawLink(g, nodeAt(l.node, t), l.card.regionOnStage(l.region, t), u, 'ink', fade);
+      const to = l.region ? l.card.regionOnStage(l.region, t) : key(t, l.card.spec.box);
+      drawLink(g, nodeAt(l.node, t), to, u, 'ink', fade);
     }
   });
   return { add: (l: LinkSpec) => list.push(l) };
 }
+
+/**
+ * A panel of the app shown across its whole width, so no line is ever cut: the window is 860 px wide (the app's
+ * 13 px words read 22 px at 1080p) and as tall as the rows it shows, centred on `cy`. Keys are [t, y, h, ease?] in
+ * the capture's CSS px; pick y and h in the gaps between rows (scratchpad tools/rows.py measures them). The scale
+ * never changes: a new key only grows or shrinks the window and slides the panel in it.
+ */
+export const PANEL = { x: 905, w: 510, card: 860 };
+export function panelKeys(keys: readonly (readonly [number, number, number, EaseLike?])[], x: number, cy = 470) {
+  const k = PANEL.card / PANEL.w;
+  const view: ViewKey[] = keys.map(([t, y, h, e]) => (e ? [t, [PANEL.x, y, PANEL.w, h], e] : [t, [PANEL.x, y, PANEL.w, h]]) as ViewKey);
+  const box: Key<Rect>[] = keys.map(([t, , h, e]) => {
+    const r: Rect = [x, Math.round(cy - (h * k) / 2), PANEL.card, Math.round(h * k)];
+    return (e ? [t, r, e] : [t, r]) as Key<Rect>;
+  });
+  // whole rows only, so the edges need no more than a soft margin
+  const fade: [number, number, number, number] = [10, 10, 10, 10];
+  return { view, box, fade };
+}
+/** the window's left edge for a panel on the right of the frame, and on the left */
+export const RIGHT_X = 1000;
+export const LEFT_X = 60;
 
 /** When a caption that starts at `at` has gone (its hold plus a breath). */
 export const capEnd = (id: string, at: number) => at + holdFor(id) + 0.2;

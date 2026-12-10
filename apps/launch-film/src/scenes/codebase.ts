@@ -12,17 +12,17 @@
 import type { SceneCtx } from '../stage';
 import { relateCaption } from '../kit/relate-caption';
 import { card } from '../kit/relate-card';
-import { CAP, capEnd, links } from '../kit/relate-scene';
+import { CAP, capEnd, links, panelKeys, RIGHT_X } from '../kit/relate-scene';
 import { sync } from '../kit/relate-sync';
 import { T } from '../kit/relate-world';
 
 const C = T.codebase;
-const BOX: [number, number, number, number] = [1000, 150, 860, 640];
-/** the explorer is a tall column: a window of its own shape, so no chat shows beside it */
-const TALL: [number, number, number, number] = [1230, 150, 630, 640];
-/** the key lines the cards push in on (capture CSS px): the counts, then the relationship paths once they have scrolled in */
-const COUNTS: [number, number, number, number] = [905, 140, 392, 100];
-const PATHS: [number, number, number, number] = [905, 262, 312, 305];
+/**
+ * The cards show the panel across its whole width (`panelKeys`): the build, settling on the counts; the explorer,
+ * whose results scroll in at 62.73 to 63.23, settling on the first relationship path once they have.
+ */
+const BUILD = panelKeys([[C.card, 130, 230], [C.card + 1.05, 130, 164, 'settle']], RIGHT_X, 450);
+const IMPACT = panelKeys([[C.card2, 108, 330], [C.card2 + 1.1, 108, 330], [C.card2 + 1.7, 260, 158, 'settle']], RIGHT_X, 450);
 
 export function build(s: SceneCtx) {
   const L = links(s);
@@ -32,11 +32,10 @@ export function build(s: SceneCtx) {
     at: C.card,
     out: C.cardOut,
     from: [0, 0.5],
-    box: [[C.card, BOX]],
-    view: [[C.card, 'panel'], [C.card + 1.05, COUNTS, 'settle']],
+    ...BUILD,
     play: { from: 1.2 },
   });
-  L.add({ node: 'dsc', card: built, region: COUNTS, at: C.card + 0.2, out: C.cardOut });
+  L.add({ node: 'dsc', card: built, at: C.card + 0.2, out: C.cardOut });
   sync(C.card, 'cut', 'Capture: the codebase graph builds in the app and is counted');
 
   const impact = card(s, {
@@ -45,11 +44,10 @@ export function build(s: SceneCtx) {
     out: s.t1,
     cut: 'out',
     from: [0, 0.5],
-    box: [[C.card2, TALL]],
-    view: [[C.card2, [905, 250, 510, 520]], [C.card2 + 1.25, PATHS, 'settle']],
+    ...IMPACT,
     play: { from: 3.3 },
   });
-  L.add({ node: 'q', card: impact, region: PATHS, at: C.card2 + 0.2, out: s.t1 });
+  L.add({ node: 'q', card: impact, at: C.card2 + 0.2, out: s.t1 });
   sync(C.card2, 'cut', 'Capture: the explorer traces discountFor through its callers');
 
   const at1 = s.t0 + 0.15;

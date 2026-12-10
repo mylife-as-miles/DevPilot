@@ -39,6 +39,8 @@ export interface CardSpec {
   tilt?: readonly Key[];
   /** the edge fades in window px: top, bottom, left, right */
   fade?: [number, number, number, number];
+  /** how the window comes and goes: a short rise and fade (default), or the app's dither veil */
+  enter?: 'fade' | 'veil';
 }
 
 export interface Card {
@@ -98,6 +100,7 @@ export function card(s: SceneCtx, spec: CardSpec, parent: HTMLElement = s.root):
   el.append(shade, win, veil);
   parent.append(el);
 
+  const useVeil = spec.enter === 'veil';
   const cutIn = spec.cut === true || spec.cut === 'in';
   const cutOut = spec.cut === true || spec.cut === 'out';
   const shown = (t: number) => {
@@ -139,7 +142,12 @@ export function card(s: SceneCtx, spec: CardSpec, parent: HTMLElement = s.root):
     if (el.style.display === 'none') el.style.display = '';
     const [bx, by, bw, bh] = key(t, spec.box);
     const tilt = spec.tilt ? key(t, spec.tilt) : 0;
-    el.style.transform = `translate3d(${bx.toFixed(2)}px, ${by.toFixed(2)}px, 0)${tilt ? ` perspective(2400px) rotateY(${tilt.toFixed(3)}deg)` : ''}`;
+    // a fade: the window rises 14 px into place as it comes and sinks as it goes (small text never breaks into cells)
+    const fe = useVeil ? 1 : 1 - (1 - u) * (1 - u);
+    const rise = useVeil ? 0 : (1 - fe) * 14;
+    const op = useVeil ? '' : String(Math.round(fe * 1000) / 1000);
+    if (el.style.opacity !== op) el.style.opacity = op;
+    el.style.transform = `translate3d(${bx.toFixed(2)}px, ${(by + rise).toFixed(2)}px, 0)${tilt ? ` perspective(2400px) rotateY(${tilt.toFixed(3)}deg)` : ''}`;
     const size = `${bw.toFixed(1)}x${bh.toFixed(1)}`;
     if (size !== lastSize) {
       lastSize = size;
@@ -160,7 +168,7 @@ export function card(s: SceneCtx, spec: CardSpec, parent: HTMLElement = s.root):
     });
     c.at(Math.max(0, (t - spec.at) * (spec.play?.speed ?? 1) + (spec.play?.from ?? 0)));
     // the veil: cells of the ground that clear in a ragged dither front (only while it moves)
-    const vu = u >= 1 ? 1 : u;
+    const vu = u >= 1 || !useVeil ? 1 : u;
     if (vu !== lastVeil) {
       lastVeil = vu;
       vg.clearRect(0, 0, veil.width, veil.height);
@@ -218,23 +226,6 @@ export function drawLink(g: CanvasRenderingContext2D, from: readonly [number, nu
     for (let i = 1; i < p.len.length && p.len[i] <= head; i++) g.lineTo(p.pts[i * 2], p.pts[i * 2 + 1]);
     g.stroke();
     if (k < 1 || u < 0.85) drawTrace(g, p, u < 0.7 ? head : p.total + (u - 0.7) * p.total * 4, { hot: P.hot }, fade);
-  }
-  // corner ticks: two cells each way from every corner, closing in as the head arrives
-  const c = seg(u, 0.55, 1, 'outCubic');
-  if (c > 0) {
-    const pad = 6 + (1 - c) * 18;
-    const L = 14;
-    g.fillStyle = `rgba(${P.hot.join(',')},${0.9 * c * fade})`;
-    const corners: [number, number, number, number][] = [
-      [x - pad, y - pad, 1, 1],
-      [x + w + pad, y - pad, -1, 1],
-      [x - pad, y + h + pad, 1, -1],
-      [x + w + pad, y + h + pad, -1, -1],
-    ];
-    for (const [cx, cy, sx, sy] of corners) {
-      g.fillRect(Math.round(cx) - (sx < 0 ? 2 : 0), Math.round(cy) - (sy < 0 ? 2 : 0), sx * L, sy * 2);
-      g.fillRect(Math.round(cx) - (sx < 0 ? 2 : 0), Math.round(cy) - (sy < 0 ? 2 : 0), sx * 2, sy * L);
-    }
   }
   g.restore();
 }
