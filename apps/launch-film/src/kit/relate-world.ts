@@ -47,8 +47,8 @@ export const P: Record<string, [number, number]> = {
   // handover, lower left
   s3: [-900, 300],
   w: [-640, 500],
-  td1: [-910, 740],
-  td2: [-390, 760],
+  td1: [-950, 740],
+  td2: [-370, 760],
   chk: [-230, 640],
   cp: [-420, 320],
   hand: [60, 640],
@@ -221,8 +221,9 @@ const into = (id: string, at: number): readonly Key<[number, number]>[] => [
   [at, [0, 0]],
   [at + 0.55, [P.cp[0] - P[id][0], P.cp[1] - P[id][1]], 'inCubic'],
 ];
-node('td1', 64.9, 'Show the discount line on the mobile receipt', 'Outstanding work', { size: 3, side: 'below', move: into('td1', Hn.gather), out: Hn.gather + 0.42 });
-node('td2', 65.15, 'Cover the v1 discount in a test', 'Outstanding work', { size: 3, side: 'below', move: into('td2', Hn.gather + 0.1), out: Hn.gather + 0.52 });
+// the two open items let go of their names as they gather: moving together, the names ran over each other (67.2 s)
+node('td1', 64.9, 'Show the discount line on the mobile receipt', 'Outstanding work', { size: 3, side: 'below', move: into('td1', Hn.gather), out: Hn.gather + 0.42, labelOut: Hn.gather - 0.1 });
+node('td2', 65.15, 'Cover the v1 discount in a test', 'Outstanding work', { size: 3, side: 'below', move: into('td2', Hn.gather + 0.1), out: Hn.gather + 0.52, labelOut: Hn.gather - 0.1 });
 node('chk', 65.4, 'test succeeded · exit 0', 'Verification evidence', { size: 3, side: 'right' });
 edge('w', 'td1', 64.85, { dur: 0.3, bend: 0.1, out: Hn.gather });
 edge('w', 'td2', 65.1, { dur: 0.3, bend: -0.1, out: Hn.gather });
@@ -417,9 +418,10 @@ const CAM: CamKey[] = [
   // the restart, then wide: the fresh Codex chat, the file and the path in one view
   [49.25, [160, -20, 0.74, 0, 70], 'inOutCubic'],
   [50.5, [165, -20, 0.745, 0, 70]],
-  // what Codex received: Codex on the right, the capture on the left
-  [51.35, [1000, 120, 0.58, 710, 0], 'settle'],
-  [52.4, [1010, 120, 0.59, 710, 0]],
+  // what Codex received: Codex on the right, the capture on the left; Codex far enough in for its name (at ox 710 it
+  // stood 20 px from the edge and its name faded at the frame's margin: both judges of the fourth round)
+  [51.35, [1000, 120, 0.58, 620, 0], 'settle'],
+  [52.4, [1010, 120, 0.59, 620, 0]],
   // back to the source: the session, the capture of its provenance on the right
   [53.05, [-560, -150, 0.95, -560, 70], 'inOutCubic'],
   [53.9, [-550, -150, 0.97, -560, 70]],
@@ -432,9 +434,10 @@ const CAM: CamKey[] = [
   [61.4, [650, -130, 0.98, -60, 30]],
   [61.95, [650, -150, 0.8, -520, 40], 'settle'],
   [63.6, [660, -150, 0.82, -520, 40]],
-  // handover: whip to the lower left
-  [64.25, [-560, 470, 0.9, -140, -60], 'inOutCubic'],
-  [66.6, [-540, 450, 0.93, -140, -60]],
+  // handover: whip to the lower left, pulled out enough that the Claude Code mark and its name stand clear of the
+  // corner (at 0.9 the mark stood at 208, 75 and its name faded at the margin: both judges of the fourth round)
+  [64.25, [-540, 448, 0.8, -140, -60], 'inOutCubic'],
+  [66.6, [-525, 435, 0.82, -140, -60]],
   [67.35, [-520, 420, 0.86, -470, -60], 'settle'],
   // follow the checkpoint to Codex
   [68.6, [1060, 240, 0.86, -470, -30], 'inOutCubic'],
@@ -480,7 +483,7 @@ export function nodeAt(id: string, t: number): [number, number] {
 export function buildWorld(g: Graph) {
   for (const n of NODES) {
     const steady = STEADY.has(n.id);
-    const named = n.label && !FINALE_NAMES.has(n.id) ? { labelOut: NAMES_OUT } : {};
+    const named = n.label && !FINALE_NAMES.has(n.id) ? { labelOut: Math.min(n.labelOut ?? Infinity, NAMES_OUT) } : {};
     g.node({ ...n, ...named, ...(steady ? { lit: n.lit ?? [[0, 1]] } : {}) });
   }
   for (const e of EDGES) g.edge(e);

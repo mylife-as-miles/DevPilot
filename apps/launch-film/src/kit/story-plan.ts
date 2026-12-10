@@ -139,9 +139,8 @@ export const MONTAGE_LANES = 2;
 /**
  * Two lanes, each window replaced by the second after it: a label is up for two gaps. The gaps are one or two
  * beats, two before each chapter's first feature and then wherever they lift the shortest stretch of two gaps,
- * so each cut lands on a beat and every label holds a second or more. The first chapter's title lands with the
- * first feature on the drop; every other comes a beat before its first feature, between two cuts, and holds
- * through its chapter.
+ * so each cut lands on a beat and every label holds a second or more. Each chapter's title lands with its first
+ * feature (the first on the drop) and holds through its chapter.
  */
 export const MONTAGE = (() => {
   const t0 = 90;
@@ -189,8 +188,11 @@ export const MONTAGE = (() => {
   // the last window stands on the right
   const turn = (((1 - (n - 1)) % L) + L) % L;
   const slots = order.map((o, i) => ({ id: o.id, ch: o.ch, at: at[i], lane: (i + turn) % L, gone: i + L < n ? at[i + L] : wall[0], beats: gaps[i] ?? 0 }));
-  const chapters = MONTAGE_CHAPTERS.map((c, ch) => ({ id: c.id, in: ch === 0 ? t0 : (slots.find((sl) => sl.ch === ch)?.at ?? t0) - 0.5, out: 0 }));
-  chapters.forEach((c, i) => (c.out = (i + 1 < chapters.length ? chapters[i + 1].in : wall[0]) - 0.15));
+  // a chapter's line lands with its first window, as the last chapter's windows step back (a beat before it, it stood
+  // over the old chapter's windows for a second and more: both judges of the fourth round)
+  const chapters = MONTAGE_CHAPTERS.map((c, ch) => ({ id: c.id, in: ch === 0 ? t0 : (slots.find((sl) => sl.ch === ch)?.at ?? t0), out: 0 }));
+  // the last line holds a little into the wall forming: landing with its one window, it needs the time to be read
+  chapters.forEach((c, i) => (c.out = (i + 1 < chapters.length ? chapters[i + 1].in : wall[0] + 0.3) - 0.15));
   return { t0, t1, wall, fold, slots, chapters };
 })();
 
