@@ -23,5 +23,17 @@ node apps/launch-film/scripts/render.mjs --stills 3,44,92   # single frames for 
 - `design/DECISIONS.md` is the production's memory; `design/TEAM.md` how the team that built it worked.
 - `HANDOVER.md` is where the work stands and how a new session picks it up, with every reference.
 
+## Deliver
+
+```sh
+node apps/launch-film/scripts/render.mjs --crf 22 --out out/devpilot-launch.mp4   # the upload, about 225 MB
+node apps/launch-film/publish/make-srt.mjs                                       # publish/captions.srt
+bash apps/launch-film/publish/thumbnail/make.sh                                  # out/thumbnail-1280.png
+```
+
+`publish/` holds the rest of the package: `DEVPOST.md` (the submission text), `YOUTUBE.md` (title, description,
+chapters) and `THUMBNAIL.md`. After any change to a scene's timing, run `scripts/dump-sync.mjs`, the mix
+(`scripts/audio-mix.sh`) and `make-srt.mjs` again before the render.
+
 Captures, renders and generated audio are not committed (`public/footage/*`, `out/`, `audio/gen/`, `audio/out/`):
 the scripts in `scripts/capture/` and `audio/` make them again.
