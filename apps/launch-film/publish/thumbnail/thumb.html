@@ -1,16 +1,60 @@
 <!doctype html>
+<!-- Three thumbnails for YouTube's Test & Compare (../THUMBNAIL.md), drawn at 2560x1440 and exported at 1280x720.
+     ?v=a  "One graph. Two agents." over the finale's graph (film still t084.60.png)
+     ?v=b  "Has this failed before?", the film's slam, over the failure graph (t076.20.png)
+     ?v=c  the mark and "Devpilot" over the field (the title card's field, t021.40.png)
+     make.sh renders the stills, copies the marks and the film's variable Inter beside this page, and shoots it. -->
 <html><head><meta charset="utf-8"><style>
-html,body{margin:0;background:#0c0c0e}
-.c{position:relative;width:2560px;height:1440px;overflow:hidden;background:#0c0c0e}
-.g{position:absolute;left:724px;top:184px;width:2093px;height:1177px;
-  background:url(t089.80.png) 0 0/100% 100% no-repeat;
-  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 12%),linear-gradient(180deg,transparent 0,#000 8%,#000 92%,transparent 100%);
-  -webkit-mask-composite:source-in;mask-composite:intersect;}
-.w{position:absolute;left:128px;top:556px;font-family:'Inter',sans-serif;font-weight:600;
-  color:#f2f1ee;font-size:150px;line-height:1.02;letter-spacing:-0.035em;font-feature-settings:'ss01' 0}
-.m{position:absolute;left:128px;bottom:112px;width:84px;height:84px}
+@font-face { font-family: 'Inter Variable'; font-style: normal; font-display: block; font-weight: 100 900;
+  src: url(inter.woff2) format('woff2-variations'); }
+html, body { margin: 0; background: #0c0c0e; }
+.c { position: relative; width: 2560px; height: 1440px; overflow: hidden; background: #0c0c0e;
+  font-family: 'Inter Variable', sans-serif; font-optical-sizing: auto; font-feature-settings: 'cv11', 'ss01';
+  color: #f2f1ee; -webkit-font-smoothing: antialiased; }
+.c > * { position: absolute; }
+.v { inset: 0; display: none; }
+.v > * { position: absolute; }
+.mark { left: 128px; bottom: 112px; width: 96px; height: 96px; }
+.words { font-weight: 680; letter-spacing: -0.046em; line-height: 1.0; text-align: center; left: 0; right: 0; }
+
+/* A: the words on top, the graph under them with both agents, its edges fading into the ink */
+.a-graph { left: 0; top: 0; width: 2560px; height: 1440px;
+  background: url(t084.60.png) no-repeat; background-size: 2208px 1242px; background-position: 222px 475px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 41%, #000 50%, #000 100%); }
+.a-words { top: 92px; font-size: 270px; }
+
+/* B: the question alone in the frame, the graph dimmed under it, as the film's slams */
+.b-graph { left: 0; top: 0; width: 2560px; height: 1440px;
+  background: url(t076.20.png) no-repeat; background-size: 2560px 1440px; background-position: 0 400px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 48%, #000 56%); }
+.b-scrim { inset: 0; background: rgb(10 10 12 / 0.2); }
+.b-words { top: 92px; font-size: 290px; line-height: 1.02; }
+
+/* C: the mark and the name, the field glowing under them as on the title card */
+.c-field { left: 0; right: 0; bottom: 0; height: 460px;
+  background: url(t021.40.png) no-repeat; background-size: 2560px 1440px; background-position: 0 -980px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 40%); }
+.c-mark { left: 1050px; top: 190px; width: 460px; height: 460px; }
+.c-words { top: 680px; font-size: 330px; letter-spacing: -0.05em; }
 </style></head><body><div class="c">
-<div class="g"></div>
-<div class="w">One graph.<br>Two agents.</div>
-<img class="m" src="mark.svg">
-</div></body></html>
+  <div class="v" data-v="a">
+    <div class="a-graph"></div>
+    <div class="words a-words">One graph.<br>Two agents.</div>
+  </div>
+  <div class="v" data-v="b">
+    <div class="b-graph"></div><div class="b-scrim"></div>
+    <div class="words b-words">Has this<br>failed before?</div>
+  </div>
+  <div class="v" data-v="c">
+    <div class="c-field"></div>
+    <img class="c-mark" src="mark.svg" alt="">
+    <div class="words c-words">Devpilot</div>
+  </div>
+  <img class="mark small" src="mark-small.svg" alt="">
+</div>
+<script>
+  const v = new URLSearchParams(location.search).get('v') || 'a';
+  for (const el of document.querySelectorAll('.v')) el.style.display = el.dataset.v === v ? 'block' : 'none';
+  if (v === 'c') document.querySelector('.mark.small').style.display = 'none';
+</script>
+</body></html>

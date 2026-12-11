@@ -3,7 +3,7 @@
 Devpilot's launch video. Upload: the master from `scripts/render.mjs` (1920x1080, 30 fps, H.264 and AAC, -14 LUFS).
 Visibility public (the same cut is the hackathon's demo video: check its Rules tab, see `design/RESEARCH.md`).
 Captions: upload `publish/captions.srt` as English (rebuild it first:
-`node apps/launch-film/publish/make-srt.mjs --check`). Thumbnail: `THUMBNAIL.md`. Every claim is in
+`node apps/launch-film/publish/make-srt.mjs --check`). Thumbnails: three for Test & Compare, `THUMBNAIL.md` (run them under title 2). Every claim is in
 `design/FACTS.md`. Nothing here calls Relate, or anything else, new: it is a feature like the rest, the one the film
 gives the most time.
 

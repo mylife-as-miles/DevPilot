@@ -35,7 +35,7 @@ node apps/launch-film/scripts/render.mjs --stills 3,44,92   # single frames for 
 ```sh
 node apps/launch-film/scripts/render.mjs --crf 22 --out out/devpilot-launch.mp4   # the upload, about 225 MB
 node apps/launch-film/publish/make-srt.mjs                                       # publish/captions.srt
-bash apps/launch-film/publish/thumbnail/make.sh                                  # out/thumbnail-1280.png
+bash apps/launch-film/publish/thumbnail/make.sh                                  # out/thumbnail-a/b/c-1280.png (Test & Compare)
 ```
 
 `publish/` holds the rest of the package: `DEVPOST.md` (the submission text), `YOUTUBE.md` (title, description,
