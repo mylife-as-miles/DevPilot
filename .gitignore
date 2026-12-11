@@ -13,3 +13,4 @@ release-sable
 release-*
 **/intelligence/projects/*/knowledge/
 **/intelligence/policies.json
+.relate-demo/

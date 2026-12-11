@@ -2,15 +2,24 @@
 
 ## Deterministic replay
 
-From the repository root, install dependencies and run the two reproducible checks.
+From the repository root, install dependencies and check persistence, open the included snapshot, and replay it with a fresh store.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm intelligence:smoke
-pnpm intelligence:demo
+pnpm intelligence:demo --inspect
+pnpm intelligence:demo --keep-store
 ```
 
-The demo copies the checkout fixture into a temporary folder. Three independent Node processes use the production tool dispatcher and a real RelateDB store. The Claude fixture saves an API compatibility decision. The Codex fixture reopens the store, receives the decision for a new task and saves a discount rule. The final Claude fixture retrieves the discount rule. Each retrieval prints provenance and context bytes. The disabled comparison yields zero memory context. This replay measures available context and persistence. Live model correctness, token savings and repeated investigation require a signed-in comparison.
+The inspector opens [`sample-store/`](sample-store) read-only and runs a fixed Cypher query. It follows the file through an observed task edit to the compatibility decision, then follows the evidence to the session and agent. The replay saves the decision at the task level.
+
+The replay copies the checkout fixture into a new folder. Three independent Node processes run controlled sessions through the production tool dispatcher and a real Relate store:
+
+1. Claude saves the compatibility decision. A scripted edit event links the checkout file to the task.
+2. Codex reopens the store and retrieves the decision through the shared task. It then saves a discount rule.
+3. A fresh Claude session retrieves the discount rule. Disabling project memory yields zero context.
+
+The replay prints memory provenance and context bytes. Copy the final **Reopen read-only** command to inspect the generated store after each writer has exited. Omitting `--keep-store` retains the existing temporary-directory cleanup. Live model behavior is covered by the signed-in adapter smoke below.
 
 ## Live adapter smoke
 

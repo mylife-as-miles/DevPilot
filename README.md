@@ -2,6 +2,40 @@
 
 Devpilot is a desktop app for working with coding agents. It runs the Claude Code and Codex CLIs you already have installed and signed in (and OpenCode, where you have it), and gives them one calm place to work: a conversation that shows what the agent is doing without drowning you in tool calls, answers that can hold charts and small interactive views, a side panel with your changes, files, a browser, a terminal and the agent's sub-agents, and a phone app to follow and steer your chats from anywhere. Devpilot has no model or account of its own. Your agents do the work; Devpilot shows it.
 
+## Use case
+
+A new coding session can miss decisions made earlier by another agent. Devpilot connects those decisions to the work that produced them. When Codex starts a checkout task, it can follow `src/checkout.ts` to the earlier task, recover Claude Code’s compatibility decision, and inspect the session that recorded it.
+
+## How it uses Relate
+
+- **Mode:** Directory, with a separate embedded Relate store for each enabled project.
+- **Why:** Decisions persist after the app and its database process exit. Keeping each project in its own local directory lets agents share context without a database server or cloud account.
+- **What connects:** A file links to the tasks that modified it. Tasks link to memories, and evidence links each memory to its source session and agent. The same graph connects code symbols, calls, and tests with handover checkpoints and recorded failures.
+
+## Setup and run
+
+Use Git, Node.js 24 and pnpm 11. The steps below were tested on Linux x64. The replay uses scripted Claude Code and Codex sessions and runs the real Relate database and Devpilot tool handlers. It needs no provider sign-in.
+
+```sh
+git clone https://github.com/mylife-as-miles/DevPilot.git
+cd DevPilot
+pnpm install --frozen-lockfile
+pnpm intelligence:demo --inspect
+pnpm intelligence:demo --keep-store
+```
+
+The `--inspect` command opens the included sample read-only and prints the Cypher query and its result. The replay then creates a fresh store across three separate processes. Look for **Keep the checkout response compatible · via task · claude** in the Codex output. Copy the printed **Reopen read-only** command to inspect the graph the replay just created.
+
+For the desktop UI, run `pnpm dev` and open the printed local URL. With a signed-in Claude Code or Codex session, enable **Context → Project memory** for your project. [Replay details and desktop walkthrough](docs/intelligence/DEMO.md)
+
+[Download the 82-second demo video](https://raw.githubusercontent.com/mylife-as-miles/DevPilot/main/docs/intelligence/DevPilot-Relate-demo.mp4)
+
+## Where the data lives
+
+- [`docs/intelligence/sample-store/`](docs/intelligence/sample-store) contains the checkpointed Relate directory from the checkout fixture, ready to open after cloning.
+- `--keep-store` writes a separate store under `.relate-demo/checkout-*/profile/intelligence/projects/<project-id>/knowledge/` and prints its exact path.
+- Devpilot keeps your own project graph under `~/.sable/intelligence/projects/<project-id>/knowledge/` by default, or under the profile root configured through `SABLE_HOME`.
+
 ## Download DevPilot 0.2.72 Preview 1
 
 - [Windows x64 installer (.exe)](https://github.com/mylife-as-miles/DevPilot/releases/download/v0.2.72-preview.1/Devpilot-Setup-0.2.72.exe)

@@ -1,0 +1,2 @@
+docs/intelligence/sample-store/** -text
+docs/intelligence/sample-store/wal/*.log binary
