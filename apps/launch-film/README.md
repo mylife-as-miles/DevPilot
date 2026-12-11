@@ -22,7 +22,8 @@ node apps/launch-film/scripts/render.mjs --stills 3,44,92   # single frames for 
 - `src/kit/kinetic.ts` and `src/kit/kinetic-stage.ts` are the film's kinetic grammar: words snap in past their
   size, the camera whips between framings and is kicked on every hit of the sync files, cuts land on the bar.
 - `src/kit/beat.ts` puts every caption word on an eighth note of the grid (stomp typography); the open and the title
-  read theirs from `design/beat-words.json`. `scripts/dump-sync.mjs` writes them into the sync files as `word` hits.
+  read theirs from `design/beat-words.json`. A chapter's question is a `slam` (`src/kit/relate-caption.ts`): alone in
+  the frame at 108 px over a scrim. Type sizes follow what reads on a phone (`design/DECISIONS.md`, "Legibility"). `scripts/dump-sync.mjs` writes them into the sync files as `word` hits.
 - `audio/` makes the score (`audio/tools/score.py`, `music.style` 'stomp': stomps, claps, tambourine, guitar, piano,
   glockenspiel, every word a hit) and the sound design, and masters `audio/out/mix.wav`. A narration was made and
   removed (10 Dec); its tools (`audio/voice.json`, `audio/tools/voice.py`) stay, switched off.

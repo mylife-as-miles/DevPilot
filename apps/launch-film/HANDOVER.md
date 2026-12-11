@@ -20,6 +20,11 @@ every caption word lands on an eighth note as a hit of it (stomp typography). Th
 in `design/DECISIONS.md` say what each does. Once the author accepts the new cut, it replaces
 `out/devpilot-launch.mp4` as the upload.
 
+**Legibility pass (11 Dec):** a viewer told the author some of the text was hard to read, and the author sent a
+reference reel for how stomp kinetic typography is made. Every running caption, name and label is larger, the four
+chapter questions slam in alone at 108 px over a dimmed scene, and the app cards show the app's words at 26 px. The
+row "Legibility" in `design/DECISIONS.md` has every size and what was left. The cut with it is `out/launch-r8.mp4`.
+
 **Deadline: Fri 11 Dec 2026, 6 PM Pacific** (Relate by Neo4j Hackathon submissions close). The video must be
 1 to 2 minutes. Upload it a day early: processing can take hours.
 
