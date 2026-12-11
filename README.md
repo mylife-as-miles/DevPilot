@@ -44,7 +44,7 @@ For the desktop UI, run `pnpm dev` and open the printed local URL. With a signed
 
 This is a preview, not a stable release. The Windows installer is unsigned and has not been tested on Windows. See the [release notes and checksums](https://github.com/mylife-as-miles/DevPilot/releases/tag/v0.2.72-preview.1).
 
-![A finished turn with a chart in the answer](docs/session.png)
+![DevPilot home with the demo project and a new-session composer](docs/home.png)
 
 ## What is different
 
@@ -57,6 +57,8 @@ This is a preview, not a stable release. The Windows installer is unsigned and h
 ![A race: two models on one task, side by side, each ready to keep](docs/race.png)
 
 **The agent can answer with an interface.** Both agents get a `show_widget` tool. When a chart, a diagram, a small form or a simulation explains something better than prose, the agent draws it and it appears inline in the answer. Widgets run in a sandboxed frame with no network access and no access to Devpilot or your files. Answers also draw `mermaid` diagrams, preview `html` and `svg` code blocks, and lay out wide tables properly. Files the agent hands you show up as cards you can open.
+
+![A DevPilot answer with an interactive route latency chart](docs/session.png)
 
 ![An answer with two files handed over as cards](docs/files.png)
 
@@ -76,6 +78,8 @@ Enable **Context → Project memory** in a project session to share local knowle
 
 The project opts in before capture or retrieval. You can search by category or agent, inspect the source, confirm a fact, record a correction, archive it or delete it. Choose **Settings** within Project memory to disable capture, retrieval or the whole feature.
 
+![DevPilot Project memory showing a decision and its recorded evidence](docs/intelligence/screenshots/project-memory.png)
+
 Run `pnpm intelligence:demo` for a repeatable Claude-to-Codex and Codex-to-Claude transfer using the local project graph. [Demonstration and desktop walkthrough](docs/intelligence/DEMO.md)
 
 Open **Context → Codebase graph** to index TypeScript and JavaScript. Search declarations, follow imports and calls, trace impact to related tests, and find project memories through the same local graph. Choose a committed revision or a captured worktree overlay. [Codebase graph setup and limits](docs/intelligence/CODEBASE.md)
@@ -83,6 +87,25 @@ Open **Context → Codebase graph** to index TypeScript and JavaScript. Search d
 Enable **Context → Intelligent handover** to checkpoint an open task. A provider switch can carry the objective, observed verification, pending work and related decisions to the next agent. Devpilot records acceptance and shows unfinished transfers after restart. Run `pnpm handover:demo` to replay a Claude-to-Codex transfer using Git, the local project graph and controlled provider responses. [Handover setup and verification](docs/intelligence/HANDOVER.md)
 
 Use **Context → Engineering experience** to learn from observed test and build failures. Inspect unsuccessful attempts, later comparable verification, and historical applicability before repeating an investigation. Run `pnpm failures:demo` for the controlled recurrence workflow. [Failure learning and privacy](docs/intelligence/FAILURE-LEARNING.md)
+
+<details>
+<summary>See codebase relationships, handover, and failure evidence in DevPilot</summary>
+
+![Codebase graph with a selected TypeScript symbol](docs/intelligence/screenshots/codebase-symbol.png)
+
+![Dependency paths showing which symbols call the selected function](docs/intelligence/screenshots/dependency-paths.png)
+
+![Git history for a file in the codebase graph](docs/intelligence/screenshots/file-history.png)
+
+![Codebase graph with the working tree selected](docs/intelligence/screenshots/working-tree.png)
+
+![The Context panel showing an agent handover and its evidence](docs/intelligence/screenshots/agent-handover.png)
+
+![A preview of the context prepared for the receiving agent](docs/intelligence/screenshots/handover-preview.png)
+
+![Engineering experience showing a recorded failure and the verification evidence](docs/intelligence/screenshots/failure-evidence.png)
+
+</details>
 
 ## Everything else
 
@@ -115,7 +138,7 @@ Review comments on diffs: comment on lines in the Changes tab or an edit step, t
 
 ![Settings, Appearance](docs/appearance.png)
 
-The screenshots use sample projects and accounts to illustrate the workflows.
+The DevPilot screenshots use demo projects, sample accounts, and controlled runs of the intelligence features.
 
 ## Install
 
