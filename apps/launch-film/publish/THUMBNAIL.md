@@ -15,9 +15,9 @@ handbook's preference) and are 145 to 165 px tall at 1280 wide: checked at 320x1
 (`out/thumbnail-sizes.png`), where all three still read. The small mark stands at the bottom left of A and B; the
 bottom-right 200x100, where YouTube puts the duration, holds only the field or the ink.
 
-**Title for the test:** run all three under title 2 of `YOUTUBE.md`, "Devpilot: Claude Code and Codex in one app,
-with Relate by Neo4j": it repeats none of their words but the name in C (title 1 repeats "agents", title 3 "one
-graph"). Note which variant won here once YouTube says.
+**Title for the test:** run all three under title 1 or 2 of `YOUTUBE.md` ("What Claude Code learns, Codex finds:
+Devpilot with Relate by Neo4j", or "Devpilot: Claude Code and Codex in one app, with Relate by Neo4j"): they repeat
+none of their words but the name in C ("Devpilot: your coding agents, in one calm place" repeats "agents"). Note which variant won here once YouTube says.
 
 ## Not
 

@@ -3,18 +3,24 @@
 Devpilot's launch video. Upload: the master from `scripts/render.mjs` (1920x1080, 30 fps, H.264 and AAC, -14 LUFS).
 Visibility public (the same cut is the hackathon's demo video: check its Rules tab, see `design/RESEARCH.md`).
 Captions: upload `publish/captions.srt` as English (rebuild it first:
-`node apps/launch-film/publish/make-srt.mjs --check`). Thumbnails: three for Test & Compare, `THUMBNAIL.md` (run them under title 2). Every claim is in
+`node apps/launch-film/publish/make-srt.mjs --check`). Thumbnails: three for Test & Compare, `THUMBNAIL.md` (run them under title 1 or 2). Every claim is in
 `design/FACTS.md`. Nothing here calls Relate, or anything else, new: it is a feature like the rest, the one the film
 gives the most time.
 
 ## Title (pick one, under 70 characters so it is not cut)
 
-1. Devpilot: your coding agents, in one calm place
-2. Devpilot: Claude Code and Codex in one app, with Relate by Neo4j
-3. Devpilot: one graph for Claude Code and Codex, on Relate by Neo4j
+1. What Claude Code learns, Codex finds: Devpilot with Relate by Neo4j (67)
+2. Devpilot: Claude Code and Codex in one app, with Relate by Neo4j (64)
+3. Devpilot: one calm place for Claude Code and Codex (50)
+4. Devpilot: a free, open-source app for Claude Code and Codex (59)
+5. Devpilot: your coding agents, in one calm place (47, the website's own line)
 
-The first is the website's own line. The second and third name Relate in the title; the description names it in its
-first lines either way.
+The first is the recommendation (11 Dec): it opens on the film's central moment (memory: Claude Code records the
+decision during its task, a fresh Codex chat finds it; the description's "what your agents learned"), puts both
+agents' names in the first 36 characters, where search and a phone show them, and names Relate by Neo4j for the
+hackathon. The second is the plain choice. Both repeat none of the thumbnails' words but the name in C; the fifth
+repeats "agents" (A). Never "on Relate" for Devpilot as a whole: the project intelligence is built with Relate, the
+app is not (`design/FACTS.md`, end.4).
 
 ## Description
 
