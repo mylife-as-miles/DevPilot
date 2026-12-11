@@ -16,6 +16,7 @@ import { markSvg } from '../../../landing/src/icons';
 import { el, type SceneCtx } from '../stage';
 import { Graph, graphFonts, stageCanvas } from '../kit/graph';
 import { relateCaption } from '../kit/relate-caption';
+import { relateEnd } from '../kit/relate-scene';
 import type { Rect } from '../kit/relate-card';
 import { occludersAt } from '../kit/relate-occlude';
 import { sync } from '../kit/relate-sync';
@@ -165,7 +166,7 @@ export async function build(s: SceneCtx) {
 
   // ── captions: on the paper, then inside the window ──
   relateCaption(s, 'relate.1', { x: 960, y: 884, at: R.cap1, align: 'center', cls: 'big paper' });
-  relateCaption(s, 'relate.2', { x: 960, y: 872, at: R.cap2, align: 'center', cls: 'mid' });
+  relateCaption(s, 'relate.2', { x: 960, y: 846, at: R.cap2, out: relateEnd(), align: 'center', cls: 'mid' });
   sync(R.pullBack, 'whoosh', 'The camera pulls back into the window');
   sync(R.pushIn, 'whoosh', 'The window takes the frame; the camera pushes into the memory');
   sync(R.end, 'cut', 'On ink, inside the graph');

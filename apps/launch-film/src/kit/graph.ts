@@ -145,7 +145,7 @@ export const PALETTES: Record<Theme, Palette> = {
     lineAlpha: 0.34,
     hot: [255, 255, 255],
     label: [242, 241, 238],
-    sub: [122, 121, 117],
+    sub: [164, 163, 158],
     claude: [217, 119, 87],
     codex: [242, 241, 238],
   },
@@ -506,7 +506,7 @@ export class Graph {
         if (la > 0.01) {
           const [mx, my] = at(p, p.total / 2);
           const ls = this.labelScale;
-          g.font = `450 ${15 * ls}px ${FONT}`;
+          g.font = `450 ${17 * ls}px ${FONT}`;
           const w = g.measureText(e.label).width;
           const lv = la * this.clear(mx - w / 2, my - 19 * ls, w, 16 * ls, occ);
           if (lv > 0.01) {
@@ -623,7 +623,7 @@ export class Graph {
     const px = (n.font ?? 20) * ls;
     const slide = (1 - a) * 6;
     const main = `${n.agent ? 560 : 500} ${px}px ${n.mono ? MONO : FONT}`;
-    const subF = `450 ${16 * ls}px ${FONT}`;
+    const subF = `450 ${18 * ls}px ${FONT}`;
     g.textBaseline = 'middle';
     const cy = y0 + total / 2;
     let lx: number;

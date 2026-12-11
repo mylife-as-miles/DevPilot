@@ -97,12 +97,13 @@ export function build(s: SceneCtx) {
   const codeAt = M.search;
   const codeOut = M.card2 + 0.3;
   film.el(code, { opacity: [[codeAt, 0], [codeAt + 0.25, 1], [codeOut - 0.3, 1], [codeOut, 0]], y: [[codeAt, 10], [codeAt + 0.4, 0, 'settle']] });
-  occlude((t) => (t < codeAt || t > codeOut ? null : { r: [CAP.x - 10, 90, 1010, 44], a: seg(t, codeAt, codeAt + 0.25) * (1 - seg(t, codeOut - 0.3, codeOut)) }));
+  occlude((t) => (t < codeAt || t > codeOut ? null : { r: [CAP.x - 10, 86, 1290, 56], a: seg(t, codeAt, codeAt + 0.25) * (1 - seg(t, codeOut - 0.3, codeOut)) }));
   sync(codeAt, 'tick', 'The Cypher of the retrieval path appears; its parts light as the lookup walks them');
 
   // captions: the question while the path draws, the answer as the app proves it, the restart's answer
-  const at1 = Math.max(s.t0 + 0.2, relateEnd() + 0.1);
-  const c1 = relateCaption(s, 'memory.1', { ...CAP, at: at1 });
+  // the question is gone as the save's window comes (M.save): it stood over the capture's first second
+  const at1 = Math.max(s.t0 + 0.2, relateEnd());
+  const c1 = relateCaption(s, 'memory.1', { ...CAP, at: at1, out: Math.max(M.save, at1 + 1.9), slam: true });
   const at2 = Math.max(M.save + 0.1, c1.out + 0.1);
   const c2 = relateCaption(s, 'memory.2', { ...CAP, at: at2, out: Math.max(capEnd('memory.2', at2), M.restart - 0.1) });
   const at3 = Math.max(M.chat, c2.out + 0.1);

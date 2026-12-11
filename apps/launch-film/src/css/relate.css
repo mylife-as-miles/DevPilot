@@ -4,7 +4,7 @@
 .rel-layer { position: absolute; inset: 0; }
 .rel-field { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; image-rendering: pixelated; }
 /* captions stand on a low ink shade at the foot of the frame, over the graph */
-.rel-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 360px; background: linear-gradient(to top, rgb(12 12 14 / 0.92) 0%, rgb(12 12 14 / 0.72) 38%, rgb(12 12 14 / 0) 100%); }
+.rel-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 420px; background: linear-gradient(to top, rgb(12 12 14 / 0.95) 0%, rgb(12 12 14 / 0.84) 42%, rgb(12 12 14 / 0) 100%); }
 .rel-paper { image-rendering: auto; }
 
 /* the app's window round the graph, on paper (42 s) */
@@ -19,12 +19,16 @@
 .rel-chrome .ctl svg { width: 12px; height: 12px; display: block; }
 
 /* captions: the film's voice, a little larger than the stage's default */
-.rcap { font-size: 40px; font-weight: 620; letter-spacing: -0.022em; color: var(--ivory); }
-.rcap.big { font-size: 60px; font-weight: 640; letter-spacing: -0.034em; }
-.rcap.mid { font-size: 50px; font-weight: 630; letter-spacing: -0.03em; }
+/* legibility (11 Dec, after a viewer found text hard to read): the running caption is 58 px (it was 40), the big and
+   mid lines a step larger, each chapter's question a stomp slam in the middle of the frame */
+.rcap { font-size: 58px; font-weight: 640; letter-spacing: -0.03em; color: var(--ivory); }
+.rcap.big { font-size: 84px; font-weight: 660; letter-spacing: -0.04em; }
+.rcap.mid { font-size: 64px; font-weight: 640; letter-spacing: -0.034em; }
+.rcap.slam { font-size: 108px; font-weight: 680; letter-spacing: -0.046em; line-height: 1.04; white-space: normal; width: 1560px; text-align: center; text-wrap: balance; }
+.rel-scrim { position: absolute; inset: 0; background: rgb(10 10 12 / 0.8); }
 .rcap.paper { color: var(--paper-ink); }
-.rcap.rname { font-size: 34px; font-weight: 600; letter-spacing: -0.02em; color: var(--ivory-2); }
-.rcap.hero { font-size: 72px; font-weight: 650; letter-spacing: -0.04em; }
+.rcap.rname { font-size: 38px; font-weight: 600; letter-spacing: -0.02em; color: var(--ivory-2); }
+.rcap.hero { font-size: 84px; font-weight: 650; letter-spacing: -0.04em; }
 
 /* a capture of the app floating over the graph */
 .rcard { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -37,6 +41,6 @@
 
 /* code shown as code: the real Cypher of the retrieval path */
 .rel-code {
-  position: absolute; font: 450 22px/1.35 var(--mono); color: var(--ivory-2); white-space: nowrap; letter-spacing: -0.01em;
+  position: absolute; font: 450 28px/1.35 var(--mono); color: var(--ivory-2); white-space: nowrap; letter-spacing: -0.01em;
 }
 .rel-code b { font-weight: 500; color: var(--ivory); }

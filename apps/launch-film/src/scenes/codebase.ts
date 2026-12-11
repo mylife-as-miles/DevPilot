@@ -53,7 +53,7 @@ export function build(s: SceneCtx) {
   sync(C.card2, 'cut', 'Capture: the explorer traces discountFor through its callers');
 
   const at1 = s.t0 + 0.15;
-  const c1 = relateCaption(s, 'codebase.1', { ...CAP, at: at1 });
+  const c1 = relateCaption(s, 'codebase.1', { ...CAP, at: at1, slam: true });
   const at2 = Math.max(C.history, c1.out + 0.1);
   const c2 = relateCaption(s, 'codebase.2', { ...CAP, at: at2, out: Math.max(capEnd('codebase.2', at2), C.cardOut - 0.2) });
   const at3 = Math.max(C.impact - 0.2, c2.out + 0.1);

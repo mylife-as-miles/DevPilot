@@ -46,12 +46,13 @@ export function links(s: SceneCtx) {
 }
 
 /**
- * A panel of the app shown across its whole width, so no line is ever cut: the window is 860 px wide (the app's
- * 13 px words read 22 px at 1080p) and as tall as the rows it shows, centred on `cy`. Keys are [t, y, h, ease?] in
+ * A panel of the app shown across its whole width, so no line is ever cut: the window is 1020 px wide (the app's
+ * 13 px words read 26 px at 1080p, the capture's own pixels: it was taken at 2x; 860 px and 22 px until 11 Dec, when
+ * the card's words were named among the text that was hard to read) and as tall as the rows it shows, centred on `cy`. Keys are [t, y, h, ease?] in
  * the capture's CSS px; pick y and h in the gaps between rows (scratchpad tools/rows.py measures them). The scale
  * never changes: a new key only grows or shrinks the window and slides the panel in it.
  */
-export const PANEL = { x: 905, w: 510, card: 860 };
+export const PANEL = { x: 905, w: 510, card: 1020 };
 export function panelKeys(keys: readonly (readonly [number, number, number, EaseLike?])[], x: number, cy = 470) {
   const k = PANEL.card / PANEL.w;
   const view: ViewKey[] = keys.map(([t, y, h, e]) => (e ? [t, [PANEL.x, y, PANEL.w, h], e] : [t, [PANEL.x, y, PANEL.w, h]]) as ViewKey);
@@ -79,14 +80,14 @@ export function regionKeys(keys: readonly (readonly [number, Rect, EaseLike?])[]
 }
 
 /** the window's left edge for a panel on the right of the frame, and on the left */
-export const RIGHT_X = 1000;
-export const LEFT_X = 60;
+export const RIGHT_X = 850;
+export const LEFT_X = 50;
 
 /** When a caption that starts at `at` has gone (its hold plus a breath). */
 export const capEnd = (id: string, at: number) => at + holdFor(id) + 0.2;
 
-/** relate.2's end: the first feature line waits for it. */
-export const relateEnd = () => capEnd('relate.2', T.relate.cap2);
+/** relate.2's end (its hold, no breath after it: the first question slams in on the next eighth). */
+export const relateEnd = () => T.relate.cap2 + holdFor('relate.2');
 
 /** Where the feature captions stand: lower left, on the shade. */
-export const CAP = { x: 120, y: 916 };
+export const CAP = { x: 110, y: 902 };

@@ -106,12 +106,13 @@ sync(40.6, 'hairline', 'Hairlines run from both agents into the graph');
 sync(41.05, 'hairline', 'Both agents join the Project: one graph');
 node('file', 41.2, 'checkout.ts', 'File', { size: 5, shape: 'ring', keep: true, side: 'right', labelAt: 43.3 });
 node('w', 41.4, 'Show discount codes in the mobile checkout', 'WorkItem', { size: 4, labelAt: 64.55, lit: dimUntil(64.5), side: 'left' });
-node('dsc', 41.45, 'discount.ts', 'File', { shape: 'ring', labelAt: 54.3, lit: dimUntil(54.2), side: 'right' });
+// below: at the larger labels (11 Dec) a label on its right ran into the Symbol's kind beside it
+node('dsc', 41.45, 'discount.ts', 'File', { shape: 'ring', labelAt: 54.3, lit: dimUntil(54.2), side: 'below' });
 node('v1', 41.5, 'v1.ts', 'File', { shape: 'ring', labelAt: 46.2, lit: dimUntil(46.1), side: 'right' });
 edge('s3', 'w', 41.45, { dur: 0.35, bend: -0.12 });
 edge('w', 'project', 41.6, { dur: 0.45, bend: 0.12 });
 edge('file', 'dsc', 41.55, { dur: 0.35, label: 'imports', bend: 0.14 });
-edge('v1', 'file', 41.6, { dur: 0.4, label: 'imports', bend: -0.12 });
+edge('v1', 'file', 41.6, { dur: 0.4, label: 'imports', bend: -0.2 });
 sync(41.2, 'build', 'checkout.ts and its neighbours bloom round the Project');
 
 // ── memory (44 to 54): the website's path, drawn in its order; a fresh Codex chat reaches it from the file ─────
@@ -180,7 +181,8 @@ ping('q', 54.6, { reach: 8 });
 sync(54.0, 'build', 'Codebase bloom starts from checkout.ts (nodes fly out on the half beats)');
 sync(54.6, 'impact', 'discountFor: this function');
 edge('dsc', 'q', 54.5, { dur: 0.3, label: 'declares', bend: -0.1 });
-edge('file', 'h', 54.65, { dur: 0.35, label: 'declares', bend: 0.1 });
+// no label: discount.ts's own, now under its ring, stands where this edge's 'declares' did (the edge above keeps the word)
+edge('file', 'h', 54.65, { dur: 0.35, bend: 0.1 });
 edge('ad', 'q', 55.0, { dur: 0.35, label: 'calls', bend: 0.1 });
 edge('h', 'ad', 55.15, { dur: 0.3, label: 'references', bend: 0.1 });
 edge('rt', 'h', 55.3, { dur: 0.35, label: 'calls', bend: -0.1 });
@@ -223,7 +225,7 @@ const into = (id: string, at: number): readonly Key<[number, number]>[] => [
 ];
 // the two open items let go of their names as they gather: moving together, the names ran over each other (67.2 s)
 node('td1', 64.9, 'Show the discount line on the mobile receipt', 'Outstanding work', { size: 3, side: 'below', move: into('td1', Hn.gather), out: Hn.gather + 0.42, labelOut: Hn.gather - 0.1 });
-node('td2', 65.15, 'Cover the v1 discount in a test', 'Outstanding work', { size: 3, side: 'below', move: into('td2', Hn.gather + 0.1), out: Hn.gather + 0.52, labelOut: Hn.gather - 0.1 });
+node('td2', 65.15, 'Cover the v1 discount in a test', 'Outstanding work', { size: 3, side: 'right', move: into('td2', Hn.gather + 0.1), out: Hn.gather + 0.52, labelOut: Hn.gather - 0.1 });
 node('chk', 65.4, 'test succeeded · exit 0', 'Verification evidence', { size: 3, side: 'right' });
 edge('w', 'td1', 64.85, { dur: 0.3, bend: 0.1, out: Hn.gather });
 edge('w', 'td2', 65.1, { dur: 0.3, bend: -0.1, out: Hn.gather });
@@ -494,7 +496,7 @@ export function buildWorld(g: Graph) {
   g.focus = focus;
   g.labelZoom = 0.64;
   // labels at 1.25: a 20 px label reads 25 px at 1080p, about 12 px on a phone or in a Devpost embed
-  g.labelScale = 1.25;
+  g.labelScale = 1.42; // 11 Dec: labels a step larger (a node's name 28 px, its kind 23 px), so a phone reads them
   return g;
 }
 

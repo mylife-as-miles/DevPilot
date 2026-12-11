@@ -16,24 +16,25 @@
 /* a veil canvas over a whole section: the dither dissolve between paper and ink */
 .s-veil { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; image-rendering: pixelated; }
 
-/* captions: the story's voice, bold and small for its frame, readable on a phone (46 px at 1080p) */
-.cap.scap { font-size: 46px; font-weight: 620; letter-spacing: -0.024em; color: var(--ivory); }
+/* captions: the story's voice, bold, readable on a phone (11 Dec: a step larger everywhere after a viewer found text
+   hard to read) */
+.cap.scap { font-size: 56px; font-weight: 640; letter-spacing: -0.028em; color: var(--ivory); }
 .cap.scap.paper { color: var(--paper-ink); }
 .cap.scap.soft { color: var(--ivory-2); }
 .cap.scap.name { font-size: 132px; font-weight: 640; letter-spacing: -0.045em; line-height: 1; }
-.cap.scap.line { font-size: 46px; font-weight: 560; color: var(--ivory-2); }
-.cap.scap.url { font-size: 40px; font-weight: 560; letter-spacing: -0.015em; }
-.cap.scap.free { font-size: 34px; font-weight: 520; letter-spacing: -0.014em; color: var(--ivory-2); }
+.cap.scap.line { font-size: 58px; font-weight: 580; color: var(--ivory); letter-spacing: -0.028em; }
+.cap.scap.url { font-size: 46px; font-weight: 580; letter-spacing: -0.015em; }
+.cap.scap.free { font-size: 40px; font-weight: 540; letter-spacing: -0.014em; color: var(--ivory-2); }
 /* the notice as fine print: small, ivory at 60%, two lines at most */
 .s-under.fine-under { height: 300px; background: linear-gradient(to top, rgb(12 12 14 / 0.86) 0%, rgb(12 12 14 / 0.7) 40%, rgb(12 12 14 / 0) 100%); }
-.cap.scap.fine { font-size: 24px; font-weight: 480; letter-spacing: -0.004em; color: var(--ivory); opacity: 0.6; white-space: normal; width: 1340px; text-align: center; line-height: 1.4; }
+.cap.scap.fine { font-size: 28px; font-weight: 500; letter-spacing: -0.004em; color: var(--ivory); opacity: 0.8; white-space: normal; width: 1600px; text-align: center; line-height: 1.4; }
 /* the running caption outside the Relate part: the Relate captions' size and place (relate.css .rcap) */
-.cap.scap.run { font-size: 40px; font-weight: 620; letter-spacing: -0.022em; }
+.cap.scap.run { font-size: 58px; font-weight: 640; letter-spacing: -0.03em; }
 /* the montage: a feature's name above its window's left edge */
-.cap.scap.tag { font-size: 36px; font-weight: 600; letter-spacing: -0.02em; }
+.cap.scap.tag { font-size: 44px; font-weight: 620; letter-spacing: -0.024em; }
 /* the montage: a chapter's title at the top, a feature's name under its window (two lines at most) */
-.cap.scap.head { font-size: 46px; font-weight: 620; letter-spacing: -0.026em; }
-.cap.scap.lane { font-size: 36px; font-weight: 600; letter-spacing: -0.02em; white-space: normal; width: 540px; text-align: center; line-height: 1.16; }
+.cap.scap.head { font-size: 56px; font-weight: 620; letter-spacing: -0.026em; }
+.cap.scap.lane { font-size: 42px; font-weight: 600; letter-spacing: -0.02em; white-space: normal; width: 540px; text-align: center; line-height: 1.16; }
 .cap .w { will-change: auto; }
 
 /* the graph on paper */
@@ -41,10 +42,10 @@
 .gsq { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; transform-origin: 12px 12px; }
 .gsq i { position: absolute; width: 5px; height: 5px; background: var(--paper-ink); }
 .gnode.ink .gsq i { background: var(--ivory); }
-.glabel { position: absolute; font-weight: 500; font-size: 21px; line-height: 26px; letter-spacing: -0.01em; white-space: nowrap; color: var(--paper-ink); }
+.glabel { position: absolute; font-weight: 520; font-size: 26px; line-height: 32px; letter-spacing: -0.01em; white-space: nowrap; color: var(--paper-ink); }
 .glabel .k { color: var(--paper-mute); margin-right: 9px; }
-.glabel.right { left: 28px; top: -13px; }
-.glabel.left { right: 28px; top: -13px; }
+.glabel.right { left: 28px; top: -16px; }
+.glabel.left { right: 28px; top: -16px; }
 .glabel.above { left: -12px; bottom: 24px; }
 .glabel.below { left: -12px; top: 24px; }
 .gdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 10px; vertical-align: 1px; }
@@ -61,7 +62,7 @@
   box-shadow: var(--shadow-window), 0 0 0 1px var(--rim); }
 .s-win .clip { left: 0; top: 0; }
 .s-win .s-wveil { position: absolute; inset: 0; background: var(--shell); }
-.s-under { position: absolute; left: 0; right: 0; bottom: 0; height: 380px; background: linear-gradient(to top, rgb(12 12 14 / 0.92) 0%, rgb(12 12 14 / 0.62) 45%, rgb(12 12 14 / 0) 100%); }
+.s-under { position: absolute; left: 0; right: 0; bottom: 0; height: 420px; background: linear-gradient(to top, rgb(12 12 14 / 0.95) 0%, rgb(12 12 14 / 0.82) 42%, rgb(12 12 14 / 0) 100%); }
 
 /* the montage: a window per feature; a light capture gets a little ink over it (.m-dim) */
 .m-card { position: absolute; left: 0; top: 0; overflow: hidden; border-radius: var(--r-xl); background: var(--shell);

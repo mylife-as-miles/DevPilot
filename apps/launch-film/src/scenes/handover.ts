@@ -69,7 +69,7 @@ export function build(s: SceneCtx) {
   sync(CONTINUE_AT, 'cut', "Hard cut: Codex continues in the same chat; its reply picks up from Claude Code's checkpoint");
 
   const at1 = s.t0 + 0.15;
-  const c1 = relateCaption(s, 'handover.1', { ...CAP, at: at1 });
+  const c1 = relateCaption(s, 'handover.1', { ...CAP, at: at1, slam: true });
   const at2 = Math.max(Hn.gather - 0.1, c1.out + 0.1);
   // held over the checkpoint and the preview, which show what it names, until the switch
   const c2 = relateCaption(s, 'handover.2', { ...CAP, at: at2, out: Math.max(capEnd('handover.2', at2), CONTINUE_AT - 0.1) });
