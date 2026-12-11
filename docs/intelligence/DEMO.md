@@ -2,7 +2,7 @@
 
 ## Deterministic replay
 
-From the repository root, install dependencies and check persistence, open the included snapshot, and replay it with a fresh store.
+This replay runs scripted Claude Code and Codex sessions with real Relate storage. It requires Git, Node.js 24, and pnpm 11. No provider accounts, API keys, or provider CLIs are needed.
 
 ```sh
 pnpm install --frozen-lockfile
