@@ -7,7 +7,7 @@ of decisions, code, handovers and past failures, built with Relate by Neo4j.
 - Code: https://github.com/mylife-as-miles/DevPilot (public, MIT)
 - Preview builds: https://github.com/mylife-as-miles/DevPilot/releases/tag/v0.2.72-preview.1 (Windows x64 installer
   and portable, Linux x64 AppImage; a preview, not a stable release, and the Windows installer is unsigned)
-- Video: (YouTube link), Devpilot's launch video, which is also this demo
+- [82-second judging walkthrough](https://raw.githubusercontent.com/mylife-as-miles/DevPilot/main/docs/intelligence/DevPilot-Relate-demo.mp4)
 
 > Sources for this draft are in `apps/launch-film/design/FACTS.md`.
 
@@ -61,6 +61,16 @@ repository), lanes, the triage deck, before and after, review comments, spare qu
 accounts with their limits in view, "Check with Codex" reviews, sub-agents across agents, tracked work, queued or
 steered messages, while you were away, stop all chats, pull requests with their checks, a browser and a terminal
 beside the chat, customize the look, and an Android app as a phone remote. Give your agents one calm place.
+
+## Run and inspect the graph
+
+Use Git, Node.js 24 and pnpm 11. Clone the repository, run `pnpm install --frozen-lockfile`, then run `pnpm intelligence:demo --inspect` from the project root. The inspector opens the included checkout graph read-only and prints the Cypher result. Run `pnpm intelligence:demo --keep-store` to create a fresh store with controlled Claude Code and Codex sessions.
+
+- **Relate mode:** Directory.
+- **Persistent store:** `docs/intelligence/sample-store/`.
+- **Why:** A local directory persists across agent sessions and process restarts. Each enabled project has its own embedded store, so agents can share project context without a database server.
+
+[Setup and expected output](https://github.com/mylife-as-miles/DevPilot#setup-and-run)
 
 ## How we built it
 
@@ -151,10 +161,7 @@ git, vitest, playwright, capacitor
 
 ## About the video
 
-Agent turns are scripted (Devpilot's Demo agent and stand-ins for Claude Code and Codex). Projects and accounts are
-samples. The Relate stores and searches are real, made through the app's own methods. No signed-in agent was used.
-The video is Devpilot's launch film and never mentions the hackathon; Relate is its main highlight, with the most
-time.
+The walkthrough shows the controlled checkout replay, its terminal output, and a Cypher query against the persisted Relate directory. Claude Code and Codex sessions are scripted fixtures. The database, graph traversal, and reported query results are real.
 
 Devpilot is an independent project and is not affiliated with or endorsed by Anthropic or OpenAI. Claude and
 Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.
