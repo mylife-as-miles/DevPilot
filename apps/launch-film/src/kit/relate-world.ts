@@ -413,10 +413,12 @@ const CAM: CamKey[] = [
   [42.65, [0, 30, 0.3, 0, -70], 'settle'],
   [43.3, [-40, 0, 0.32, 0, -70]],
   [44.0, [-350, -100, 1.0, 0, 10], 'inOutCubic'],
-  // memory: the path, right to left; room for the capture on the right
+  // memory: the path, right to left; room for the capture on the right (the window is 1020 px wide from 11 Dec and
+  // starts at 850: the graph stands 90 px further in, so the source session's name clears the frame's left margin and
+  // the Claude Code mark stands whole at the left, not cut by the frame's edge)
   [46.0, [-345, -100, 1.02, 0, 10]],
-  [46.65, [-470, -66, 0.68, -470, 30], 'settle'],
-  [48.3, [-465, -66, 0.69, -470, 30]],
+  [46.65, [-470, -66, 0.68, -380, 30], 'settle'],
+  [48.3, [-465, -66, 0.69, -380, 30]],
   // the restart, then wide: the fresh Codex chat, the file and the path in one view
   [49.25, [160, -20, 0.74, 0, 70], 'inOutCubic'],
   [50.5, [165, -20, 0.745, 0, 70]],
@@ -430,12 +432,12 @@ const CAM: CamKey[] = [
   // codebase: whip to the code round the file
   [54.25, [600, -105, 0.95, -40, 30], 'inOutCubic'],
   [57.0, [620, -110, 0.98, -40, 30]],
-  [57.9, [640, -140, 0.8, -520, 40], 'settle'],
-  [59.7, [650, -140, 0.82, -520, 40]],
+  [57.9, [640, -140, 0.8, -550, 40], 'settle'],
+  [59.7, [650, -140, 0.82, -550, 40]],
   [60.3, [640, -130, 0.95, -60, 30], 'settle'],
   [61.4, [650, -130, 0.98, -60, 30]],
-  [61.95, [650, -150, 0.8, -520, 40], 'settle'],
-  [63.6, [660, -150, 0.82, -520, 40]],
+  [61.95, [650, -150, 0.8, -550, 40], 'settle'],
+  [63.6, [660, -150, 0.82, -550, 40]],
   // handover: whip to the lower left, pulled out enough that the Claude Code mark and its name stand clear of the
   // corner (at 0.9 the mark stood at 208, 75 and its name faded at the margin: both judges of the fourth round)
   [64.25, [-540, 448, 0.8, -140, -60], 'inOutCubic'],
@@ -450,8 +452,9 @@ const CAM: CamKey[] = [
   // failures: whip to the lower right
   [74.25, [740, 400, 1.0, -120, -60], 'inOutCubic'],
   [77.3, [750, 410, 1.04, -120, -60]],
-  [78.0, [740, 470, 0.95, -400, -60], 'settle'],
-  [79.9, [750, 470, 0.97, -400, -60]],
+  // beside the wider window: a little further out and in, so the episode's and the attempt's names clear the left margin and the Codex chat's node stands clear of the window
+  [78.0, [740, 470, 0.83, -367, -60], 'settle'],
+  [79.9, [748, 470, 0.845, -365, -60]],
   // the later chat on the left: what fixed it reaches it before it repeats the work
   [80.7, [-200, 520, 0.7, 0, 0], 'inOutCubic'],
   [82.2, [-210, 520, 0.71, 0, 0]],

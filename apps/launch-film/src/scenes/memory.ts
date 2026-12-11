@@ -26,15 +26,16 @@ const M = T.memory;
 /**
  * The cards show the panel across its whole width (`panelKeys`): the save opens on the list and settles on the decision
  * as it arrives; the decision's evidence. The save plays at half speed from 1.4 s: the decision lands at 46.97 and the
- * window leaves before the second memory (2.2 s) pushes it down. What Codex did with what it received is its own
+ * window leaves before the second memory (2.2 s) pushes it down. The save and the evidence stand high in the frame
+ * (centred on 290 and 372), so the task's name under them, part of the path, is not covered by the wider window. What Codex did with what it received is its own
  * chat (`regionKeys`): its title, the person's message and its answer at one scale, then the answer alone, "as the
  * project decision says" (both judges of the second round asked to see an agent use what Relate returned, not only a
  * caption saying so).
  */
 const SAVE_OUT = M.save + 1.6;
-const SAVE = panelKeys([[M.save, 395, 200], [M.save + 0.75, 462, 140, 'settle']], RIGHT_X, 400);
+const SAVE = panelKeys([[M.save, 395, 200], [M.save + 0.75, 462, 140, 'settle']], RIGHT_X, 290);
 const DELIVERED = regionKeys([[M.card2, [300, 12, 580, 288]], [M.card2 + 0.6, [300, 12, 580, 288]], [M.card2 + 1.05, [306, 192, 568, 104], 'settle']], LEFT_X, 500);
-const DETAIL = panelKeys([[M.inspect, 580, 300], [M.inspect + 0.7, 724, 158, 'settle']], RIGHT_X);
+const DETAIL = panelKeys([[M.inspect, 580, 300], [M.inspect + 0.7, 724, 158, 'settle']], RIGHT_X, 372);
 
 export function build(s: SceneCtx) {
   const { film } = s;
