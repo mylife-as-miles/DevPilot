@@ -18,7 +18,7 @@ import { fillIcons } from './icons';
 import { buildIntro, clearFilm, INTRO_DUR, quickReveal } from './intro';
 import { initSound } from './sound';
 import { lazyScenes } from './paint';
-import { applyRelease, BUILT_WITH, detectOS, latestRelease, OS_ICON, OS_LABEL, type Release } from './release';
+import { applyRelease, BUILT_WITH, detectOS, isMobileBrowser, latestRelease, OS_ICON, OS_LABEL, type Release } from './release';
 import { initCards, initChangelog, initDownload, initFaq, initSetup } from './sections';
 import { initTour } from './tour';
 import { ICONS } from './icons';
@@ -31,6 +31,7 @@ declare global {
 
 const q = new URLSearchParams(location.search);
 const filmMode = q.has('film');
+const mobile = isMobileBrowser();
 const os = detectOS();
 let release: Release = BUILT_WITH;
 
@@ -73,40 +74,46 @@ if (!filmMode)
 // ── the hero ──
 const hero = document.querySelector<HTMLElement>('.hero')!;
 const root = document.documentElement;
-const wantsFilm = filmMode || (location.hash !== '#project-memory' && !reducedMotion() && (q.has('intro') || !sessionStorage.getItem('dp-intro')) && !q.has('nointro'));
+const wantsFilm = root.hasAttribute('data-intro');
+const title = hero.querySelector<HTMLElement>('[data-film="h1a"]')!;
+
+const revealPage = () => {
+  clearFilm();
+  root.removeAttribute('data-intro');
+  document.body.removeAttribute('data-intro');
+  hero.dataset.stage = 'done';
+  hero.querySelector('.intro')!.replaceChildren();
+  floatUpdate();
+};
 
 const start = () => {
+  // Once CSS has revealed the landing page, leave it visible and preserve the scroll position.
+  const playIntro = filmMode || (wantsFilm && scrollY <= 1 && !location.hash && getComputedStyle(title).opacity === '0');
   const art = heroArt(hero);
   const done = () => {
     art.settle();
-    clearFilm();
-    root.removeAttribute('data-intro');
-    document.body.removeAttribute('data-intro');
-    hero.querySelector('.intro')!.replaceChildren();
+    revealPage();
     heroParallax(hero);
     // the layers are painted in quiet moments, then fade in over the still picture
-    heroLive(hero);
-    floatUpdate();
+    void heroLive(hero).catch((error) => console.warn('Hero motion unavailable', error));
     if (!filmMode) showToast();
   };
 
-  if (!wantsFilm) {
+  if (!playIntro) {
     root.removeAttribute('data-intro');
-    if (reducedMotion()) return done();
+    if (mobile || wantsFilm || reducedMotion()) return done();
     hero.dataset.stage = 'film';
     art.colourAt(0);
     quickReveal(art, done);
     return;
   }
 
-  window.scrollTo(0, 0);
-  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   hero.dataset.stage = 'film';
-  document.body.setAttribute('data-intro', '');
   let film: ReturnType<typeof buildIntro>;
   const skip = () => film.finish(420);
   film = buildIntro(hero, art, skip);
   film.renderAt(0);
+  document.body.setAttribute('data-intro', '');
   root.removeAttribute('data-intro');
 
   if (filmMode) {
@@ -116,9 +123,9 @@ const start = () => {
     return;
   }
   const end = () => {
-    sessionStorage.setItem('dp-intro', '1');
     for (const [ev, fn] of listeners) window.removeEventListener(ev, fn);
     done();
+    try { sessionStorage.setItem('dp-intro', '1'); } catch { /* page remains usable without storage */ }
   };
   const hurry = () => film.isPlaying && film.finish(420);
   const onKey = (e: Event) => {
@@ -134,6 +141,19 @@ const start = () => {
   film.play({ onEnd: end });
 };
 
-// paint after the fonts are in, so every placement the film measures is final
-const fontsReady = document.fonts?.ready ?? Promise.resolve();
-Promise.race([fontsReady, new Promise((r) => setTimeout(r, 1500))]).then(() => requestAnimationFrame(start));
+const startWhenReady = () => requestAnimationFrame(() => {
+  try {
+    start();
+  } catch (error) {
+    revealPage();
+    console.warn('Intro unavailable', error);
+  }
+});
+
+// Placements use the loaded fonts where possible, with a shorter deadline on phones.
+if (wantsFilm) {
+  const fontsReady = document.fonts?.ready ?? Promise.resolve();
+  Promise.race([fontsReady, new Promise((resolve) => setTimeout(resolve, mobile && !filmMode ? 350 : 1500))]).then(startWhenReady);
+} else {
+  startWhenReady();
+}

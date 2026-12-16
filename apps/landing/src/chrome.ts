@@ -80,6 +80,8 @@ export function initToast(r: Release) {
     <button class="toast-x" type="button" aria-label="Dismiss"><span class="i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
     <span class="toast-bar"><i></i></span>`;
   const items = [...el.querySelectorAll<HTMLElement>('.toast-msg')];
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem('dp-toast') === 'off'; } catch { /* use this visit's state */ }
   let k = 0;
   let timer = 0;
   const ms = 5200;
@@ -98,12 +100,13 @@ export function initToast(r: Release) {
     timer = window.setInterval(roll, ms);
   };
   el.querySelector('.toast-x')!.addEventListener('click', () => {
+    dismissed = true;
     el.removeAttribute('data-on');
     clearInterval(timer);
-    sessionStorage.setItem('dp-toast', 'off');
+    try { sessionStorage.setItem('dp-toast', 'off'); } catch { /* use this visit's state */ }
   });
   return () => {
-    if (sessionStorage.getItem('dp-toast') !== 'off') setTimeout(show, 600);
+    if (!dismissed) setTimeout(show, 600);
   };
 }
 

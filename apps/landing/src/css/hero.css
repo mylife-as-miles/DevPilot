@@ -767,19 +767,44 @@
   }
 }
 
-/* before the film's first frame: nothing of what it builds is on screen */
+/* Show the app mark until the first frame. A slow or missing script leaves the page usable. */
+html[data-intro] {
+  --intro-grace: 1600ms;
+}
+@media (hover: none) and (pointer: coarse) {
+  html[data-intro] {
+    --intro-grace: 800ms;
+  }
+}
+html[data-intro] .hero::before {
+  content: '';
+  position: absolute;
+  top: min(50%, 46svh);
+  left: 50%;
+  width: 48px;
+  height: 48px;
+  transform: translate(-50%, -50%);
+  background: url('/favicon.svg') center / contain no-repeat;
+  pointer-events: none;
+  animation: intro-mark-out 250ms ease var(--intro-grace) forwards;
+}
 html[data-intro] .hero [data-film],
 html[data-intro] .nav,
 html[data-intro] .hero-paint {
   opacity: 0;
-  animation: intro-fallback 0.6s ease 5s forwards;
+  animation: intro-fallback 250ms ease var(--intro-grace) forwards;
 }
 .hero[data-stage='film'] .hero-bg {
   background: var(--paper);
 }
 html[data-intro] .hero-bg {
   background: #0c0c0e;
-  animation: intro-paper 0.6s ease 5s forwards;
+  animation: intro-paper 250ms ease var(--intro-grace) forwards;
+}
+@keyframes intro-mark-out {
+  to {
+    opacity: 0;
+  }
 }
 @keyframes intro-paper {
   to {

@@ -12,13 +12,12 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script>
       // Before the first paint: hide what the intro film will build, so it never shows twice.
-      try {
-        var q = location.search;
-        var film = /[?&]film\b/.test(q);
-        var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (film || (!calm && location.hash !== '#project-memory' && !/[?&]nointro\b/.test(q) && (/[?&]intro\b/.test(q) || !sessionStorage.getItem('dp-intro'))))
-          document.documentElement.setAttribute('data-intro', '');
-      } catch (e) {}
+      const introQuery = new URLSearchParams(location.search);
+      let introSeen = false;
+      try { introSeen = sessionStorage.getItem('dp-intro') === '1'; } catch {}
+      if (introQuery.has('film') || (!matchMedia('(prefers-reduced-motion: reduce)').matches && !location.hash && !introQuery.has('nointro') && (introQuery.has('intro') || !introSeen))) {
+        document.documentElement.setAttribute('data-intro', '');
+      }
     </script>
   </head>
   <body>

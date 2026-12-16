@@ -36,11 +36,24 @@ export const BUILT_WITH: Release = {
 
 export type OS = 'win' | 'mac' | 'linux';
 
+function clientPlatform() {
+  return (navigator as Navigator & { userAgentData?: { mobile?: boolean; platform?: string } }).userAgentData;
+}
+
+export function isMobileBrowser() {
+  const hints = clientPlatform();
+  // Desktop site mode on Android and iPad can report Linux or macOS instead.
+  return hints?.mobile === true || /android|ios/i.test(hints?.platform ?? '') ||
+    /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 0 && matchMedia('(hover: none) and (pointer: coarse)').matches);
+}
+
 export function detectOS(): OS {
+  if (isMobileBrowser()) return 'win';
   const ua = navigator.userAgent;
-  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ?? navigator.platform ?? '';
+  const platform = clientPlatform()?.platform || navigator.platform || '';
   if (/mac/i.test(platform) || /Macintosh|Mac OS X/.test(ua)) return 'mac';
-  if (/linux|x11/i.test(platform) && !/android/i.test(ua)) return 'linux';
+  if (/linux|x11/i.test(platform) || /X11.*Linux/i.test(ua)) return 'linux';
   return 'win';
 }
 
