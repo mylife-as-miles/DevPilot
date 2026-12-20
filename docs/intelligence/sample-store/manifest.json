@@ -1,0 +1,1072 @@
+{
+  "format_version": 5,
+  "next_node_id": 49,
+  "next_rel_id": 66,
+  "checkpoint_lsn": 44,
+  "commit_ts": 44,
+  "node_parts": [
+    {
+      "path": "nodes/0-262144-2d1bc8d92e7bee71f73436e52024b2d0.parquet",
+      "id_lo": 0,
+      "id_hi": 262144,
+      "rows": 49,
+      "bytes": 4602
+    }
+  ],
+  "rel_parts": [
+    {
+      "path": "relationships/0-262144-512309e03e04d9867f12c4b22da552da.parquet",
+      "id_lo": 0,
+      "id_hi": 262144,
+      "rows": 66,
+      "bytes": 2119
+    }
+  ],
+  "bytes_per_node": 98.7903117913832,
+  "bytes_per_rel": 36.75809090909091,
+  "codec": "parquet",
+  "indexes": [
+    {
+      "name": "failure_episode_scope",
+      "label": "FailureEpisode",
+      "property": "scope"
+    },
+    {
+      "name": "failure_observation_check",
+      "label": "FailureObservation",
+      "property": "check"
+    },
+    {
+      "name": "failure_observation_item",
+      "label": "FailureObservation",
+      "property": "itemId"
+    },
+    {
+      "name": "intelligence_agent",
+      "label": "Agent",
+      "property": "id#RANGE#intelligence_agent"
+    },
+    {
+      "name": "intelligence_checkpointevidence",
+      "label": "CheckpointEvidence",
+      "property": "id#RANGE#intelligence_checkpointevidence"
+    },
+    {
+      "name": "intelligence_codechange",
+      "label": "CodeChange",
+      "property": "id#RANGE#intelligence_codechange"
+    },
+    {
+      "name": "intelligence_codefile",
+      "label": "CodeFile",
+      "property": "id#RANGE#intelligence_codefile"
+    },
+    {
+      "name": "intelligence_codehistoryview",
+      "label": "CodeHistoryView",
+      "property": "id#RANGE#intelligence_codehistoryview"
+    },
+    {
+      "name": "intelligence_codeindex",
+      "label": "CodeIndex",
+      "property": "id#RANGE#intelligence_codeindex"
+    },
+    {
+      "name": "intelligence_codesymbol",
+      "label": "CodeSymbol",
+      "property": "id#RANGE#intelligence_codesymbol"
+    },
+    {
+      "name": "intelligence_commit",
+      "label": "Commit",
+      "property": "id#RANGE#intelligence_commit"
+    },
+    {
+      "name": "intelligence_evidence",
+      "label": "Evidence",
+      "property": "id#RANGE#intelligence_evidence"
+    },
+    {
+      "name": "intelligence_failureepisode",
+      "label": "FailureEpisode",
+      "property": "id#RANGE#intelligence_failureepisode"
+    },
+    {
+      "name": "intelligence_failurefence",
+      "label": "FailureFence",
+      "property": "id#RANGE#intelligence_failurefence"
+    },
+    {
+      "name": "intelligence_failureobservation",
+      "label": "FailureObservation",
+      "property": "id#RANGE#intelligence_failureobservation"
+    },
+    {
+      "name": "intelligence_failureretired",
+      "label": "FailureRetired",
+      "property": "id#RANGE#intelligence_failureretired"
+    },
+    {
+      "name": "intelligence_failuresignature",
+      "label": "FailureSignature",
+      "property": "id#RANGE#intelligence_failuresignature"
+    },
+    {
+      "name": "intelligence_file",
+      "label": "File",
+      "property": "id#RANGE#intelligence_file"
+    },
+    {
+      "name": "intelligence_forgotten",
+      "label": "Forgotten",
+      "property": "id#RANGE#intelligence_forgotten"
+    },
+    {
+      "name": "intelligence_handover",
+      "label": "Handover",
+      "property": "id#RANGE#intelligence_handover"
+    },
+    {
+      "name": "intelligence_handovercheckpoint",
+      "label": "HandoverCheckpoint",
+      "property": "id#RANGE#intelligence_handovercheckpoint"
+    },
+    {
+      "name": "intelligence_handoversession",
+      "label": "HandoverSession",
+      "property": "id#RANGE#intelligence_handoversession"
+    },
+    {
+      "name": "intelligence_memory",
+      "label": "Memory",
+      "property": "id#RANGE#intelligence_memory"
+    },
+    {
+      "name": "intelligence_project",
+      "label": "Project",
+      "property": "id#RANGE#intelligence_project"
+    },
+    {
+      "name": "intelligence_resolutionattempt",
+      "label": "ResolutionAttempt",
+      "property": "id#RANGE#intelligence_resolutionattempt"
+    },
+    {
+      "name": "intelligence_schema",
+      "label": "Schema",
+      "property": "id#RANGE#intelligence_schema"
+    },
+    {
+      "name": "intelligence_semanticartifact",
+      "label": "SemanticArtifact",
+      "property": "id#RANGE#intelligence_semanticartifact"
+    },
+    {
+      "name": "intelligence_semanticentry",
+      "label": "SemanticEntry",
+      "property": "id#RANGE#intelligence_semanticentry"
+    },
+    {
+      "name": "intelligence_semanticgeneration",
+      "label": "SemanticGeneration",
+      "property": "id#RANGE#intelligence_semanticgeneration"
+    },
+    {
+      "name": "intelligence_semanticidentity",
+      "label": "SemanticIdentity",
+      "property": "id#RANGE#intelligence_semanticidentity"
+    },
+    {
+      "name": "intelligence_semanticview",
+      "label": "SemanticView",
+      "property": "id#RANGE#intelligence_semanticview"
+    },
+    {
+      "name": "intelligence_session",
+      "label": "Session",
+      "property": "id#RANGE#intelligence_session"
+    },
+    {
+      "name": "intelligence_task",
+      "label": "Task",
+      "property": "id#RANGE#intelligence_task"
+    },
+    {
+      "name": "intelligence_term",
+      "label": "Term",
+      "property": "id#RANGE#intelligence_term"
+    },
+    {
+      "name": "intelligence_workitem",
+      "label": "WorkItem",
+      "property": "id#RANGE#intelligence_workitem"
+    },
+    {
+      "name": "intelligence_workitemrevision",
+      "label": "WorkItemRevision",
+      "property": "id#RANGE#intelligence_workitemrevision"
+    },
+    {
+      "name": "memory_file_basename",
+      "label": "File",
+      "property": "basename"
+    },
+    {
+      "name": "memory_lifecycle",
+      "label": "Memory",
+      "property": "lifecycle"
+    },
+    {
+      "name": "memory_updated",
+      "label": "Memory",
+      "property": "updatedAt"
+    },
+    {
+      "name": "semantic_import_target",
+      "label": "SemanticImport",
+      "property": "target"
+    }
+  ],
+  "constraints": [
+    {
+      "name": "intelligence_agent",
+      "relationship": false,
+      "label": "Agent",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_checkpointevidence",
+      "relationship": false,
+      "label": "CheckpointEvidence",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_codechange",
+      "relationship": false,
+      "label": "CodeChange",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_codefile",
+      "relationship": false,
+      "label": "CodeFile",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_codehistoryview",
+      "relationship": false,
+      "label": "CodeHistoryView",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_codeindex",
+      "relationship": false,
+      "label": "CodeIndex",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_codesymbol",
+      "relationship": false,
+      "label": "CodeSymbol",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_commit",
+      "relationship": false,
+      "label": "Commit",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_evidence",
+      "relationship": false,
+      "label": "Evidence",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_failureepisode",
+      "relationship": false,
+      "label": "FailureEpisode",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_failurefence",
+      "relationship": false,
+      "label": "FailureFence",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_failureobservation",
+      "relationship": false,
+      "label": "FailureObservation",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_failureretired",
+      "relationship": false,
+      "label": "FailureRetired",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_failuresignature",
+      "relationship": false,
+      "label": "FailureSignature",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_file",
+      "relationship": false,
+      "label": "File",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_forgotten",
+      "relationship": false,
+      "label": "Forgotten",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_handover",
+      "relationship": false,
+      "label": "Handover",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_handovercheckpoint",
+      "relationship": false,
+      "label": "HandoverCheckpoint",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_handoversession",
+      "relationship": false,
+      "label": "HandoverSession",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_memory",
+      "relationship": false,
+      "label": "Memory",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_project",
+      "relationship": false,
+      "label": "Project",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_resolutionattempt",
+      "relationship": false,
+      "label": "ResolutionAttempt",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_schema",
+      "relationship": false,
+      "label": "Schema",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_semanticartifact",
+      "relationship": false,
+      "label": "SemanticArtifact",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_semanticentry",
+      "relationship": false,
+      "label": "SemanticEntry",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_semanticgeneration",
+      "relationship": false,
+      "label": "SemanticGeneration",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_semanticidentity",
+      "relationship": false,
+      "label": "SemanticIdentity",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_semanticview",
+      "relationship": false,
+      "label": "SemanticView",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_session",
+      "relationship": false,
+      "label": "Session",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_task",
+      "relationship": false,
+      "label": "Task",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_term",
+      "relationship": false,
+      "label": "Term",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_workitem",
+      "relationship": false,
+      "label": "WorkItem",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "intelligence_workitemrevision",
+      "relationship": false,
+      "label": "WorkItemRevision",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    }
+  ],
+  "theater": {
+    "databases": {
+      "neo4j": [
+        25,
+        false
+      ],
+      "system": [
+        25,
+        false
+      ],
+      "system_ontologies": [
+        25,
+        false
+      ]
+    },
+    "index_details": {
+      "failure_episode_scope": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "FailureEpisode"
+        ],
+        "properties": [
+          "scope"
+        ],
+        "with_properties": []
+      },
+      "failure_observation_check": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "FailureObservation"
+        ],
+        "properties": [
+          "check"
+        ],
+        "with_properties": []
+      },
+      "failure_observation_item": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "FailureObservation"
+        ],
+        "properties": [
+          "itemId"
+        ],
+        "with_properties": []
+      },
+      "intelligence_agent": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Agent"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_checkpointevidence": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "CheckpointEvidence"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_codechange": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "CodeChange"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_codefile": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "CodeFile"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_codehistoryview": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "CodeHistoryView"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_codeindex": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "CodeIndex"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_codesymbol": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "CodeSymbol"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_commit": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Commit"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_evidence": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Evidence"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_failureepisode": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "FailureEpisode"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_failurefence": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "FailureFence"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_failureobservation": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "FailureObservation"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_failureretired": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "FailureRetired"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_failuresignature": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "FailureSignature"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_file": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "File"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_forgotten": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Forgotten"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_handover": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Handover"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_handovercheckpoint": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "HandoverCheckpoint"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_handoversession": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "HandoverSession"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_memory": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Memory"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_project": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Project"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_resolutionattempt": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "ResolutionAttempt"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_schema": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Schema"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_semanticartifact": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "SemanticArtifact"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_semanticentry": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "SemanticEntry"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_semanticgeneration": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "SemanticGeneration"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_semanticidentity": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "SemanticIdentity"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_semanticview": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "SemanticView"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_session": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Session"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_task": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Task"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_term": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Term"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_workitem": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "WorkItem"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "intelligence_workitemrevision": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "WorkItemRevision"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "memory_file_basename": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "File"
+        ],
+        "properties": [
+          "basename"
+        ],
+        "with_properties": []
+      },
+      "memory_lifecycle": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Memory"
+        ],
+        "properties": [
+          "lifecycle"
+        ],
+        "with_properties": []
+      },
+      "memory_updated": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Memory"
+        ],
+        "properties": [
+          "updatedAt"
+        ],
+        "with_properties": []
+      },
+      "semantic_import_target": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "SemanticImport"
+        ],
+        "properties": [
+          "target"
+        ],
+        "with_properties": []
+      }
+    },
+    "index_options": {
+      "failure_episode_scope": {},
+      "failure_observation_check": {},
+      "failure_observation_item": {},
+      "intelligence_agent": {},
+      "intelligence_checkpointevidence": {},
+      "intelligence_codechange": {},
+      "intelligence_codefile": {},
+      "intelligence_codehistoryview": {},
+      "intelligence_codeindex": {},
+      "intelligence_codesymbol": {},
+      "intelligence_commit": {},
+      "intelligence_evidence": {},
+      "intelligence_failureepisode": {},
+      "intelligence_failurefence": {},
+      "intelligence_failureobservation": {},
+      "intelligence_failureretired": {},
+      "intelligence_failuresignature": {},
+      "intelligence_file": {},
+      "intelligence_forgotten": {},
+      "intelligence_handover": {},
+      "intelligence_handovercheckpoint": {},
+      "intelligence_handoversession": {},
+      "intelligence_memory": {},
+      "intelligence_project": {},
+      "intelligence_resolutionattempt": {},
+      "intelligence_schema": {},
+      "intelligence_semanticartifact": {},
+      "intelligence_semanticentry": {},
+      "intelligence_semanticgeneration": {},
+      "intelligence_semanticidentity": {},
+      "intelligence_semanticview": {},
+      "intelligence_session": {},
+      "intelligence_task": {},
+      "intelligence_term": {},
+      "intelligence_workitem": {},
+      "intelligence_workitemrevision": {},
+      "memory_file_basename": {},
+      "memory_lifecycle": {},
+      "memory_updated": {},
+      "semantic_import_target": {}
+    },
+    "graph_types": {},
+    "current_graph_type": {
+      "node_types": [],
+      "edge_types": [],
+      "constraints": [],
+      "drop_constraint_names": []
+    },
+    "derived_constraints": {}
+  },
+  "query_engine": "in-memory",
+  "write_engine": "local"
+}

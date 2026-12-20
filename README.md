@@ -2,6 +2,38 @@
 
 Devpilot is a desktop app for working with coding agents. It runs the Claude Code and Codex CLIs you already have installed and signed in (and OpenCode, where you have it), and gives them one calm place to work: a conversation that shows what the agent is doing without drowning you in tool calls, answers that can hold charts and small interactive views, a side panel with your changes, files, a browser, a terminal and the agent's sub-agents, and a phone app to follow and steer your chats from anywhere. Devpilot has no model or account of its own. Your agents do the work; Devpilot shows it.
 
+## Setup and run
+
+**No-login demo for judges.** Run the checkout replay with Git, Node.js 24, and pnpm 11. It uses scripted Claude Code and Codex sessions with the real Relate database and DevPilot tool handlers. No provider accounts, API keys, or provider CLIs are needed. Tested on Linux x64.
+
+```sh
+git clone https://github.com/mylife-as-miles/DevPilot.git
+cd DevPilot
+pnpm install --frozen-lockfile
+pnpm intelligence:demo --inspect
+pnpm intelligence:demo --keep-store
+```
+
+The `--inspect` command opens the included sample read-only and prints the Cypher query and its result. The replay then creates a fresh store across three separate processes. Look for **Keep the checkout response compatible · via task · claude** in the Codex output. Copy the printed **Reopen read-only** command to inspect the graph the replay just created.
+
+[82-second demo video](https://raw.githubusercontent.com/mylife-as-miles/DevPilot/main/docs/intelligence/DevPilot-Relate-demo.mp4) · [Replay details](docs/intelligence/DEMO.md#deterministic-replay)
+
+## Use case
+
+A new coding session can miss decisions made earlier by another agent. Devpilot connects those decisions to the work that produced them. When Codex starts a checkout task, it can follow `src/checkout.ts` to the earlier task, recover Claude Code’s compatibility decision, and inspect the session that recorded it.
+
+## How it uses Relate
+
+- **Mode:** Directory, with a separate embedded Relate store for each enabled project.
+- **Why:** Decisions persist after the app and its database process exit. Keeping each project in its own local directory lets agents share context without a database server or cloud account.
+- **What connects:** A file links to the tasks that modified it. Tasks link to memories, and evidence links each memory to its source session and agent. The same graph connects code symbols, calls, and tests with handover checkpoints and recorded failures.
+
+## Where the data lives
+
+- [`docs/intelligence/sample-store/`](docs/intelligence/sample-store) contains the checkpointed Relate directory from the checkout fixture, ready to open after cloning.
+- `--keep-store` writes a separate store under `.relate-demo/checkout-*/profile/intelligence/projects/<project-id>/knowledge/` and prints its exact path.
+- Devpilot keeps your own project graph under `~/.sable/intelligence/projects/<project-id>/knowledge/` by default, or under the profile root configured through `SABLE_HOME`.
+
 ## Download DevPilot 0.2.72 Preview 1
 
 - [Windows x64 installer (.exe)](https://github.com/mylife-as-miles/DevPilot/releases/download/v0.2.72-preview.1/Devpilot-Setup-0.2.72.exe)
@@ -10,7 +42,7 @@ Devpilot is a desktop app for working with coding agents. It runs the Claude Cod
 
 This is a preview, not a stable release. The Windows installer is unsigned and has not been tested on Windows. See the [release notes and checksums](https://github.com/mylife-as-miles/DevPilot/releases/tag/v0.2.72-preview.1).
 
-![A finished turn with a chart in the answer](docs/session.png)
+![DevPilot home with the demo project and a new-session composer](docs/home.png)
 
 ## What is different
 
@@ -23,6 +55,8 @@ This is a preview, not a stable release. The Windows installer is unsigned and h
 ![A race: two models on one task, side by side, each ready to keep](docs/race.png)
 
 **The agent can answer with an interface.** Both agents get a `show_widget` tool. When a chart, a diagram, a small form or a simulation explains something better than prose, the agent draws it and it appears inline in the answer. Widgets run in a sandboxed frame with no network access and no access to Devpilot or your files. Answers also draw `mermaid` diagrams, preview `html` and `svg` code blocks, and lay out wide tables properly. Files the agent hands you show up as cards you can open.
+
+![A DevPilot answer with an interactive route latency chart](docs/session.png)
 
 ![An answer with two files handed over as cards](docs/files.png)
 
@@ -42,6 +76,8 @@ Enable **Context → Project memory** in a project session to share local knowle
 
 The project opts in before capture or retrieval. You can search by category or agent, inspect the source, confirm a fact, record a correction, archive it or delete it. Choose **Settings** within Project memory to disable capture, retrieval or the whole feature.
 
+![DevPilot Project memory showing a decision and its recorded evidence](docs/intelligence/screenshots/project-memory.png)
+
 Run `pnpm intelligence:demo` for a repeatable Claude-to-Codex and Codex-to-Claude transfer using the local project graph. [Demonstration and desktop walkthrough](docs/intelligence/DEMO.md)
 
 Open **Context → Codebase graph** to index TypeScript and JavaScript. Search declarations, follow imports and calls, trace impact to related tests, and find project memories through the same local graph. Choose a committed revision or a captured worktree overlay. [Codebase graph setup and limits](docs/intelligence/CODEBASE.md)
@@ -49,6 +85,25 @@ Open **Context → Codebase graph** to index TypeScript and JavaScript. Search d
 Enable **Context → Intelligent handover** to checkpoint an open task. A provider switch can carry the objective, observed verification, pending work and related decisions to the next agent. Devpilot records acceptance and shows unfinished transfers after restart. Run `pnpm handover:demo` to replay a Claude-to-Codex transfer using Git, the local project graph and controlled provider responses. [Handover setup and verification](docs/intelligence/HANDOVER.md)
 
 Use **Context → Engineering experience** to learn from observed test and build failures. Inspect unsuccessful attempts, later comparable verification, and historical applicability before repeating an investigation. Run `pnpm failures:demo` for the controlled recurrence workflow. [Failure learning and privacy](docs/intelligence/FAILURE-LEARNING.md)
+
+<details>
+<summary>See codebase relationships, handover, and failure evidence in DevPilot</summary>
+
+![Codebase graph with a selected TypeScript symbol](docs/intelligence/screenshots/codebase-symbol.png)
+
+![Dependency paths showing which symbols call the selected function](docs/intelligence/screenshots/dependency-paths.png)
+
+![Git history for a file in the codebase graph](docs/intelligence/screenshots/file-history.png)
+
+![Codebase graph with the working tree selected](docs/intelligence/screenshots/working-tree.png)
+
+![The Context panel showing an agent handover and its evidence](docs/intelligence/screenshots/agent-handover.png)
+
+![A preview of the context prepared for the receiving agent](docs/intelligence/screenshots/handover-preview.png)
+
+![Engineering experience showing a recorded failure and the verification evidence](docs/intelligence/screenshots/failure-evidence.png)
+
+</details>
 
 ## Everything else
 
@@ -81,7 +136,7 @@ Review comments on diffs: comment on lines in the Changes tab or an edit step, t
 
 ![Settings, Appearance](docs/appearance.png)
 
-The screenshots use sample projects and accounts to illustrate the workflows.
+The DevPilot screenshots use demo projects, sample accounts, and controlled runs of the intelligence features.
 
 ## Install
 
@@ -130,6 +185,8 @@ pnpm typecheck            # everything, the tests too
 pnpm desktop:dist         # Windows installer in release/
 pnpm desktop:dist:mac     # on a Mac: disk image and zip for this Mac's chip
 ```
+
+For the desktop UI, run `pnpm dev` and open the printed local URL. With a signed-in Claude Code or Codex session, enable **Context → Project memory** for your project. [Replay details and desktop walkthrough](docs/intelligence/DEMO.md)
 
 The Mac app can only be built on a Mac. The "macOS build" workflow (`.github/workflows/mac.yml`) builds both chips on GitHub's Macs, checks the signature and the bundled agent, starts the app once, and can attach the files to a release.
 
