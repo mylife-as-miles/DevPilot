@@ -56,6 +56,7 @@ import { KNOWLEDGE_TOOLS, knowledgeTool } from './knowledge-tool';
 import { PROFILE_DESCRIPTION, PROFILE_INPUT_SCHEMA, PROFILE_TOOL, isProfileTool, profileDynamicAnswer } from './profile-tool';
 import { TRACK_DESCRIPTION, TRACK_INPUT_SCHEMA, TRACK_TOOL, isTrackTool, trackDynamicAnswer } from './track-tool';
 import { LIMITS_DESCRIPTION, LIMITS_INPUT_SCHEMA, LIMITS_TOOL, isLimitsTool, limitsDynamicAnswer } from './limits-tool';
+import { ownToolByName, ownToolSchema, ownToolsFor } from './own-tools';
 import { toolReceipt, type WantedReceipts } from '../core/delegate-result';
 import { UNTIL_INPUT_END, readDelegateIds } from '../../shared/synthetic';
 import { claimStep } from '../core/sub-agent';
@@ -976,6 +977,8 @@ export class CodexProvider implements Provider {
     if (meta && !meta.id?.startsWith('sub-') && !meta.options?.readOnly && this.ctx.trackWork) tools.push({ type: 'function', name: TRACK_TOOL, description: TRACK_DESCRIPTION, inputSchema: TRACK_INPUT_SCHEMA });
     // usage_limits: the plan windows of the chat's account, so the agent can pace its work (a chat's own agent only).
     if (meta && !meta.id?.startsWith('sub-') && !meta.options?.readOnly && this.ctx.usageLimits) tools.push({ type: 'function', name: LIMITS_TOOL, description: LIMITS_DESCRIPTION, inputSchema: LIMITS_INPUT_SCHEMA });
+    // Devpilot's own tools with a card of their own: a proposed check, a proof (a chat's own agent only).
+    if (this.ctx.ownTool) for (const own of ownToolsFor(this.ctx.settings?.(), meta)) tools.push({ type: 'function', name: own.name, description: own.description, inputSchema: ownToolSchema(own) });
     // Sub-agents from the other agent (Claude Code), while it is installed and signed in.
     if (meta && !meta.id?.startsWith('sub-') && !meta.options?.readOnly && this.ctx.runAgent)
       for (const agent of delegateOrder(this.ctx.otherAgents?.() ?? [])) {
@@ -1532,6 +1535,7 @@ class CodexSession implements ProviderSession {
     this.optionsDirty = false;
     let resp: ThreadStartResponse | undefined;
     let resumed = false;
+    let own: string[] = [];
     if (threadId) {
       try {
         this.provider.threadWriters.set(threadId, rpc);
@@ -1552,6 +1556,7 @@ class CodexSession implements ProviderSession {
         this.sentParams = params;
       }
       const dynamicTools = this.provider.dynamicTools(rt.meta);
+      own = (dynamicTools ?? []).flatMap((t) => ('name' in t && ownToolByName(t.name) ? [t.name] : []));
       resp = await rpc.request<ThreadStartResponse>('thread/start', dynamicTools ? { ...params, dynamicTools } : params, THREAD_TIMEOUT);
     }
     this.provider.threadWriters.set(resp.thread.id, rpc);
@@ -1564,6 +1569,8 @@ class CodexSession implements ProviderSession {
     if (this.threadId && this.threadId !== resp.thread.id && this.provider.sessions.get(this.threadId) === this) this.provider.sessions.delete(this.threadId);
     this.threadId = resp.thread.id;
     this.threadTools = { thread: resp.thread.id, ...tools };
+    // Kept with the chat: a later run cannot ask Codex which tools a thread has.
+    if (!resumed && (own.length || rt.meta.ownTools)) rt.update({ ownTools: { thread: resp.thread.id, names: own } });
     this.loaded = true;
     this.showCuaState();
     if (rev === this.policyRev) this.policyDirty = false;
@@ -3115,6 +3122,11 @@ class CodexSession implements ProviderSession {
           if (!p?.namespace && isTrackTool(typeof p?.tool === 'string' ? p.tool : undefined)) return trackDynamicAnswer(this.provider.trackWork(this.rt, p?.arguments, p.turnId && p.callId ? `${p.turnId}:${p.callId}` : undefined));
           // The plan windows of the chat's account: answered from the reading Sable holds.
           if (!p?.namespace && isLimitsTool(typeof p?.tool === 'string' ? p.tool : undefined)) return limitsDynamicAnswer(await this.provider.usageLimits(this.rt));
+          const own = p?.namespace ? undefined : ownToolByName(typeof p?.tool === 'string' ? p.tool : undefined);
+          if (own && this.provider.ctx.ownTool) {
+            const result = await this.provider.ctx.ownTool(this.rt, own.name, p.arguments, p.turnId && p.callId ? `${p.turnId}:${p.callId}` : undefined, ac.signal);
+            return { contentItems: [{ type: 'inputText', text: result.text }], success: result.ok };
+          }
           // A sub-agent from the other agent (Claude Code): it runs nested under this call's step.
           const agent = agentOfTool(typeof p?.tool === 'string' ? p.tool : undefined);
           if (agent) return await this.runDelegate(agent, p?.arguments, ac.signal, p.turnId && p.callId ? `${p.turnId}:${p.callId}` : undefined);

@@ -2,6 +2,7 @@ import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffec
 import { may, mayCall } from '@/lib/remote';
 import { ContextMenu as RC, DropdownMenu as RM } from 'radix-ui';
 import { DEFAULT_ACCOUNT, type SessionMeta } from '@shared/protocol';
+import { canStop } from '@shared/work-label';
 import { accountWord, sameShown, statusLabel, statusTone } from './status';
 import { PROVIDER_NAME, ProviderMark, StatusGlyph } from '@/art/Logo';
 import { fieldBeat } from '@/art/events';
@@ -325,8 +326,8 @@ function rowActions(s: SessionMeta, ctx: RowCtx): MenuAction[] {
   // Muting (the desktop's notifications) and deleting are the desktop's in a paired browser (src/lib/remote.ts).
   if (may('mute')) list.push(s.muted ? { icon: 'bell', label: 'Unmute', run: () => void updateSession(s.id, { muted: false }) } : { icon: 'bell-off', label: 'Mute notifications', run: () => void updateSession(s.id, { muted: true }) });
   list.push({ icon: 'archive', label: s.archived ? 'Unarchive' : 'Archive', run: () => toggleArchive(s) });
-  if (running) list.push({ icon: 'stop', label: 'Stop', run: () => void interrupt(s.id), sepBefore: true });
-  if (mayCall('session.close')) list.push({ icon: 'trash', label: 'Delete', tone: 'danger', run: () => ctx.askDelete(s.id), sepBefore: !running });
+  if (canStop(s)) list.push({ icon: 'stop', label: 'Stop', run: () => void interrupt(s.id), sepBefore: true });
+  if (mayCall('session.close')) list.push({ icon: 'trash', label: 'Delete', tone: 'danger', run: () => ctx.askDelete(s.id), sepBefore: !canStop(s) });
   return list;
 }
 

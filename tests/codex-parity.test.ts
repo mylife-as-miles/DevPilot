@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToolItem, TimelineItem } from '@shared/protocol';
+import { hasOwnTool } from '@shared/own-tools';
 import { App } from '../server/app';
 import { CodexProvider, NEW_THREAD_TOOLS, receiverStepId } from '../server/providers/codex';
 import { CodexRpc } from '../server/providers/codex-rpc';
@@ -225,6 +226,33 @@ describe('Codex instructions follow the tools the thread has', () => {
     const again = h.calls.filter((c) => c.method === 'thread/start')[1];
     expect(hasBrowserTools(again)).toBe(false);
     expect(instr(again)).not.toContain(BROWSER_HINT);
+  });
+});
+
+describe("Devpilot's own tools a Codex thread has", () => {
+  it('are noted as it starts, and hold for that thread alone', async () => {
+    const h = await codexFake();
+    expect(hasOwnTool(h.rt.meta, 'show_proof')).toBe(true);
+    await h.send('first');
+    await until(() => h.rt.turnActive, 'the turn');
+    expect(h.rt.meta.ownTools).toEqual({ thread: 'th1', names: ['propose_check', 'show_proof', 'record_proof'] });
+    expect([hasOwnTool(h.rt.meta, 'show_proof'), hasOwnTool({ ...h.rt.meta, providerSessionId: 'th0' }, 'show_proof'), hasOwnTool({ provider: 'codex', providerSessionId: 'th1' }, 'show_proof'), hasOwnTool({ provider: 'claude', providerSessionId: 'x' }, 'show_proof')]).toEqual([true, false, false, true]);
+  });
+});
+
+describe("A Codex chat's fork", () => {
+  it("has the tools its thread began with", async () => {
+    const h = await codexFake({ 'thread/fork': () => ({ thread: { id: 'forked' } }) });
+    await h.send('first');
+    await until(() => h.rt.turnActive, 'the turn');
+    h.notify('item/completed', { turnId: 'turn1', item: { type: 'agentMessage', id: 'a1', text: 'Done.' } });
+    h.notify('turn/completed', { turn: { id: 'turn1', status: 'completed', items: [] } });
+    await until(() => !h.rt.turnActive, 'the end of the turn');
+    const last = [...h.rt.items].reverse().find((i) => i.type === 'text')!;
+    const fork = await h.app.call('session.fork', { sessionId: h.id, itemId: last.id });
+    const meta = h.app.runtime(fork.session.id).meta;
+    expect(meta.ownTools).toEqual({ thread: 'forked', names: h.rt.meta.ownTools!.names });
+    expect(hasOwnTool(meta, 'show_proof')).toBe(true);
   });
 });
 

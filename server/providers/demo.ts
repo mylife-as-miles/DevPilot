@@ -48,6 +48,7 @@ import {
 } from './demo-catalog';
 import { pickScenario, SCENARIOS, deniedReply } from './demo-scenarios';
 import { stripBrowserLine } from './browser-tool';
+import type { OwnToolName } from './own-tools';
 import { RESUME_SUMMARY_TRAILER, stripWrappers } from '../../shared/synthetic';
 import { runsTask, worksInBackground } from '../../shared/background';
 import { Aborted, BASE_CONTEXT, CONTEXT_WINDOW, Denied, Halt, Refused, Script } from './demo-script';
@@ -473,7 +474,8 @@ class DemoSession implements ProviderSession {
       await s.sleep(250 + Math.random() * 350);
       if (id !== 'command') s.step();
       const trackWork = this.ctx.trackWork;
-      const result = await SCENARIOS[id]({ s, prompt: item.text, item, model, ...(trackWork ? { track: (args: unknown, stepId?: string) => trackWork(this.rt, args, stepId) } : {}) });
+      const ownTool = this.ctx.ownTool;
+      const result = await SCENARIOS[id]({ s, prompt: item.text, item, model, ...(trackWork ? { track: (args: unknown, stepId?: string) => trackWork(this.rt, args, stepId) } : {}), ...(ownTool ? { own: (name: OwnToolName, input: unknown, stepId?: string) => ownTool(this.rt, name, input, stepId) } : {}) });
       if (result && 'error' in result) error = result.error;
     } catch (err) {
       if (this.current !== ctrl || err instanceof Aborted) {

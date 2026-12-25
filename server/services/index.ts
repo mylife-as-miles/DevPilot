@@ -13,6 +13,8 @@ import { registerMemory } from './memory';
 import { registerPhone } from './phone';
 import { registerExport } from './export';
 import { registerProfile } from './profile';
+import { registerProjectChecks } from './project-checks';
+import { registerProofs } from './proofs';
 import { registerPrompts } from './prompts';
 import { registerPulls } from './pulls';
 import { registerScripts } from './scripts';
@@ -53,4 +55,6 @@ export function registerServices(app: App, opts: ServiceOptions = {}) {
   registerPulls(app);
   registerSeen(app);
   registerGateway(app);
+  registerProjectChecks(app);
+  registerProofs(app);
 }

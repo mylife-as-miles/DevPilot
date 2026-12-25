@@ -31,6 +31,7 @@ import { describeProfileCall, isProfileTool } from './profile-tool';
 import { describeTrackCall, isTrackTool } from './track-tool';
 import { projectMemoryToolResult, projectMemoryToolTitle } from '../../shared/project-memory-tools';
 import { describeLimitsCall, isLimitsTool } from './limits-tool';
+import { ownToolByName } from './own-tools';
 import type {
   RateLimitResetCreditsSummary,
   AskForApproval,
@@ -722,6 +723,17 @@ export function draftItem(item: ThreadItem, opts: { streaming?: boolean } = {}):
         return tool({
           name: item.tool,
           ...describeLimitsCall(),
+          status,
+          input: item.arguments,
+          ...(status !== 'running' ? { result: { text, isError: status === 'error' || undefined }, endedAt: done(status) } : {}),
+        });
+      }
+      // Devpilot's own tools with a card or a line of their own (a proposed check, a proof).
+      const own = item.namespace ? undefined : ownToolByName(item.tool);
+      if (own) {
+        return tool({
+          name: item.tool,
+          ...own.describe(item.arguments),
           status,
           input: item.arguments,
           ...(status !== 'running' ? { result: { text, isError: status === 'error' || undefined }, endedAt: done(status) } : {}),

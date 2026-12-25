@@ -5,7 +5,7 @@ import type { StatusTone } from '@/art/Logo';
 import { limitReached } from '@/features/usage/limit-title';
 
 /** The fields a row shows. Anything else changing on a session (usage, model, options) must not re-render it. */
-const SHOWN = ['id', 'title', 'status', 'unread', 'pinned', 'archived', 'updatedAt', 'activity', 'lastError', 'provider', 'accountId', 'spare', 'background', 'commands', 'tracked', 'trackedTitle', 'review', 'reviewMany', 'muted', 'limitWait'] as const;
+const SHOWN = ['id', 'title', 'status', 'unread', 'pinned', 'archived', 'updatedAt', 'activity', 'lastError', 'provider', 'accountId', 'spare', 'background', 'commands', 'checking', 'tracked', 'trackedTitle', 'review', 'reviewMany', 'muted', 'limitWait'] as const;
 export const sameShown = (a: SessionMeta, b: SessionMeta) => SHOWN.every((k) => a[k] === b[k]) && a.until?.phase === b.until?.phase;
 
 /** A limit card owes the person a decision and no turn runs: the chat waits on them (`SessionMeta.limitWait`). */

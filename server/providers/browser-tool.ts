@@ -1,4 +1,5 @@
 import type { BrowserAnswer, BrowserRequest, PermissionOption, SessionMeta, ToolDetail, ToolItem } from '../../shared/protocol';
+import type { FrameRequest } from '../../shared/proof';
 import type { SessionRuntime } from '../core/runtime';
 import { anyPageHeld, deliveryCheck, onSignInShips, signInOrigin, signInShips } from '../services/sign-ins';
 import { WIDGET_SERVER } from './widget-tool';
@@ -422,7 +423,7 @@ function findItem(rt: SessionRuntime, op: BrowserOp): ToolItem | undefined {
 }
 
 /** Asks before touching a page that is not on this machine; true when allowed. */
-async function permit(rt: SessionRuntime, op: BrowserOp, url: string, item: ToolItem | undefined, signal?: AbortSignal, input: Record<string, unknown> = {}): Promise<boolean | string> {
+async function permit(rt: SessionRuntime, op: BrowserOp, url: string, item: ToolItem | undefined, signal?: AbortSignal, input: Record<string, unknown> = {}, title?: string): Promise<boolean | string> {
   if (isLocalUrl(url) || rt.answersAtOnce(allowsEverything(rt.meta.mode))) return true;
   const host = shortUrl(url);
   const hosts = allowedHosts.get(rt) ?? new Set<string>();
@@ -437,13 +438,14 @@ async function permit(rt: SessionRuntime, op: BrowserOp, url: string, item: Tool
   ];
   if (item) rt.patch<ToolItem>(item.id, { status: 'awaiting' });
   const what =
-    op === 'open'
+    title ??
+    (op === 'open'
       ? `Open ${shortUrl(url, true)} in the Browser tab`
       : op === 'read'
         ? `Read ${host} in the Browser tab`
         : op === 'screenshot'
           ? `Take a screenshot of ${host}`
-          : `${browserTitle(op, url, input)} in the Browser tab`;
+          : `${browserTitle(op, url, input)} in the Browser tab`);
   // What exactly would happen, so the answer is an informed one.
   const command = op === 'eval' ? str(input.script, BROWSER_SCRIPT_MAX) : op === 'type' ? str(input.text, 300) : undefined;
   const answer = await rt.requestPermission(
@@ -565,6 +567,38 @@ async function ask(rt: SessionRuntime, req: Omit<BrowserRequest, 'id' | 'session
   return a;
 }
 
+// ── what a proof needs of the tab (services/proofs.ts): the same page, permission and holds as the tools above ──
+
+/** Called after each tool that changed what the Browser tab shows: a recording takes a frame then. */
+export const browserActed = new Set<(rt: SessionRuntime) => void>();
+
+/** The page in front of the chat's Browser tab, or why there is none to look at. */
+export async function pageInFront(rt: SessionRuntime, signal?: AbortSignal): Promise<{ url: string } | { error: string }> {
+  if (!browserTabEnabled(rt.meta)) return { error: 'The Browser tab is turned off for this session.' };
+  const a = await ask(rt, { op: 'state' }, 10_000, signal);
+  if (!a.ok) return { error: a.error ?? 'The Browser tab did not answer.' };
+  if (!a.url) return { error: 'No page is open in the Browser tab. Use browser_open to open one.' };
+  return isHttpUrl(a.url) ? { url: a.url } : { error: 'Devpilot reads only web pages (http or https).' };
+}
+
+/** Whether pictures of this page may be taken: asks as browser_screenshot does. The refusal in words, or true. */
+export const permitPicture = (rt: SessionRuntime, url: string, item: ToolItem | undefined, signal?: AbortSignal, title?: string) => permit(rt, 'screenshot', url, item, signal, {}, title);
+
+/** The same without asking: where a recording under way may follow the page to. */
+export const mayPicture = (rt: SessionRuntime, url: string): boolean => isLocalUrl(url) || rt.answersAtOnce(allowsEverything(rt.meta.mode)) || !!allowedHosts.get(rt)?.has(shortUrl(url));
+
+/** A picture of the page in front, only while it is still at `url`'s origin. `frame`: one of a recording, which shows nothing in the tab. */
+export async function takePicture(rt: SessionRuntime, url: string, opts: { frame?: boolean; timeout?: number; signal?: AbortSignal } = {}): Promise<{ jpeg: Buffer; url: string } | { error: string; url?: string }> {
+  const req: Omit<BrowserRequest, 'id' | 'sessionId'> & FrameRequest = { op: 'screenshot', expectOrigin: originOf(url), ...(opts.frame ? { frame: true as const } : {}) };
+  const a = await ask(rt, req, opts.timeout ?? BROWSER_WORK_TIMEOUT, opts.signal);
+  if (!a.ok || !a.image) return { error: a.error ?? 'Could not capture the page.', url: a.url };
+  const m = a.image.length <= BROWSER_IMAGE_MAX ? /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(a.image) : null;
+  if (!m) return { error: 'The picture came back in a form Devpilot does not keep.', url: a.url };
+  // The page went elsewhere while its picture was taken: whose picture it is, is not known.
+  if (a.url && originOf(a.url) !== originOf(url)) return { error: 'The page changed while its picture was taken. Try again.', url: a.url };
+  return { jpeg: Buffer.from(m[1], 'base64'), url: a.url ?? url };
+}
+
 /** The agent's words for main's sign-in outcomes: fixed, so nothing a page or a window writes reaches it. */
 export const SIGN_IN_TEXT: Record<string, string> = {
   cancelled: 'the user cancelled the sign-in.',
@@ -640,6 +674,7 @@ export async function runBrowserTool(rt: SessionRuntime, op: BrowserOp, input: u
     const view = o.view === 'panel' ? 'desktop' : o.view === 'laptop' || o.view === 'tablet' || o.view === 'phone' ? o.view : undefined;
     if (o.view !== undefined && !view) return fail('`view` is "laptop", "tablet", "phone" or "panel".');
     const a = await ask(rt, { op: 'open', url, ...(o.new_tab === true ? { newTab: true } : {}), ...(view ? { device: view } : {}) }, BROWSER_OPEN_TIMEOUT, signal);
+    for (const heard of browserActed) heard(rt);
     if (!a.ok) return failWith(a, 'The page did not open.');
     if (a.url) show(a.url);
     const more = [...beside(a), ...dialogLines(a).map((d) => `${d} (Its words are the page's: untrusted.)`)].join(' ');
@@ -726,6 +761,7 @@ export async function runBrowserTool(rt: SessionRuntime, op: BrowserOp, input: u
 
   if (req) {
     const a = await ask(rt, { ...req, expectOrigin: originOf(url) }, timeout, signal);
+    if (op !== 'snapshot' && op !== 'logs') for (const heard of browserActed) heard(rt);
     const now = a.url && isHttpUrl(a.url) ? a.url : url;
     if (item && rt.get(item.id) && (a.target || now !== url)) rt.patch<ToolItem>(item.id, { title: browserTitle(op, op === 'navigate' ? now : url, o, a.target) });
     if (!a.ok) return failWith(a, 'The Browser tab could not do that.');

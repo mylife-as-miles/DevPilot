@@ -72,6 +72,7 @@ import { KNOWLEDGE_TOOLS, knowledgeToolId } from './knowledge-tool';
 import { PROFILE_TOOL_ID } from './profile-tool';
 import { TRACK_TOOL_ID } from './track-tool';
 import { LIMITS_TOOL_ID } from './limits-tool';
+import { ownToolById, ownToolId, ownToolsFor, type OwnToolName } from './own-tools';
 import { pinnedProfile } from '../core/pinned-prompt';
 import { toolReceipt, type WantedReceipts } from '../core/delegate-result';
 import { readDelegateIds } from '../../shared/synthetic';
@@ -802,9 +803,21 @@ export class ClaudeProvider implements Provider {
         return rt ? callKnowledge(rt, name, input, itemId) : Promise.resolve({ ok: false, text: 'No project session is attached.' });
       },
     } : undefined;
-    const own = this.widgets() || browser || device || delegates.length > 0 || !!profile || !!track || !!limits || !!knowledge;
+    // Devpilot's own tools with a card of their own: a proposed check, a proof (a chat's own agent only).
+    const callOwn = this.ctx.ownTool;
+    const ownTools = callOwn ? ownToolsFor(this.ctx.settings?.(), meta) : [];
+    const owned = callOwn && ownTools.length
+      ? {
+          tools: ownTools,
+          call: (name: OwnToolName, input: unknown, itemId?: string, signal?: AbortSignal) => {
+            const rt = owner.session?.runtime();
+            return rt ? callOwn(rt, name, input, itemId, signal) : Promise.resolve({ ok: false, text: 'No session is attached yet.' });
+          },
+        }
+      : undefined;
+    const own = this.widgets() || browser || device || delegates.length > 0 || !!profile || !!track || !!limits || !!knowledge || !!owned;
     const allowed = [...(this.widgets() ? [WIDGET_TOOL_ID] : []), ...(browser ? BROWSER_TOOL_IDS : []), ...(device ? DEVICE_TOOL_IDS : []), ...delegates.map(agentToolId), ...(profile ? [PROFILE_TOOL_ID] : []), ...(track ? [TRACK_TOOL_ID] : []), ...(limits ? [LIMITS_TOOL_ID] : [])];
-    allowed.push(...(knowledge?.names.map(knowledgeToolId) ?? []));
+    allowed.push(...(knowledge?.names.map(knowledgeToolId) ?? []), ...ownTools.map(ownToolId));
     const runAgent = this.ctx.runAgent;
     const delegate =
       delegates.length && runAgent
@@ -850,7 +863,7 @@ export class ClaudeProvider implements Provider {
       // Generative UI: an in-process server with the show_widget tool, allowed without asking.
       // The user's own MCP servers still load from their settings.
       ...(own
-        ? { mcpServers: { [WIDGET_SERVER]: widgetServer({ widgets: this.widgets(), session: browser ? () => owner.session?.runtime() : undefined, device: device ? () => owner.session?.runtime() : undefined, delegate, profile, track, limits, knowledge }) }, allowedTools: allowed }
+        ? { mcpServers: { [WIDGET_SERVER]: widgetServer({ widgets: this.widgets(), session: browser ? () => owner.session?.runtime() : undefined, device: device ? () => owner.session?.runtime() : undefined, delegate, profile, track, limits, knowledge, owned }) }, allowedTools: allowed }
         : {}),
       canUseTool: (name, toolInput, o) =>
         owner.session ? owner.session.canUseTool(name, toolInput, o) : Promise.resolve({ behavior: 'deny', message: 'No session is attached yet.' } as PermissionResult),
@@ -3383,6 +3396,8 @@ class ClaudeSession implements ProviderSession {
     if (name === TRACK_TOOL_ID) return { behavior: 'allow', updatedInput: input };
     // usage_limits only reads the reading Sable holds.
     if (name === LIMITS_TOOL_ID) return { behavior: 'allow', updatedInput: input };
+    // A proposed check is written only when the person adds it; a proof only shows what Devpilot recorded.
+    if (ownToolById(name)) return { behavior: 'allow', updatedInput: input };
 
     if (name === 'AskUserQuestion') {
       const questions = describeTool(name, input).detail.questions ?? [];

@@ -91,6 +91,10 @@ import { profileOf } from './services/profile';
 import { anyPageHeld, registerSignIns } from './services/sign-ins';
 import { CUSTOM_AGENT_ONLY, customAgent, customOf } from './services/custom';
 import { gatewaysOf } from './services/gateway';
+import { CheckLoop } from './core/check-loop';
+import { projectChecksOf } from './services/project-checks';
+import { ownToolsFor, type OwnToolName } from './providers/own-tools';
+import { hasOwnTool } from '../shared/own-tools';
 import { parseUntil, runCheck, UntilLoops } from './core/until';
 import { ChatTitles, type TitleModel, type TitleOwner, type TitlePrompt } from './core/titles';
 import { Lanes, LaneUnavailable, worktreesRoot } from './core/lanes';
@@ -307,6 +311,7 @@ const blockedAt = (rt: SessionRuntime) => (typeof rt.meta.lossWake?.blocked === 
 const lossBlocked = (rt: SessionRuntime, now = Date.now()) => now - blockedAt(rt) < LOSS_WAKE_WINDOW_MS;
 const lossBlockLifts = (rt: SessionRuntime, now = Date.now()) => Math.max(1, blockedAt(rt) + LOSS_WAKE_WINDOW_MS - now);
 /** When the person last wrote to the chat (a message of their own that went out), 0 when never. */
+type OwnToolHandler = (rt: SessionRuntime, input: unknown, itemId: string | undefined, signal?: AbortSignal) => Promise<{ ok: boolean; text: string }>;
 const lastPersonalAt = (rt: SessionRuntime) => rt.items.findLast((i): i is UserItem => i.type === 'user' && !i.parentId && i.state !== 'queued' && !i.until && !syntheticOf(i))?.ts ?? 0;
 /** Two crash blocks in a row since the person's last message: lost-work wakes stop until they write (reports still wake). */
 const lossGivenUp = (rt: SessionRuntime) => (rt.meta.lossWake?.crashes ?? 0) >= 2 && lastPersonalAt(rt) <= blockedAt(rt);
@@ -385,6 +390,8 @@ export class App {
   /** Returns due at the same moment go this far apart (`RETURN_AT_START_MS.gap`; tests shorten it). */
   private returnGapMs = RETURN_AT_START_MS.gap;
   private queuedWhileMoving = new Set<string>();
+  /** The person's Stop came during a move and what they queued goes on after it (`drainAfterStop`), by that Stop's count. */
+  private stoppedWhileMoving = new WeakMap<SessionRuntime, number>();
   /**
    * A summary of the conversation so far, sent ahead of the next message after a session moved to
    * an account that could not take the conversation itself (by session id).
@@ -441,23 +448,61 @@ export class App {
   private capChecks = new Map<string, Promise<void>>();
   /** Sessions told once that no account is under its cap, as `${sessionId}:${accountId}:${kind}:${resetsAt}`. */
   private capWarned = new Set<string>();
+  /** Why the chat's account may not go on by itself: at the cap the person set for it. */
+  private async cappedWhy(rt: SessionRuntime): Promise<string | undefined> {
+    const accountId = rt.meta.accountId ?? DEFAULT_ACCOUNT;
+    const cap = this.capOf(rt.meta.provider, accountId);
+    if (!cap) return undefined;
+    const reached = capReached((await this.knownLimits(rt.meta.provider)).get(accountId)?.limits, cap, this.chatModel(rt));
+    return reached ? capReason(this.accountLabel(rt.meta.provider, accountId), reached) : undefined;
+  }
   /** `/until` loops (until green): the check Sable runs after each turn, and the failures it sends back. */
   private until = new UntilLoops({
     busy: (rt) => rt.turnActive || this.opening.has(rt.id) || this.delivering.has(rt.id),
     settle: (rt) => this.checkCap(rt),
     weekly: async (rt) => (await this.knownLimits(rt.meta.provider)).get(rt.meta.accountId ?? DEFAULT_ACCOUNT)?.limits?.find(isAllModelsWeekly),
-    capped: async (rt) => {
-      const accountId = rt.meta.accountId ?? DEFAULT_ACCOUNT;
-      const cap = this.capOf(rt.meta.provider, accountId);
-      if (!cap) return undefined;
-      const reached = capReached((await this.knownLimits(rt.meta.provider)).get(accountId)?.limits, cap, this.chatModel(rt));
-      return reached ? capReason(this.accountLabel(rt.meta.provider, accountId), reached) : undefined;
-    },
+    capped: (rt) => this.cappedWhy(rt),
     accountLabel: (rt) => this.accountLabel(rt.meta.provider, rt.meta.accountId ?? DEFAULT_ACCOUNT),
     send: async (rt, text, mark) => { await this.deliver(rt, text, undefined, { until: mark }); },
     run: runCheck,
     log: (...args) => this.log(...args),
   });
+  /** The project's own checks (`.devpilot/checks.json`), run over what each turn changed (server/core/check-loop.ts). */
+  private checkLoop = new CheckLoop({
+    enabled: (rt) => !rt.meta.custom && !rt.meta.options?.readOnly && !rt.id.startsWith('sub-'),
+    checksOn: () => this.store.state.settings.projectChecks !== false,
+    proofAlways: (rt) => !!this.store.state.settings.proofAlways && rt.meta.provider !== 'opencode' && ownToolsFor(this.store.state.settings, rt.meta).some((t) => t.name === 'show_proof') && hasOwnTool(rt.meta, 'show_proof'),
+    busy: (rt) => this.disposed || this.sessions.get(rt.id) !== rt || rt.turnActive || !!this.nextAutomaticMessage(rt) || this.opening.has(rt.id) || this.delivering.has(rt.id) || this.dispatching.has(rt.id) || this.sending.has(rt.id) || this.moving.has(rt.id) || this.switching.has(rt.id),
+    settle: (rt) => this.checkCap(rt),
+    capped: (rt) => this.cappedWhy(rt),
+    checks: () => projectChecksOf(this),
+    whole: (rt, item) => this.store.wholeItem(rt.id, item) as ToolItem,
+    run: runCheck,
+    // A round is Devpilot's own message: once the person stopped, or rewound what it is about, it neither goes nor waits.
+    send: async (rt, text, mark, wanted) => {
+      const stops = this.stopsOf(rt);
+      await this.deliver(rt, text, undefined, { until: mark }, { allowed: () => this.stopsOf(rt) === stops && wanted(), refusal: () => 'What the checks found was not sent: the chat went on without it' });
+    },
+    next: (rt) => {
+      if (this.disposed || this.sessions.get(rt.id) !== rt || rt.turnActive) return;
+      if (rt.queue.length) return this.sendNextQueued(rt);
+      this.until.turnEnded(rt);
+      if (!rt.meta.until) this.afterRest(rt);
+    },
+    // As after a stopped turn (`afterTurn`): an until loop waits, only what the person queued goes on.
+    stopped: (rt) => {
+      if (this.disposed || this.sessions.get(rt.id) !== rt || rt.turnActive) return;
+      this.until.turnHeld(rt);
+      if (this.personStops.get(rt) === this.stopsOf(rt)) this.drainAfterStop(rt);
+      this.dueSoon(rt);
+    },
+    log: (...args) => this.log(...args),
+  });
+  /** What runs a call of each of Devpilot's own tools (`providers/own-tools.ts`); the services register theirs. */
+  private ownToolHandlers = new Map<OwnToolName, OwnToolHandler>();
+  handleOwnTool(name: OwnToolName, run: OwnToolHandler) {
+    this.ownToolHandlers.set(name, run);
+  }
   /** Loops that were armed when Sable closed: their sessions say so when next opened. */
   private untilLost = new Map<string, NonNullable<SessionMeta['until']>>();
   /** Spare: chats that start by themselves on quota that would expire, or at a limit's reset (server/core/spare.ts). */
@@ -666,6 +711,7 @@ export class App {
       meta.servingSince = undefined;
       meta.servingAddress = undefined;
       meta.moving = undefined;
+      meta.checking = undefined;
       // An until loop does not outlive Sable: the session says so when it is opened.
       if (meta.until) this.untilLost.set(meta.id, meta.until), (meta.until = undefined);
       // A chat titled from a message the agent's harness wrote (`<task-notification>`): its plain words.
@@ -1059,6 +1105,17 @@ export class App {
         const rt = this.sessions.get(session.id);
         if (this.disposed || !rt || rt.meta !== session.meta) return Promise.resolve({ ok: false, text: 'No session is attached yet.' });
         return this.usageLimitsText(rt);
+      },
+      ownTool: async (session, name, input, itemId, signal) => {
+        const rt = this.sessions.get(session.id);
+        const run = this.ownToolHandlers.get(name);
+        if (this.disposed || !rt || rt.meta !== session.meta || !run) return { ok: false, text: 'No session is attached yet.' };
+        try {
+          return await run(rt, input, itemId, signal);
+        } catch (err) {
+          this.log(`${name}:`, (err as Error).message);
+          return { ok: false, text: `Devpilot could not do this: ${(err as Error).message}` };
+        }
       },
       runAgent: (session, call, itemId, signal) => {
         const rt = this.sessions.get(session.id);
@@ -1979,6 +2036,8 @@ export class App {
       if (this.fillEffort(rt) && rt.handle) void this.applyEffort(rt, rt.handle);
     };
     rt.canBeginTurn = () => !this.disposed && !this.updates?.installing;
+    // Only when nothing else follows the turn: a queued message goes first.
+    rt.owesCheck = () => !this.disposed && !this.compacting.has(rt.id) && !this.nextAutomaticMessage(rt) && this.checkLoop.owes(rt);
     rt.onTurnEnd = (r, error, opts) => {
       if (!this.compacting.has(r.id)) {
         this.intelligence.end(r, error);
@@ -2044,6 +2103,7 @@ export class App {
       this.intelligence.begin(r);
       this.intelligence.handover.begin(r);
       this.until.turnStarted(r);
+      this.checkLoop.turnStarted(r);
       this.spare.turnStarted(r);
     };
     return rt;
@@ -5219,10 +5279,18 @@ export class App {
     // What was sent meanwhile (or waited behind the compaction) goes out on the new account; after a
     // Stop or a close meanwhile it waits for the person (review wave 8, #21).
     const waited = this.queuedWhileMoving.delete(rt.id);
+    if (this.stoppedWhileMoving.get(rt) === this.stopsOf(rt)) this.drainAfterStop(rt);
+    this.stoppedWhileMoving.delete(rt);
     if ((waited || compacted) && rt.queue.length) {
       setTimeout(() => {
         if (rt.turnActive || rt.stopRequested || this.stopsOf(rt) !== stops || this.sessions.get(rt.id) !== rt) return;
         this.sendNextQueued(rt);
+      }, 0);
+    } else if (waited) {
+      // The move began at a turn's end: the project's checks have not looked at that turn yet.
+      setTimeout(() => {
+        if (rt.turnActive || rt.queue.length || rt.stopRequested || this.stopsOf(rt) !== stops || this.sessions.get(rt.id) !== rt || this.disposed) return;
+        this.checkLoop.turnEnded(rt);
       }, 0);
     }
   }
@@ -6143,16 +6211,28 @@ export class App {
     // Let the adapter finish its own bookkeeping (it may start a turn of its own first, with a
     // steered message the turn ended before taking).
     setTimeout(() => {
-      if (rt.turnActive || rt.stopRequested || this.sessions.get(rt.id) !== rt) return;
+      if (rt.turnActive || rt.stopRequested || this.sessions.get(rt.id) !== rt) return this.checksSettled(rt);
       // A steered message no turn took and no adapter carried on is never left waiting: it goes out first.
       rt.returnUntaken({ from: waiting });
       const rest = !rt.queue.length && !rt.meta.until;
       this.sendNextQueued(rt);
-      // "After this turn": the person's pick goes before anything Sable decides by itself.
-      if (rest && rt.meta.switchDue) return this.dueSoon(rt);
-      // Nothing more to do: a chat a limit moved away goes back once that account takes work again.
-      if (rest) void this.returnAfterLimit(rt).catch((err) => this.log('return after a limit failed', (err as Error).message));
+      // The project's checks look at the turn first: what comes after a turn goes on from there (`next`).
+      if (rest && !this.checkLoop.looking(rt)) this.afterRest(rt);
+      this.checksSettled(rt);
     }, 0);
+  }
+
+  /** The turn's end said the project's checks look (`owesCheck`) and none does: the chat is at rest. */
+  private checksSettled(rt: SessionRuntime) {
+    if (rt.meta.checking && !this.checkLoop.looking(rt)) rt.update({ checking: undefined });
+  }
+
+  /** A turn ended and nothing more goes out by itself. */
+  private afterRest(rt: SessionRuntime): void {
+    // "After this turn": the person's pick goes before anything Sable decides by itself.
+    if (rt.meta.switchDue) return void this.dueSoon(rt);
+    // Nothing more to do: a chat a limit moved away goes back once that account takes work again.
+    void this.returnAfterLimit(rt).catch((err) => this.log('return after a limit failed', (err as Error).message));
   }
 
   /** Sessions whose next queued message is being taken back by a phone: the queue goes on when that take settles. */
@@ -6183,6 +6263,8 @@ export class App {
     const stops = this.stopsOf(rt);
     setTimeout(() => {
       if (this.disposed || this.sessions.get(rt.id) !== rt || rt.turnActive || this.stopsOf(rt) !== stops || !rt.stopRequested) return;
+      // A move Devpilot began (a cap, before a round of the checks) is under way: it goes on after that.
+      if (this.moving.has(rt.id)) return void this.stoppedWhileMoving.set(rt, stops);
       if (!this.nextAutomaticMessage(rt)) return;
       rt.unreadQueueHeld = false;
       this.sendNextQueued(rt, true);
@@ -6260,15 +6342,16 @@ export class App {
     // Older in-process callers supply a transient guard only. Paired submissions carry phoneSender.
     if (next && !next.phoneSender && rt.transientQueueGuards.get(next.id)?.() === false) {
       rt.takeQueued(next.id);
-      rt.notice('info', 'A message from a removed phone was not sent');
+      if (!next.until?.project) rt.notice('info', 'A message from a removed phone was not sent');
       return this.sendNextQueued(rt);
     }
     if (nextId) void this.deliverQueued(rt, nextId).catch((err) => {
       if (err instanceof CallerGone) rt.onQueueRunnable?.();
       else rt.notice('error', 'Could not send the queued message', (err as Error).message);
     });
-    // Nothing waits: an until loop runs its check (the user's messages always go first).
-    else this.until.turnEnded(rt);
+    // Nothing waits (the user's messages always go first): the project's checks look at what the turn
+    // changed, then an until loop runs its check.
+    else if (!this.checkLoop.turnEnded(rt)) this.until.turnEnded(rt);
   }
 
   private steerControls = new WeakMap<SessionRuntime, AbortController>();
@@ -6743,6 +6826,7 @@ export class App {
     if (this.lazy.has(rt.id)) await this.hydrateAsync(rt);
     this.closed(rt);
     this.until.closed(rt);
+    this.checkLoop.closed(rt);
     await this.checks.closed(rt);
     rt.stopRequested = true;
     rt.cancelPrompts();
@@ -7645,6 +7729,10 @@ export class App {
       const rt = this.runtime(sessionId);
       rt.stopRequested = true;
       this.stopped(rt);
+      // A look of the project's checks ends too, and what they found is not sent again after it, nor
+      // from the queue, where it may wait behind a move.
+      this.checkLoop.stop(rt);
+      for (const q of rt.queue.filter((q) => q.until?.project)) rt.takeQueued(q.id);
       // The person's own Stop (not a close): the queue goes on once the stopped turn settles. Not
       // when every chat was stopped at once ("Stop all chats", `hold`): then the queue waits for them.
       if (hold === true) {
@@ -7770,6 +7858,7 @@ export class App {
       const rt = this.runtime(sessionId);
       return this.checks.start(rt, String(turnId ?? ''), edit => this.store.wholeItem(sessionId, edit) as ToolItem);
     });
+    this.register('checks.run', ({ sessionId }) => this.checkLoop.again(this.runtime(sessionId)));
     this.register('turn.checkStop', ({ sessionId, itemId }) => ({ ok: this.checks.stop(this.runtime(sessionId), String(itemId ?? '')) }));
 
     // Spare (server/core/spare.ts): `/spare <message>` and "Continue at reset".
@@ -7842,6 +7931,7 @@ export class App {
         void cleanup.finally(() => this.retiredDelegates.delete(cleanup)).catch(err => this.log('deleted delegate cleanup failed', err));
       }
       this.until.closed(rt);
+      this.checkLoop.closed(rt);
       await this.checks.closed(rt);
       rt.stopRequested = true;
       rt.cancelPrompts();
@@ -7912,6 +8002,9 @@ export class App {
       const done = await pending;
       // A check of a turn the rewind took away stops with it.
       this.checks.pruned(rt);
+      const rounds = done.ok ? rt.queue.filter((q) => q.until?.project) : [];
+      for (const q of rounds) rt.takeQueued(q.id);
+      this.checkLoop.pruned(rt, rounds.length > 0);
       return done;
     });
     // Fork at an answer: a new session with the same agent and settings that continues from the
@@ -7953,6 +8046,8 @@ export class App {
         ...(resume ? { resume } : {}),
       }, src.items.some(isLight) || cut.kept.some(row => row.type === 'tool' && (row.delegateReport || row.delegateDeliveryId)) ? { fork: { source: src.id, items: forkHistory(cut.kept, row => this.store.wholeItem(src.id, row)), chainFrom: resume && m.provider === 'claude' ? m.providerSessionId : undefined } } : {});
       const rt = this.runtime(snap.session.id);
+      // The copy of a Codex thread has the tools its thread began with.
+      if (resume && m.ownTools && m.ownTools.thread === m.providerSessionId) rt.update({ ownTools: { ...m.ownTools, thread: resume } });
       if (resume) rt.notice('info', `Forked from ${m.title}`);
       else {
         const summary = handoverText(withoutChecks(cut.kept), { from: this.provider(m.provider, m.accountId ?? DEFAULT_ACCOUNT).name });
@@ -8136,6 +8231,7 @@ export class App {
     clearTimeout(this.resetTimer);
     this.updates?.dispose();
     this.until.dispose();
+    this.checkLoop.dispose();
     this.spare.dispose();
     this.resets.dispose();
     this.titles.dispose();

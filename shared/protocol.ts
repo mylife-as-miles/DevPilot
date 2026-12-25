@@ -17,6 +17,8 @@ import type {
 } from './code-intelligence';
 import type { HandoverManifest, HandoverOverview, HandoverPolicy, HandoverTaskEdit } from './handover';
 import type { FailureDetail, FailureEdit, FailureMatch, FailureOverview, FailurePolicy, FailureQuery } from './failures';
+import type { CheckProposal, ChecksReport, ChecksState, CheckTrial, ProjectCheck } from './project-checks';
+import type { Proof, ProofFrame } from './proof';
 import type { GatewayAuthStyle, GatewayBalance, GatewayBilling, GatewayInfo, GatewayKind, GatewayProtocol, GatewayState } from './gateway';
 
 export type ProviderId = 'claude' | 'codex' | 'opencode' | 'demo';
@@ -630,6 +632,10 @@ export interface SessionMeta {
   capState?: { browser?: CapabilityState; computerUse?: CapabilityState; browserTab?: CapabilityState; device?: CapabilityState };
   /** `/until <check>` is armed: after each turn Sable runs the check and sends a failure back. Ends with Sable (not resumed after a restart). Null once it ended (patches travel as JSON). */
   until?: UntilState | null;
+  /** The project's checks run over the turn that just ended, since then. */
+  checking?: number;
+  /** Devpilot's own tools this chat's Codex thread was started with: a thread keeps the tools it began with (`hasOwnTool`). */
+  ownTools?: { thread: string; names: string[] };
   /** The session works in a lane of its own (a git worktree on a branch of its own); `cwd` is inside it. Null once it landed or was discarded (patches travel as JSON). */
   lane?: SessionLane | null;
   /** Landed worktrees kept for local files, oldest first. Explicit discard can clean up the latest. */
@@ -891,6 +897,12 @@ export type UntilEnd = 'passed' | 'rounds' | 'usage' | 'cap' | 'stopped' | 'brok
 export interface UntilMark {
   check?: UntilCheck;
   end?: UntilEnd;
+  /**
+   * The project's own checks (`server/core/check-loop.ts`), not a loop the person armed: what they
+   * found. `check` is then the same result in an `/until` check's terms, so everything that knows
+   * a round of `/until` (the agents' transcripts, search, export, a phone) knows this one too.
+   */
+  project?: ChecksReport;
 }
 
 /** A session that exists on disk at the provider but is not open in Sable. */
@@ -1025,6 +1037,10 @@ export type ToolKind =
   | 'device'
   /** Files the agent hands the person (Claude Code's SendUserFile): shown as file cards in the conversation (`detail.files`). */
   | 'share'
+  /** A check the agent proposes for the project (`propose_check`), shown as a card the person decides on (`ToolItem.proposal`). */
+  | 'proposal'
+  /** What the agent shows for its work (`show_proof`), as a card (`ToolItem.proof`). */
+  | 'proof'
   | 'other';
 
 export type ToolStatus = 'pending' | 'running' | 'awaiting' | 'done' | 'error' | 'denied' | 'cancelled';
@@ -1259,6 +1275,10 @@ export interface ToolItem extends BaseItem {
   task?: TaskMark;
   /** A `track_work` call: the process the agent asked Sable to watch, and where it stands (the bridge owns it). */
   tracked?: TrackedWork;
+  /** A `propose_check` call that went through: the check, what trying it found, and what the person decided (the bridge owns it). */
+  proposal?: CheckProposal;
+  /** A `show_proof` call that went through: the claims, each with what the bridge itself recorded for it. */
+  proof?: Proof;
   /**
    * The person stopped this sub-agent or workflow by its row (`session.stopAgent`): it reads
    * "Stopped" whatever its call's own end then says (a stopped call can come back as an error).
@@ -1862,6 +1882,10 @@ export interface AppSettings {
   conciseReplies: boolean;
   /** Ask interactive agents to acknowledge messages before working. Absent means on. */
   replyFirst?: boolean;
+  /** Run the project's checks (`.devpilot/checks.json`) over what an agent changed, after each turn. Absent means on. */
+  projectChecks?: boolean;
+  /** Send a turn that changed files and showed no proof back once to show it. Costs tokens. Absent means off. */
+  proofAlways?: boolean;
   /** Zero disables automatic interruption of unread Claude steers. Absent: 10 s. */
   steerAfterMs?: number;
   /**
@@ -2197,7 +2221,9 @@ export type BridgeEvent =
   /** Customize Sable changed: the person's styles (a new `styles.rev`: the page reloads the sheet), the build's state or work. */
   | { type: 'custom.updated'; state: CustomState }
   /** A turn's before / after pictures of a local page were taken or changed state (server/services/capture.ts). */
-  | { type: 'capture.updated'; sessionId: string; capture: TurnCapture };
+  | { type: 'capture.updated'; sessionId: string; capture: TurnCapture }
+  /** The checks of the project at `root` changed (here, or in its file when it was read again). */
+  | { type: 'checks.updated'; root: string };
 
 // ───────────────────────────── before / after ─────────────────────────────
 
@@ -3125,6 +3151,24 @@ export interface RpcMethods {
   'until.stop': { params: { sessionId: string }; result: { ok: boolean } };
   /** Runs a paused loop's check now (the session must be idle). */
   'until.check': { params: { sessionId: string }; result: { ok: boolean } };
+
+  /** The checks of the project a folder belongs to (`shared/project-checks.ts`). */
+  'checks.list': { params: { cwd: string }; result: ChecksState };
+  /** Tries a check on the project as it is now: whether it is sound, and what already breaks it. Writes nothing. */
+  'checks.test': { params: { cwd: string; check: ProjectCheck }; result: CheckTrial };
+  /** Adds a check, or replaces the one with the id `replaces`. Written by the person's hand: a command saved here is allowed too. */
+  'checks.save': { params: { cwd: string; check: ProjectCheck; replaces?: string }; result: { ok: boolean; error?: string; state: ChecksState } };
+  'checks.remove': { params: { cwd: string; id: string }; result: ChecksState };
+  /** Allows a command of the file to run on this computer for this folder, or takes that back. `run` is the command the person was shown: another one is not allowed. */
+  'checks.allow': { params: { cwd: string; id: string; run: string; allow: boolean }; result: ChecksState };
+  /** Answers a proposed check (`ToolItem.proposal`); `check` when the person changed it first. */
+  'checks.decide': { params: { sessionId: string; itemId: string; accept: boolean; check?: ProjectCheck }; result: { ok: boolean; error?: string } };
+  /** Runs the checks over the chat's last turn again and sends what they find, with its rounds counted anew ("Send again" where they gave up). */
+  'checks.run': { params: { sessionId: string }; result: { ok: boolean; error?: string } };
+  /** A picture of a proof, as a data URL; null when it is gone. */
+  'proof.image': { params: { sessionId: string; id: string }; result: { data: string } | null };
+  /** A recording's frames in order; null when it is gone. */
+  'proof.recording': { params: { sessionId: string; id: string }; result: { frames: ProofFrame[] } | null };
   /**
    * "Check with Codex" (`TurnCheck`): the other agent reviews the changes of the finished turn that
    * `turnId` (its first message) started, read-only, as a step placed after it. Answers the step's id, or why not.

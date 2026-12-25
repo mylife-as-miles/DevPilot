@@ -87,9 +87,10 @@ export function Timeline({ sessionId }: { sessionId: string }) {
   const roots = useStore((s) => s.data[sessionId]?.roots) ?? EMPTY;
   const cwd = useStore((s) => s.sessions[sessionId]?.cwd ?? '');
   const home = useStore((s) => s.home);
+  // What Esc stops: the turn, and the project's checks after it. Not a prompt that waits: its card has the key.
   const busy = useStore((s) => {
-    const st = s.sessions[sessionId]?.status;
-    return st === 'running' || st === 'starting';
+    const m = s.sessions[sessionId];
+    return m?.status === 'running' || m?.status === 'starting' || !!m?.checking;
   });
 
   const scroller = useRef<HTMLDivElement>(null);

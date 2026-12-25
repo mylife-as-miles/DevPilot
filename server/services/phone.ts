@@ -50,11 +50,13 @@ import {
   type TrackedWork,
   type ToolDetail,
   type ToolItem,
+  type ToolKind,
   type ToolResult,
   type WorkflowRun,
 } from '../../shared/protocol';
 import { canonicalName, isPackageName } from '../../shared/file-name';
 import { partOfTurn, syntheticOf } from '../../shared/synthetic';
+import { cardShows } from '../../shared/turn-live-index';
 import type { App } from '../app';
 import { fileLine, saveLines, scopeLines } from '../core/permission-scope';
 import { cap, eventForWindow, isLight, LIGHT, isSnapshot, lines, resultForWindow, sessionPatchForJson } from '../core/trim';
@@ -308,6 +310,12 @@ function hasMore(t: ToolItem): boolean {
 }
 
 /**
+ * The kind a phone knows: a proposed check or a proof is a card it cannot draw, which it shows by
+ * its title as it does a widget ("Open on the desktop to see it"); a refused call is a plain step.
+ */
+const phoneKind = (it: ToolItem): ToolKind => (it.kind === 'proposal' || it.kind === 'proof' ? (cardShows(it) ? 'widget' : 'other') : it.kind);
+
+/**
  * An item as a phone gets it. `role` says where it shows: an answer or a message (long texts),
  * text between steps (shortened), or `full` for `phone.item`.
  */
@@ -315,7 +323,8 @@ export function phoneItem(it: TimelineItem, opts: { role?: 'answer' | 'step' | '
   const full = opts.role === 'full';
   const textCap = (s: string, n: number): { text: string; cut?: true } => (s.length > n ? { text: s.slice(0, n), cut: true } : { text: s });
   // A `/until` check's output: the start of it (the phone shows a few lines).
-  const until = (it.type === 'user' || it.type === 'notice') && it.until?.check?.output ? { until: { ...it.until, check: { ...it.until.check, output: cap(it.until.check.output, full ? FULL.field : 3000) } } } : {};
+  // The project's own checks reach it as such a check too (what they found, in words): the places themselves stay on the desktop.
+  const until = (it.type === 'user' || it.type === 'notice') && (it.until?.check?.output || it.until?.project) ? { until: { ...it.until, project: undefined, ...(it.until.check ? { check: { ...it.until.check, ...(it.until.check.output ? { output: cap(it.until.check.output, full ? FULL.field : 3000) } : {}) } } : {}) } } : {};
   switch (it.type) {
     case 'user': {
       const { attachments, issuedTo, more: _more, ...rest } = it;
@@ -345,7 +354,7 @@ export function phoneItem(it: TimelineItem, opts: { role?: 'answer' | 'step' | '
         ...(it.parentId ? { parentId: it.parentId } : {}),
         type: 'tool',
         name: cap(it.name, 120),
-        kind: it.kind,
+        kind: phoneKind(it),
         title: cap(it.title, 300),
         status: it.status,
         ...(it.delegateReport ? { delegateReport: it.delegateReport } : {}),
@@ -408,6 +417,10 @@ export function phonePatch(patch: Partial<TimelineItem>, kind?: string): Partial
   delete p.output;
   // What a share handed over (real paths, file ids, grants) stays on the desktop, as in a page.
   delete p.handed;
+  // A proposed check and a proof are the desktop's to show and to answer: the phone has their title (`phoneKind`).
+  delete p.proposal;
+  delete p.proof;
+  if (p.kind === 'proposal' || p.kind === 'proof') delete p.kind;
   delete p.delegateAttempt;
   delete p.delegateCaller;
   delete p.delegateReceiversPending;
@@ -929,7 +942,7 @@ export function phoneDetail(items: TimelineItem[], itemId: string, whole: (item:
 // already accept as null. In particular, keep required strings and the usage object intact.
 const PHONE_CLEARABLE = new Set<string>([
   'live',
-  'accountId', 'movedFrom', 'returnAt', 'activity', 'lastError', 'remote', 'capState', 'moving',
+  'accountId', 'movedFrom', 'returnAt', 'activity', 'lastError', 'remote', 'capState', 'moving', 'checking',
   'pendingRestart', 'providerSessionId', 'until', 'spare', 'race', 'lane', 'agentHandover', 'moveNote',
   'background', 'commands', 'serving', 'servingSince', 'servingAddress', 'tracked', 'trackedSince', 'trackedTitle', 'options', 'effort', 'speed', 'fast', 'ultracode', 'pinned', 'archived', 'unread', 'branch',
   'chat', 'custom', 'titleAsked', 'agents', 'returnModels', 'switchDue', 'limitWait', 'queuePaused',

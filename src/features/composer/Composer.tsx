@@ -319,7 +319,9 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
   const shell = variant === 'session' && text.startsWith('!');
   const trimmed = text.trim();
   const canSend = shell ? text.slice(1).trim().length > 0 : trimmed.length > 0 || attachments.length > 0;
-  const showStop = variant === 'session' && busy && !canSend;
+  // The project's checks after a turn: their Stop is the chat's own.
+  const checking = useStore((s) => variant === 'session' && !!sessionId && !!s.sessions[sessionId]?.checking);
+  const showStop = variant === 'session' && (busy || checking) && !canSend;
   const ghost = !text && suggestion && !attachments.length ? suggestion : null;
   // The suggestion this composer was made with (a chat switched to makes a new one): it stands
   // there from the first frame. Fading it in left the field blank for five frames on every switch,

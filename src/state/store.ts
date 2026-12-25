@@ -79,7 +79,7 @@ export interface SessionData {
 
 export type { RailTab } from './rail-memory';
 import type { RailTab } from './rail-memory';
-export type SettingsSection = 'general' | 'appearance' | 'accounts' | 'gateways' | 'usage' | 'models' | 'permissions' | 'phone' | 'customize' | 'mcp' | 'hooks' | 'skills' | 'agents' | 'memory' | 'profile' | 'prompts' | 'shortcuts' | 'about';
+export type SettingsSection = 'general' | 'appearance' | 'accounts' | 'gateways' | 'usage' | 'models' | 'permissions' | 'checks' | 'phone' | 'customize' | 'mcp' | 'hooks' | 'skills' | 'agents' | 'memory' | 'profile' | 'prompts' | 'shortcuts' | 'about';
 
 export interface AuthFlow {
   state: 'started' | 'url' | 'done' | 'error' | 'cancelled' | 'timeout';
@@ -696,7 +696,8 @@ export function applySnapshot(snap: SessionSnapshot, fullTried = false) {
 function onStatusChange(session: SessionMeta, prev: SessionMeta['status']) {
   const s = useStore.getState();
   // A turn inside an armed `/until` loop is not the end of the work: only the loop's end is news.
-  const looping = !!session.until && session.status !== 'error';
+  // Nor is a turn the project's checks still look at (`checking` comes with its end).
+  const looping = (!!session.until || !!session.checking) && session.status !== 'error';
   const finished = !looping && (prev === 'running' || prev === 'awaiting') && (session.status === 'idle' || session.status === 'error');
   if (!finished) return;
   if (s.ui.activeSessionId === session.id) return;
@@ -824,6 +825,8 @@ export function applyEvent(e: BridgeEvent) {
         return { sessions: { ...s.sessions, [e.id]: mergeMeta(cur, e.patch) } };
       });
       if (before && e.patch.status && e.patch.status !== before.status) onStatusChange({ ...before, ...e.patch }, before.status);
+      // The project's checks looked and sent nothing back: the turn that ended before them is over now.
+      else if (before?.checking && 'checking' in e.patch && !e.patch.checking && before.status === 'idle') onStatusChange({ ...before, checking: undefined }, 'running');
       return;
     }
     case 'session.removed':

@@ -5,10 +5,11 @@ import type { SessionMeta } from './protocol';
  * (the sidebar, the palette, the quick switcher, the conversation's tail, the phone's home and chat):
  * sub-agents and workflows (`SessionMeta.background`), background commands and monitors
  * (`SessionMeta.commands`), work the agent started outside its tools and asked Sable to watch
- * (`SessionMeta.tracked`, the `track_work` tool: a "job"), and a check between /until rounds.
+ * (`SessionMeta.tracked`, the `track_work` tool: a "job"), a check between /until rounds,
+ * and the project's own checks after a turn (`SessionMeta.checking`).
  */
 
-type Work = Pick<SessionMeta, 'background' | 'commands' | 'serving' | 'until' | 'tracked' | 'trackedTitle'>;
+type Work = Pick<SessionMeta, 'background' | 'commands' | 'serving' | 'until' | 'checking' | 'tracked' | 'trackedTitle'>;
 
 /** A count as the bridge sent it, read safely: anything that is not a whole positive number is none. */
 const count = (n: number | undefined) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
@@ -20,8 +21,14 @@ export function workCounts(s: Work): { agents: number; commands: number; jobs: n
 
 /** Whether anything of the chat still works in the background: the chat is not at rest. */
 export function hasWork(s: Work): boolean {
-  return s.until?.phase === 'checking' || count(s.background) > 0 || count(s.commands) > 0 || count(s.tracked) > 0;
+  return !!s.checking || s.until?.phase === 'checking' || count(s.background) > 0 || count(s.commands) > 0 || count(s.tracked) > 0;
 }
+
+/**
+ * Whether the chat's own Stop has something to end: a turn (one that starts or waits on the person
+ * too), or the project's checks after it, whose rounds would begin the next one.
+ */
+export const canStop = (s: Pick<SessionMeta, 'status' | 'checking'>): boolean => s.status === 'running' || s.status === 'starting' || s.status === 'awaiting' || !!s.checking;
 
 /** A tracked job's title as a list says it: one plain line, cut. The agent wrote it: never trusted as markup. */
 export function jobTitle(title: string | undefined): string {
@@ -36,6 +43,7 @@ export function jobTitle(title: string | undefined): string {
  */
 export function workLabel(s: Work): string | null {
   if (s.until?.phase === 'checking') return 'Running the check';
+  if (s.checking) return 'Running the checks';
   const { agents, commands, jobs } = workCounts(s);
   const parts: string[] = [];
   if (agents) parts.push(`${agents} ${agents === 1 ? 'sub-agent' : 'sub-agents'}`);

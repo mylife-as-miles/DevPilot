@@ -15,6 +15,7 @@ import type {
 } from '../../shared/protocol';
 import type { SessionRuntime } from '../core/runtime';
 import type { AgentCall } from './agent-tool';
+import type { OwnToolName } from './own-tools';
 import type { KnowledgeCall } from './knowledge-tool';
 import type { ProfileAccess } from '../services/profile';
 import type { TitlePrompt } from '../core/titles';
@@ -88,6 +89,8 @@ export interface ProviderContext {
   trackWork?: (rt: SessionRuntime, args: unknown, itemId: string | undefined) => { ok: boolean; text: string };
   /** `usage_limits` for `rt`: the plan windows of its account and the agent's other accounts, from the reading Sable holds (see `limits-tool.ts`). */
   usageLimits?: (rt: SessionRuntime) => Promise<{ ok: boolean; text: string }>;
+  /** Runs one of Devpilot's own tools (`own-tools.ts`) for `rt`. `itemId`: the call's own step. */
+  ownTool?: (rt: SessionRuntime, name: OwnToolName, input: unknown, itemId: string | undefined, signal?: AbortSignal) => Promise<{ ok: boolean; text: string }>;
   /** A window of the desktop shows this chat now (`app.onScreen`). Absent in bare tests: taken as shown. */
   onScreen?: (sessionId: string) => boolean;
 }

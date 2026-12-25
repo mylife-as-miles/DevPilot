@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { hasWork } from '@shared/work-label';
+import { canStop, hasWork } from '@shared/work-label';
 import { bridge } from '@/lib/bridge';
 import { mayCall } from '@/lib/remote';
 import { sendMessage } from '@/state/actions';
@@ -72,7 +72,7 @@ export async function stopAll(): Promise<number> {
   await Promise.all(
     targets.map(async (s) => {
       try {
-        if (turnRuns(s)) await bridge.call('session.interrupt', { sessionId: s.id, hold: true });
+        if (canStop(s)) await bridge.call('session.interrupt', { sessionId: s.id, hold: true });
         if (hasWork(s)) {
           const r = await bridge.call('session.stopAgents', { sessionId: s.id });
           if (!r.ok) failed++;

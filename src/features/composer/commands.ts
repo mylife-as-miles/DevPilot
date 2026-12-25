@@ -12,6 +12,7 @@ import { completeSession, useStore } from '@/state/store';
 import { untilCommand } from './until';
 import { spareCommand } from './spare';
 import { raceCommand } from '@/features/race/race';
+import { checkCommand } from '@/features/checks/make-check';
 import { getPrompts, subscribePrompts } from '@/features/saved/prompts-store';
 import { openCustomize } from '@/features/customize/custom-store';
 import { lastResponse } from '@/features/timeline/turns';
@@ -124,6 +125,12 @@ const BUILT_IN: AppCommand[] = [
     argumentHint: '<check> [--rounds n]',
     session: true,
     run: ({ sessionId }, arg) => (sessionId ? untilCommand(sessionId, arg) : false),
+  },
+  {
+    name: 'check',
+    description: 'Turn a correction into a check for this project',
+    argumentHint: '<correction>',
+    run: ({ sessionId }, arg) => checkCommand(sessionId, arg),
   },
   {
     name: 'spare',

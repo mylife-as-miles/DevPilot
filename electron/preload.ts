@@ -82,7 +82,7 @@ contextBridge.exposeInMainWorld('sableDesktop', {
   },
   browser: {
     /** `forAgent`: smaller, as JPEG, for the agent's browser_screenshot. */
-    capture: (webContentsId: number, opts?: { forAgent?: boolean }): Promise<string> => ipcRenderer.invoke('sable:browser-capture', Number(webContentsId), !!opts?.forAgent),
+    capture: (webContentsId: number, opts?: { forAgent?: boolean; frame?: boolean }): Promise<string> => ipcRenderer.invoke('sable:browser-capture', Number(webContentsId), !!opts?.forAgent, !!opts?.frame),
     clearData: (): Promise<void> => ipcRenderer.invoke('sable:browser-clear'),
     /**
      * Saved sign-ins (electron/sign-in.ts): main fills the page itself. `begin` arms the hold and gives a

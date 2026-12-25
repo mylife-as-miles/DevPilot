@@ -44,6 +44,23 @@ describe('the rule: what a chat says', () => {
     expect(out).toEqual([{ kind: 'finished', chat: 'c', answer: 'The login now keeps the session.' }]);
   });
 
+  it("a turn the project's checks look at is over once they have", () => {
+    const patch = (p: Record<string, unknown>): BridgeEvent => ({ type: 'session.updated', id: 'c', patch: p as Partial<SessionMeta> });
+    const turn = [user('c', 1), status('c', 'running'), tool('c', 2, 'edit'), text('c', 3, 'The field takes the focus now.')];
+    // Clean: said when the look ends, in the turn's own words, once.
+    let a = fresh();
+    expect(run(a, [...turn, status('c', 'idle', { checking: 1 })])).toEqual([]);
+    expect(run(a, [patch({ checking: null })])).toEqual([{ kind: 'finished', chat: 'c', answer: 'The field takes the focus now.' }]);
+    expect(run(a, [patch({ checking: null })])).toEqual([]);
+    // Sent back: only the end of the turn that answers it is news.
+    a = fresh();
+    expect(run(a, [...turn, status('c', 'idle', { checking: 1 }), user('c', 4), status('c', 'running', { checking: null } as never), text('c', 5, 'Fixed the line the check named.'), status('c', 'idle')]))
+      .toEqual([{ kind: 'finished', chat: 'c', answer: 'Fixed the line the check named.' }]);
+    // A chat with no checks says it at once, as ever.
+    a = fresh();
+    expect(run(a, [...turn, status('c', 'idle')])).toHaveLength(1);
+  });
+
   it('the answer skips a closing nod ("Committed.") for the words before it', () => {
     const a = fresh();
     const out = run(a, [user('c', 1), status('c', 'running'), text('c', 2, 'Fixed the race in the queue.'), text('c', 3, 'Committed.'), status('c', 'idle')]);

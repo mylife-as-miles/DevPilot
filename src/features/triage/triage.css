@@ -16,7 +16,7 @@
   animation: tri-fade var(--d-3) var(--ease-in) forwards;
 }
 
-.tri {
+.tri-deck {
   --tri-top: max(56px, calc(13 * var(--vh)));
   position: fixed;
   z-index: var(--z-modal);
@@ -30,11 +30,11 @@
   animation: tri-in 260ms var(--ease-out);
 }
 
-.tri[data-state='closed'] {
+.tri-deck[data-state='closed'] {
   animation: tri-out var(--d-3) var(--ease-in) forwards;
 }
 
-.tri[data-state='closed'] :is(.tri-card, .tri-end) {
+.tri-deck[data-state='closed'] :is(.tri-card, .tri-end) {
   animation: tri-fade var(--d-3) var(--ease-in) forwards;
 }
 
@@ -80,7 +80,7 @@
   opacity: 0;
 }
 
-.tri[data-state='closed'] .tri-stack::after {
+.tri-deck[data-state='closed'] .tri-stack::after {
   animation: tri-fade var(--d-3) var(--ease-in) forwards;
 }
 
@@ -167,7 +167,7 @@
 }
 
 /* Moved (keys or a click on an edge): nothing covers the stack, so the words come at once. */
-.tri[data-move='shift'] .tri-card-inner {
+.tri-deck[data-move='shift'] .tri-card-inner {
   transition-delay: 0ms;
 }
 
@@ -275,34 +275,34 @@
   gap: 10px;
 }
 
-.tri .pc-cmd {
+.tri-deck .pc-cmd {
   padding: 12px 14px;
   border-radius: var(--r-lg);
   background-color: rgb(0 0 0 / 0.3);
   font-size: 12.5px;
 }
 
-.tri .pc-scroll {
+.tri-deck .pc-scroll {
   max-height: min(calc(36 * var(--vh)), 320px);
   border-radius: var(--r-lg);
 }
 
-.tri .dv {
+.tri-deck .dv {
   border-radius: var(--r-lg);
   background-color: rgb(0 0 0 / 0.3);
 }
 
-.tri .pc-fade {
+.tri-deck .pc-fade {
   border-radius: 0 0 var(--r-lg) var(--r-lg);
 }
 
-.tri .pc-plan {
+.tri-deck .pc-plan {
   max-height: min(calc(42 * var(--vh)), 400px);
   border-radius: var(--r-lg);
   background-color: rgb(0 0 0 / 0.26);
 }
 
-.tri .pc-target {
+.tri-deck .pc-target {
   border-radius: var(--r-lg);
 }
 
@@ -444,8 +444,8 @@ button.tri-opt:active {
 }
 
 /* The mark's check is part of the choice, not the row's icon: it does not answer the hover. */
-.tri .tri-opts .tri-opt .tri-mark svg[data-icon],
-.tri .tri-opts .tri-opt .tri-mark svg[data-icon] * {
+.tri-deck .tri-opts .tri-opt .tri-mark svg[data-icon],
+.tri-deck .tri-opts .tri-opt .tri-mark svg[data-icon] * {
   animation: none;
 }
 
@@ -590,8 +590,8 @@ button.tri-opt:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tri,
-  .tri[data-state='closed'] {
+  .tri-deck,
+  .tri-deck[data-state='closed'] {
     animation-duration: 1ms;
   }
 }

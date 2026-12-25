@@ -4,7 +4,7 @@
  * to a turn, usage across a window reset), and the whole loop in the App with the Demo agent and a
  * real check: queued messages first, three rounds to green, and the line a restart leaves.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -126,6 +126,13 @@ describe('digest', () => {
     expect(d.text).not.toContain('line 10\n');
     expect(digest('progress 10%\rprogress 100%\nexit').text).toBe('progress 100%\nexit');
     expect(digest('').text).toBe('');
+    // A linter names the file on a line of its own: it stays with its findings.
+    const eslint = '> shop@1.0.0 lint\n> eslint src\n\n/work/src/palette.js\n  2:1  warning  Unused  no-unused-vars\n  6:3  error  Unexpected timer  no-restricted-syntax\n\n✖ 2 problems (1 error, 1 warning)';
+    expect(digest(eslint).text).toMatch(/^\/work\/src\/palette\.js\n {2}2:1 .*\n {2}6:3 /);
+    const noisy = `/work/src/a.js\n${Array.from({ length: 30 }, (_, i) => `  ${i + 1}:1  warning  Unused`).join('\n')}\n  40:3  error  Unexpected timer`;
+    expect(digest(noisy).text).toMatch(/^\/work\/src\/a\.js\n {2}…\n {2}40:3 {2}error/);
+    // An indented line with nothing above it that it belongs to starts where it did.
+    expect(digest('done\n\n  AssertionError: no').text).toBe('  AssertionError: no');
   });
 });
 
@@ -626,6 +633,31 @@ describe('runCheck', () => {
     const stopped = await runCheck('node -e "setTimeout(() => {}, 30000)"', tmpdir(), ctrl.signal);
     expect(stopped).toMatchObject({ code: null, aborted: true });
     expect(Date.now() - t0).toBeLessThan(10_000);
+  });
+
+  // On Windows the tree is ended by `taskkill /T`.
+  it.skipIf(process.platform === 'win32')('ends what the shell started too, also what does not listen', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'sable-until-tree-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    writeFileSync(path.join(dir, 'child.cjs'), `process.on('SIGTERM', () => {}); require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000);`);
+    const ctrl = new AbortController();
+    const running = runCheck('node child.cjs; echo done', dir, ctrl.signal);
+    const file = path.join(dir, 'pid');
+    for (let i = 0; i < 400 && !(existsSync(file) && readFileSync(file, 'utf8')); i++) await new Promise((r) => setTimeout(r, 10));
+    const pid = Number(readFileSync(file, 'utf8'));
+    const alive = () => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(alive()).toBe(true);
+    ctrl.abort();
+    expect(await running).toMatchObject({ aborted: true });
+    for (let i = 0; i < 500 && alive(); i++) await new Promise((r) => setTimeout(r, 10));
+    expect(alive()).toBe(false);
   });
 
   it('knows a command the shell could not find, in any language', () => {

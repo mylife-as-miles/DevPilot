@@ -9,6 +9,7 @@ import { agentOfTool, describeAgentCall } from './agent-tool';
 import { PROFILE_TOOL_ID, describeProfileCall } from './profile-tool';
 import { TRACK_TOOL_ID, describeTrackCall } from './track-tool';
 import { LIMITS_TOOL_ID, describeLimitsCall } from './limits-tool';
+import { ownToolById } from './own-tools';
 import { projectMemoryToolResult, projectMemoryToolTitle } from '../../shared/project-memory-tools';
 
 /** Normalizes Claude Code tool calls and results into Sable's display model. */
@@ -150,6 +151,8 @@ export function describeTool(name: string, input: Obj = {}): ToolView {
     case LIMITS_TOOL_ID:
       return describeLimitsCall();
     default: {
+      const own = ownToolById(name);
+      if (own) return own.describe(input);
       if (name.startsWith(`mcp__${WIDGET_SERVER}__browser_`) && browserOp(name)) return describeBrowser(name, input);
       if (name.startsWith(`mcp__${WIDGET_SERVER}__device_`) && deviceOp(name)) return describeDevice(name, input);
       const agent = agentOfTool(name);
@@ -333,10 +336,14 @@ export function mapResult(name: string, input: Obj, structured: unknown, content
     case 'Write':
     case 'NotebookEdit': {
       const path = String(r.filePath ?? input.file_path ?? input.notebook_path ?? '');
+      const content = r.content ?? input.content;
+      // A write that changed nothing (or whose patch took Claude Code too long) comes with an empty patch.
+      const same = r.type === 'update' && !r.structuredPatch?.length && typeof r.originalFile === 'string' && typeof content === 'string';
       const created = r.type === 'create' || (name === 'Write' && r.originalFile == null && !r.structuredPatch?.length);
       const diff =
         patchToDiff(path, r.structuredPatch, created ? 'added' : 'modified') ??
-        (created && typeof (r.content ?? input.content) === 'string' ? makeFileDiff(path, null, String(r.content ?? input.content)) : undefined) ??
+        (same ? makeFileDiff(path, r.originalFile, content) : undefined) ??
+        (created && typeof content === 'string' ? makeFileDiff(path, null, content) : undefined) ??
         previewDiff(name, input)?.[0];
       if (diff) out.diff = [diff];
       return out;

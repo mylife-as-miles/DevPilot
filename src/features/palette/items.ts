@@ -1,4 +1,5 @@
 import type { Capabilities, MessageHit, ProviderId, SavedPrompt, SessionMeta } from '@shared/protocol';
+import { canStop } from '@shared/work-label';
 import { copyChatMarkdown, downloadChat, exportChat } from '@/features/export/export';
 import { isRemote, mayCall } from '@/lib/remote';
 import { insertPrompt } from '@/features/saved/prompts-store';
@@ -168,8 +169,7 @@ export function buildItems(opts: {
     const lane = opts.active.lane;
     if (lane) act('lane:changes', 'Land or discard the lane', 'fork', () => setUi({ railOpen: true, railTab: 'changes' }), { keywords: `lane worktree branch merge land discard ${lane.branch}` });
     else if (!opts.active.chat) act('lane:create', 'Move chat to a lane', 'fork', () => void createLane(id), { keywords: 'lane worktree branch isolate parallel git' });
-    const s = opts.active.status;
-    if (s === 'running' || s === 'starting' || s === 'awaiting') {
+    if (canStop(opts.active)) {
       act('stop', 'Stop the current session', 'stop', () => void interrupt(id), { keywords: 'interrupt cancel halt', tone: 'var(--red)' });
     }
   }

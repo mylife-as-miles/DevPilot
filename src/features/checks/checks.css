@@ -1,0 +1,609 @@
+/* Checks: a proposed check in the conversation, what the checks found, and Settings › Checks. */
+
+/* ── a form (Settings, and "Edit" on a proposed check) ── */
+
+.chk-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.chk-form > .chk-kind,
+.chk-wide,
+.chk-form-foot {
+  grid-column: 1 / -1;
+}
+
+.chk-form > .chk-kind {
+  justify-self: start;
+}
+
+.chk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chk-label {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.chk-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chk-case {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+/* Settings' own round mark (settings.css `.pick-check`), as small as the label beside it. */
+.chk-tick {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line-3);
+  border-radius: 50%;
+  color: transparent;
+}
+
+.chk-case[aria-checked='true'] .chk-tick {
+  border-color: transparent;
+  background-color: var(--text);
+  color: var(--text-inverse);
+}
+
+.chk-case:hover {
+  color: var(--text-2);
+}
+
+textarea.field.chk-code {
+  field-sizing: content;
+  min-height: var(--ctl-h);
+  max-height: 128px;
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+
+.chk-form-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: var(--ctl-h);
+}
+
+.chk-form-acts {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.chk-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.chk-status svg {
+  flex-shrink: 0;
+}
+
+.chk-status[data-tone='ok'] {
+  color: var(--text-2);
+}
+
+.chk-status[data-tone='error'] {
+  color: var(--red);
+}
+
+/* A quiet act in words. */
+.chk-open {
+  font-size: var(--t-small);
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 3px;
+}
+
+.chk-open:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
+/* ── a proposed check ── */
+
+/* A card in the reading column, in the measures of the cards above the composer that ask (prompts.css):
+   the mark leads the title's line and everything else starts on the title's own left edge, the mark's. */
+.chk-card {
+  position: relative;
+  margin: 6px 0 8px;
+  padding: 14px 14px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-xl);
+  background-color: var(--panel);
+}
+
+.chk-card > .spot-ring {
+  border-radius: calc(var(--r-xl) - 1px);
+}
+
+.chk-card-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: var(--w-semi);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.chk-card-title > span {
+  min-width: 0;
+}
+
+.chk-card-mark {
+  flex-shrink: 0;
+  margin-top: 1.5px;
+  color: var(--amber);
+}
+
+.chk-card-note {
+  margin: 0;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.chk-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* A ghost's word on the card's text edge, as on the other cards that ask: its pill reaches 8 px past it. */
+.chk-card-no {
+  margin-left: -8px;
+  margin-right: auto;
+  padding: 0 8px;
+}
+
+/* ── what a check does ── */
+
+.chk-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* The two lines it was tried on, together in one well. */
+.chk-try,
+.chk-more-facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.chk-try {
+  gap: 4px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background-color: var(--well);
+}
+
+.chk-more-facts {
+  gap: 6px;
+}
+
+/* Every value starts on one line down the card: in the well, whose words stand 13px in, too. */
+.chk-more-facts .chk-fact dt {
+  width: 65px;
+}
+
+.chk-fact {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+
+.chk-fact dt {
+  width: 52px;
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.chk-fact dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* A file pattern breaks as a whole, and inside itself only when it alone is wider than the card. */
+.chk-glob {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.chk-fact .chk-fact-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.chk-more-facts .chk-fact-code {
+  color: var(--text-2);
+}
+
+/* The exact command, in full: what the person allows is what they read. */
+.chk-run {
+  margin: 0;
+  padding: 9px 12px;
+  max-height: 180px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background-color: var(--well);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chk-run-ps {
+  color: var(--text-3);
+  user-select: none;
+}
+
+.chk-today {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.chk-today:hover {
+  color: var(--text);
+}
+
+.chk-today-list {
+  max-height: 220px;
+  padding-top: 6px;
+}
+
+/* ── lines that break a check ── */
+
+.chk-places {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chk-place {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  min-height: 22px;
+  font-size: var(--t-small);
+  line-height: 22px;
+}
+
+.chk-place-file {
+  display: inline-flex;
+  flex: 0 1 auto;
+  max-width: 50%;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+button.chk-place-file:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 3px;
+}
+
+.chk-place-no {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.chk-place-line {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chk-more {
+  margin: 0;
+  font-size: var(--t-small);
+  line-height: 22px;
+  color: var(--text-3);
+}
+
+/* ── what the checks found, in the conversation ── */
+
+.chk-report-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chk-report-line > .row-btn {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.chk-report-line > :is(.chk-again, .chk-open) {
+  flex-shrink: 0;
+}
+
+.chk-found {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 380px;
+}
+
+.chk-group {
+  min-width: 0;
+}
+
+.chk-group-say {
+  margin: 0 0 2px;
+  font-size: 12.5px;
+  font-weight: var(--w-regular);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.chk-group > .term {
+  margin-top: 6px;
+}
+
+.term-out.chk-out {
+  flex-direction: column;
+  max-height: 260px;
+}
+
+.chk-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.chk-unjudged {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-small);
+  line-height: 1.6;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+/* ── Settings › Checks ── */
+
+.chk-project {
+  min-width: 0;
+}
+
+.chk-asides {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.chk-none {
+  margin: 0;
+  font-size: var(--t-ui);
+  color: var(--text-3);
+  animation: var(--empty-in);
+}
+
+.chk-list-card[hidden] {
+  display: none;
+}
+
+.chk-new,
+.chk-row-form {
+  padding: 14px 16px;
+}
+
+.chk-new {
+  border-bottom: 1px solid var(--line);
+}
+
+.chk-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chk-item + .chk-item {
+  border-top: 1px solid var(--line);
+}
+
+.chk-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 58px;
+  padding: 10px 16px;
+}
+
+/* Its command stands right under its name. */
+.chk-row[data-waits] {
+  min-height: 0;
+  padding-block: 9px 5px;
+}
+
+.chk-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.chk-row-say {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--t-ui);
+  line-height: 1.4;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.chk-row-what {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  margin-top: 3px;
+  font-size: var(--t-small);
+  line-height: 18px;
+  color: var(--text-3);
+}
+
+/* What it looks for comes first; where it applies takes what is left of the line. */
+.chk-row-code {
+  flex: 0 0 auto;
+  max-width: 64%;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.chk-row-code:only-child {
+  max-width: 100%;
+}
+
+.chk-row-where {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--text-4);
+}
+
+.chk-item[data-off] .chk-row-say {
+  color: var(--text-3);
+}
+
+.chk-row-today {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.chk-row-acts,
+.chk-row-ask {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.chk-row-ask {
+  gap: 6px;
+}
+
+/* The figure and the row's tools stand in one place and swap in one frame. */
+.chk-row-end {
+  display: grid;
+  flex-shrink: 0;
+  align-items: center;
+  justify-items: end;
+}
+
+.chk-row-end > * {
+  grid-area: 1 / 1;
+}
+
+.chk-row-acts {
+  opacity: 0;
+}
+
+.chk-row:hover .chk-row-acts,
+.chk-row:focus-within .chk-row-acts {
+  opacity: 1;
+}
+
+.chk-row:hover .chk-row-today,
+.chk-row:focus-within .chk-row-today {
+  visibility: hidden;
+}
+
+.chk-allow {
+  padding: 0 16px 12px;
+}
+
+.chk-allow-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.chk-allow-word {
+  font-size: var(--t-small);
+  color: var(--amber);
+}
+
+.chk-problems {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-small);
+  line-height: 1.6;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .chk-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

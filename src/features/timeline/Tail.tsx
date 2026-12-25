@@ -110,6 +110,7 @@ export function workSince() {
 /**
  * The line under the transcript while the agent works: what it is doing and for how long (the
  * stop button and Esc stop it). It steps back while prose is streaming, since the words are the signal.
+ * A check between turns (an /until loop's, the project's own) reads the same way.
  * With the chat's own turn over but work it started still going (sub-agents, `SessionMeta.background`;
  * background commands, `SessionMeta.commands`), it says so, and opens the Agents tab: "Waiting for 1
  * background command · 4m" from the oldest command's start, "2 sub-agents working", and a tracked
@@ -123,6 +124,8 @@ export const Tail = memo(function Tail() {
     const until = s.sessions[sessionId]?.until;
     return until?.phase === 'checking' ? until : undefined;
   });
+  // The project's own checks after a turn: since when, as the until check says it.
+  const checking = useStore((s) => s.sessions[sessionId]?.checking || undefined);
   const info = useStore((s) => tailInfo(s.data[sessionId]));
   const agents = useStore((s) => workCounts(s.sessions[sessionId] ?? {}).agents);
   const commands = useStore((s) => workCounts(s.sessions[sessionId] ?? {}).commands);
@@ -134,7 +137,7 @@ export const Tail = memo(function Tail() {
   const servingSince = useStore((s) => s.sessions[sessionId]?.servingSince);
   const [read] = useState(workSince);
   const work = useStore((s) => (agents || commands ? read(s.data[sessionId]) : NO_WORK));
-  const working = status === 'running' || status === 'starting' || !!check;
+  const working = status === 'running' || status === 'starting' || !!check || (!!checking && status !== 'awaiting');
   const background = !working && status !== 'awaiting' && (agents > 0 || commands > 0 || jobs > 0);
   // The oldest of everything still at work, tracked jobs among it.
   const oldest = jobs > 0 && jobsSince && (!work.since || jobsSince < work.since) ? jobsSince : work.since;
@@ -165,7 +168,8 @@ export const Tail = memo(function Tail() {
   }
 
   const [startRaw, quietRaw] = info.split('|');
-  const start = check ? check.since : Number(startRaw);
+  const looks = !!checking && status !== 'running' && status !== 'starting';
+  const start = check ? check.since : looks ? checking : Number(startRaw);
   const elapsed = start ? now - start : 0;
 
   if (status === 'awaiting') {
@@ -179,9 +183,9 @@ export const Tail = memo(function Tail() {
     );
   }
 
-  const says = check ? workLabel({ until: check }) : status === 'starting' ? 'Starting' : activity || 'Working';
+  const says = check || looks ? workLabel({ until: check, checking }) : status === 'starting' ? 'Starting' : activity || 'Working';
   return (
-    <div className="tail" data-status={status} data-enter={fresh || undefined} data-quiet={(!check && quietRaw === '1') || undefined} role="status" aria-live="off">
+    <div className="tail" data-status={status} data-enter={fresh || undefined} data-quiet={(!check && !looks && quietRaw === '1') || undefined} role="status" aria-live="off">
       <span className="work-ind">
         <Tiles size={12} />
       </span>

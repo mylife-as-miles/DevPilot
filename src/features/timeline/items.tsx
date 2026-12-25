@@ -5,7 +5,10 @@ import { Collapse } from '@/components/Collapse';
 import { Markdown } from '@/components/Markdown';
 import { Sweep } from '@/components/Sweep';
 import { cachedHeight } from '@/features/genui/near';
+import { ProposalCard } from '@/features/checks/ProposalCard';
+import { ProjectChecksRow } from '@/features/checks/ProjectChecksRow';
 import { WidgetBlock } from '@/features/genui/WidgetBlock';
+import { ProofCard, proofHeight } from '@/features/proof/ProofCard';
 import { Icon } from '@/icons';
 import { FileLinksProvider, useResolvedFiles } from '@/lib/file-links';
 import { plural } from '@/lib/format';
@@ -125,6 +128,8 @@ export function estimate(item: TimelineItem | undefined): number {
       return item.text ? 20 + Math.ceil(item.text.length / 95) * 27 + (item.text.match(/\n\n/g)?.length ?? 0) * 12 : 0;
     case 'tool':
       if (item.kind === 'widget') return (cachedHeight(item.id) ?? 340) + 24;
+      if (item.proof) return proofHeight(item.proof);
+      if (item.proposal) return 180;
       if (item.kind === 'share') return 20 + Math.ceil((item.detail.files?.length || 1) / 3) * 200 + (item.detail.caption ? 36 : 0);
       return item.kind === 'agent' || item.kind === 'plan' ? 72 : 28;
     case undefined:
@@ -206,7 +211,7 @@ export const ItemRow = memo(function ItemRow({ id, nested = false, answer = fals
     case 'user':
       if (syn?.role === 'hidden') return null;
       // A failing until check Sable sent: shown as the check's row, not as a message.
-      body = item.until?.check ? <CheckRow check={item.until.check} sent /> : syn ? <SyntheticLine item={item} syn={syn} /> : <UserMessage item={item} />;
+      body = item.until?.project ? <ProjectChecksRow report={item.until.project} sent /> : item.until?.check ? <CheckRow check={item.until.check} sent /> : syn ? <SyntheticLine item={item} syn={syn} /> : <UserMessage item={item} />;
       break;
     case 'text':
       if (!item.text && !item.streaming) return null;
@@ -222,10 +227,11 @@ export const ItemRow = memo(function ItemRow({ id, nested = false, answer = fals
       break;
     case 'tool':
       // Generative UI: the call is the widget itself, not a step; files handed over are their cards.
-      body = item.kind === 'widget' ? <WidgetBlock item={item} sessionId={sessionId} /> : item.kind === 'share' ? <FileShare item={item} /> : <ToolView item={item} />;
+      // A check the agent proposes and what it shows as proof are cards; a refused call is a step.
+      body = item.proposal ? <ProposalCard item={item} sessionId={sessionId} /> : item.proof ? <ProofCard item={item} sessionId={sessionId} /> : item.kind === 'widget' ? <WidgetBlock item={item} sessionId={sessionId} /> : item.kind === 'share' ? <FileShare item={item} /> : <ToolView item={item} />;
       break;
     case 'notice':
-      body = item.until ? <UntilEnd item={item} /> : <Notice item={item} />;
+      body = item.until?.project ? <ProjectChecksRow report={item.until.project} end={item.until.end} sessionId={sessionId} /> : item.until ? <UntilEnd item={item} /> : <Notice item={item} />;
       break;
     default:
       return null;

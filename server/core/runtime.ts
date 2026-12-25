@@ -323,6 +323,8 @@ export class SessionRuntime {
   onTurnEnd?: (rt: SessionRuntime, error?: string, opts?: { hold?: boolean; backgroundLimit?: boolean }) => void;
   /** Called as a turn begins (an until loop's check in flight gives way to it). */
   canBeginTurn?: () => boolean;
+  /** A turn that went through ends: do the project's checks look at it before the chat rests (core/check-loop.ts)? */
+  owesCheck?: () => boolean;
   onTurnStart?: (rt: SessionRuntime) => void;
   /** A plan limit refused work of the chat outside its own turn (a background agent's request, or the agent's own): the bridge decides (`limitInBackground`). */
   onBackgroundLimit?: (rt: SessionRuntime, hit: BackgroundLimit) => void;
@@ -1717,7 +1719,7 @@ export class SessionRuntime {
     this.setSuggestion(undefined);
     // The person's turn leaves a card above it behind; a turn the agent begins by itself (a wake, a
     // notification) does not decide it: a card still owed keeps the chat waiting on the person.
-    this.update({ status: 'running', lastError: undefined, ...(opts.keepHold ? {} : { limitWait: undefined }), activity, updatedAt: Date.now() });
+    this.update({ status: 'running', lastError: undefined, ...(opts.keepHold ? {} : { limitWait: undefined }), ...(this.meta.checking ? { checking: undefined } : {}), activity, updatedAt: Date.now() });
     this.refreshLive();
     this.onTurnStart?.(this);
   }
@@ -1738,7 +1740,9 @@ export class SessionRuntime {
     this.clearSteerWaits();
     this.steeredDelegateSteps.clear();
     this.cancelPrompts(true);
-    this.update({ status: error ? 'error' : 'idle', live: undefined, lastError: error, activity: undefined, updatedAt: Date.now() });
+    // Said with the end itself: a chat whose checks still look has not finished (no "Done", no unread mark yet).
+    const looks = !error && !opts?.hold && !opts?.backgroundLimit && !this.stopRequested && !this.unreadQueueHeld && !!this.owesCheck?.();
+    this.update({ status: error ? 'error' : 'idle', live: undefined, lastError: error, activity: undefined, ...(looks ? { checking: Date.now() } : {}), updatedAt: Date.now() });
     this.onTurnEnd?.(this, error, this.unreadQueueHeld ? { ...opts, hold: true } : opts);
   }
 

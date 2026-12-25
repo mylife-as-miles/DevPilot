@@ -44,6 +44,7 @@ export const SECTIONS: SectionMeta[] = [
   },
   { id: 'models', label: 'Models', icon: 'brain', keywords: 'model effort default new sessions opus sonnet haiku gpt reasoning' },
   { id: 'permissions', label: 'Permissions', icon: 'shield', keywords: 'permission mode rules allow ask deny approval sandbox bypass plan' },
+  { id: 'checks', label: 'Checks', icon: 'check-square', keywords: 'checks check rules rule ban banned pattern lint linter correction corrections proof prove review workaround project guard' },
   {
     id: 'phone',
     label: 'Phone',

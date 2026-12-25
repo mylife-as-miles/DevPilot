@@ -15,6 +15,7 @@ import { pickFolder, type ShowFolderDialog } from './folder';
 import { preferredPort } from './port';
 import { windowsThumbs } from './thumbs';
 import { secureStore } from './secrets';
+import { PROOF_BOUNDS } from '../shared/proof';
 import { badgePixels, readAttention, TaskbarAttention, type AttentionWindow } from './attention';
 
 // Start-up marks (server/util/boot.ts): the process, the entry (main.cjs) and the bundle (its banner)
@@ -738,7 +739,7 @@ function hardenBrowser() {
   // Saved sign-ins: decrypted and filled only here, in main (electron/sign-in.ts). The same folder the bridge's store uses.
   installSignIn({ partition: BROWSER_PARTITION, home: process.env.SABLE_HOME ?? path.join(app.getPath('home'), '.sable'), window: () => win, fromApp });
 
-  ipcMain.handle('sable:browser-capture', async (e, id: unknown, forAgent: unknown) => {
+  ipcMain.handle('sable:browser-capture', async (e, id: unknown, forAgent: unknown, frame: unknown) => {
     if (!fromApp(e)) throw new Error('Not allowed');
     const guest = webContents.fromId(Number(id));
     if (!guest || guest.getType() !== 'webview' || guest.hostWebContents !== e.sender) throw new Error('That page is gone');
@@ -748,6 +749,11 @@ function hardenBrowser() {
     const image = await Promise.race([guest.capturePage(), sleep(8000).then(() => Promise.reject(new Error('The page did not answer in time')))]);
     const { width, height } = image.getSize();
     const side = Math.max(width, height);
+    // One frame of a recording (server/services/proofs.ts, about two a second): smaller, and scaled the quick way.
+    if (frame === true) {
+      const small = side > PROOF_BOUNDS.width ? image.resize({ ...(width >= height ? { width: PROOF_BOUNDS.width } : { height: PROOF_BOUNDS.width }), quality: 'good' }) : image;
+      return `data:image/jpeg;base64,${small.toJPEG(70).toString('base64')}`;
+    }
     // For the agent: at most 1568 px on the long side (what models look at in full) and JPEG, so it stays small.
     const max = forAgent === true ? 1568 : 2000;
     const fit = side > max ? image.resize(width >= height ? { width: max } : { height: max }) : image;

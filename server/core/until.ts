@@ -8,7 +8,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { NoticeItem, UntilCheck, UntilEnd, UntilMark, UntilState } from '../../shared/protocol';
-import { killTree } from '../util/proc';
+import { killGroup } from '../util/proc';
 import type { SessionRuntime } from './runtime';
 
 export const UNTIL_ROUNDS = 5;
@@ -121,6 +121,18 @@ export interface Digest {
 }
 
 /**
+ * What an indented failure stands under: a linter names the file once, on a line of its own, and its
+ * findings below it. Without that line the agent reads "6:3 error" and not in which file.
+ */
+function headingOf(lines: readonly string[], first: number): string[] {
+  if (!/^\s/.test(lines[first])) return [];
+  let at = first - 1;
+  while (at >= 0 && first - at < 200 && /^\s+\S/.test(lines[at])) at--;
+  if (at < 0 || !/^\S/.test(lines[at])) return [];
+  return first - at <= 6 ? lines.slice(at, first) : [lines[at], '  …'];
+}
+
+/**
  * The useful part of a check's output: from the first line that names a failure (failing tests,
  * the first errors) on, its head and the summary at the end, passing lines left out; otherwise
  * its last lines. At most 60 lines and 4 KB.
@@ -141,8 +153,7 @@ export function digest(raw: string): Digest {
   if (first < 0) {
     keep = lines.length > KEEP_LINES ? [`… ${lines.length - KEEP_LINES} lines before`, ...lines.slice(-KEEP_LINES)] : lines;
   } else {
-    const from = first;
-    const region = lines.slice(from);
+    const region = [...headingOf(lines, first), ...lines.slice(first)];
     const tailN = 8;
     if (region.length <= KEEP_LINES) keep = region;
     else {
@@ -204,11 +215,11 @@ export function runCheck(command: string, cwd: string, signal: AbortSignal, time
       resolve({ ...o, output: output(), durationMs: Date.now() - started });
     };
     const onAbort = () => {
-      killTree(child);
+      killGroup(child);
       finish({ code: null, aborted: true });
     };
     const timer = setTimeout(() => {
-      killTree(child);
+      killGroup(child);
       finish({ code: null, timedOut: true });
     }, timeoutMs);
     if (signal.aborted) return onAbort();
@@ -225,6 +236,8 @@ export function runCheck(command: string, cwd: string, signal: AbortSignal, time
       child = spawn(command, {
         cwd,
         shell: true,
+        // A group of its own off Windows, so that what the shell starts ends with it (`killGroup`).
+        detached: process.platform !== 'win32',
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, CI: process.env.CI || '1', FORCE_COLOR: '0', NO_COLOR: '1' },
