@@ -56,7 +56,7 @@ import { KNOWLEDGE_TOOLS, knowledgeTool } from './knowledge-tool';
 import { PROFILE_DESCRIPTION, PROFILE_INPUT_SCHEMA, PROFILE_TOOL, isProfileTool, profileDynamicAnswer } from './profile-tool';
 import { TRACK_DESCRIPTION, TRACK_INPUT_SCHEMA, TRACK_TOOL, isTrackTool, trackDynamicAnswer } from './track-tool';
 import { LIMITS_DESCRIPTION, LIMITS_INPUT_SCHEMA, LIMITS_TOOL, isLimitsTool, limitsDynamicAnswer } from './limits-tool';
-import { ownToolByName, ownToolSchema, ownToolsFor } from './own-tools';
+import { OWN_NAMESPACE, OWN_NAMESPACE_DESCRIPTION, ownToolByName, ownToolOfCall, ownToolSchema, ownToolsFor } from './own-tools';
 import { toolReceipt, type WantedReceipts } from '../core/delegate-result';
 import { UNTIL_INPUT_END, readDelegateIds } from '../../shared/synthetic';
 import { claimStep } from '../core/sub-agent';
@@ -978,7 +978,15 @@ export class CodexProvider implements Provider {
     // usage_limits: the plan windows of the chat's account, so the agent can pace its work (a chat's own agent only).
     if (meta && !meta.id?.startsWith('sub-') && !meta.options?.readOnly && this.ctx.usageLimits) tools.push({ type: 'function', name: LIMITS_TOOL, description: LIMITS_DESCRIPTION, inputSchema: LIMITS_INPUT_SCHEMA });
     // Devpilot's own tools with a card of their own: a proposed check, a proof (a chat's own agent only).
-    if (this.ctx.ownTool) for (const own of ownToolsFor(this.ctx.settings?.(), meta)) tools.push({ type: 'function', name: own.name, description: own.description, inputSchema: ownToolSchema(own) });
+    if (this.ctx.ownTool) {
+      const deferred: CodexFunctionTool[] = [];
+      for (const own of ownToolsFor(this.ctx.settings?.(), meta)) {
+        const fn: CodexFunctionTool = { type: 'function', name: own.name, description: own.description, inputSchema: ownToolSchema(own) };
+        if (own.hint) deferred.push({ ...fn, deferLoading: true });
+        else tools.push(fn);
+      }
+      if (deferred.length) tools.push({ type: 'namespace', name: OWN_NAMESPACE, description: OWN_NAMESPACE_DESCRIPTION, tools: deferred });
+    }
     // Sub-agents from the other agent (Claude Code), while it is installed and signed in.
     if (meta && !meta.id?.startsWith('sub-') && !meta.options?.readOnly && this.ctx.runAgent)
       for (const agent of delegateOrder(this.ctx.otherAgents?.() ?? [])) {
@@ -1556,7 +1564,7 @@ class CodexSession implements ProviderSession {
         this.sentParams = params;
       }
       const dynamicTools = this.provider.dynamicTools(rt.meta);
-      own = (dynamicTools ?? []).flatMap((t) => ('name' in t && ownToolByName(t.name) ? [t.name] : []));
+      own = (dynamicTools ?? []).flatMap((t) => (t.type === 'function' ? [t.name] : t.name === OWN_NAMESPACE ? t.tools.map((f) => f.name) : [])).filter((name) => ownToolByName(name));
       resp = await rpc.request<ThreadStartResponse>('thread/start', dynamicTools ? { ...params, dynamicTools } : params, THREAD_TIMEOUT);
     }
     this.provider.threadWriters.set(resp.thread.id, rpc);
@@ -3122,7 +3130,7 @@ class CodexSession implements ProviderSession {
           if (!p?.namespace && isTrackTool(typeof p?.tool === 'string' ? p.tool : undefined)) return trackDynamicAnswer(this.provider.trackWork(this.rt, p?.arguments, p.turnId && p.callId ? `${p.turnId}:${p.callId}` : undefined));
           // The plan windows of the chat's account: answered from the reading Sable holds.
           if (!p?.namespace && isLimitsTool(typeof p?.tool === 'string' ? p.tool : undefined)) return limitsDynamicAnswer(await this.provider.usageLimits(this.rt));
-          const own = p?.namespace ? undefined : ownToolByName(typeof p?.tool === 'string' ? p.tool : undefined);
+          const own = ownToolOfCall(p?.tool, p?.namespace);
           if (own && this.provider.ctx.ownTool) {
             const result = await this.provider.ctx.ownTool(this.rt, own.name, p.arguments, p.turnId && p.callId ? `${p.turnId}:${p.callId}` : undefined, ac.signal);
             return { contentItems: [{ type: 'inputText', text: result.text }], success: result.ok };

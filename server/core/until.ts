@@ -327,6 +327,8 @@ export interface UntilHost {
   /** Sends the failure to the agent (a user item marked with the check). */
   send(rt: SessionRuntime, text: string, mark: UntilMark): Promise<void>;
   run: CheckRunner;
+  /** A loop is over, whatever ended it. */
+  ended?(rt: SessionRuntime, end: UntilEnd, check: string): void;
   log(...args: unknown[]): void;
 }
 
@@ -345,7 +347,12 @@ interface Loop {
   gen: number;
   abort?: AbortController;
   meters: Map<string, Meter>;
+  /** The message this loop is for, while it has not gone out (a started brief). */
+  message?: () => MessageAt;
 }
+
+/** Where a message is: with the agent, waiting in the queue, or neither (taken back, or never sent). */
+export type MessageAt = 'sent' | 'waiting' | 'gone';
 
 /** A new weekly window (the reset moved by more than this): what the old one added is kept. */
 const NEW_WINDOW_MS = 3_600_000;
@@ -363,15 +370,20 @@ export class UntilLoops {
     return this.loops.get(sessionId)?.state;
   }
 
-  /** Arms (or re-arms) the loop. Idle, the first check runs now; otherwise when the turn ends. */
-  arm(rt: SessionRuntime, args: UntilArgs): UntilState {
+  /**
+   * Arms (or re-arms) the loop. Idle, the first check runs now; otherwise when the turn ends. With a
+   * `message` the loop is for that message: nothing is checked before it went out, and the loop goes
+   * with it when the person takes it back (`messageMoved`).
+   */
+  arm(rt: SessionRuntime, args: UntilArgs, message?: () => MessageAt): UntilState {
     const old = this.loops.get(rt.id);
     if (old) this.end(old, 'stopped', undefined, {}, old.state.round <= 1);
-    const busy = this.host.busy(rt);
+    const busy = !!message || this.host.busy(rt);
     const loop: Loop = {
       rt,
       gen: 0,
       meters: new Map(),
+      ...(message ? { message } : {}),
       state: { check: args.check, rounds: args.rounds, round: 1, phase: busy ? 'working' : 'checking', usage: args.usage, startedAt: Date.now() },
     };
     this.loops.set(rt.id, loop);
@@ -379,6 +391,13 @@ export class UntilLoops {
     void this.sample(loop);
     if (!busy) void this.check(loop);
     return loop.state;
+  }
+
+  /** The message the loop is for was sent, queued or taken back, or the queue it waits in changed. */
+  messageMoved(rt: SessionRuntime) {
+    const loop = this.loops.get(rt.id);
+    if (loop?.message && !this.host.busy(rt)) this.begun(loop);
+    else if (loop?.message?.() === 'gone') this.end(loop, 'stopped', undefined, {}, true);
   }
 
   /** The user stopped it (Stop, `/until off`). */
@@ -422,7 +441,7 @@ export class UntilLoops {
   /** A turn ended normally and nothing waits in the queue: the check runs. */
   turnEnded(rt: SessionRuntime) {
     const loop = this.loops.get(rt.id);
-    if (!loop || loop.state.phase === 'checking') return;
+    if (!loop || loop.state.phase === 'checking' || !this.begun(loop)) return;
     void this.check(loop);
   }
 
@@ -453,6 +472,18 @@ export class UntilLoops {
   }
 
   // ── inside ──
+
+  /** Whether what the loop is for has gone out. Taken back, the loop ends without a word; still waiting, it waits too. */
+  private begun(loop: Loop): boolean {
+    const at = loop.message?.() ?? 'sent';
+    if (at === 'sent') {
+      loop.message = undefined;
+      return true;
+    }
+    if (at === 'gone') this.end(loop, 'stopped', undefined, {}, true);
+    else if (loop.state.phase === 'working') this.patch(loop, { phase: 'paused' });
+    return false;
+  }
 
   private live(loop: Loop, gen: number) {
     return this.loops.get(loop.rt.id) === loop && loop.gen === gen;
@@ -567,5 +598,6 @@ export class UntilLoops {
       else rt.add<NoticeItem>(line);
     }
     rt.update({ until: null });
+    this.host.ended?.(rt, end, loop.state.check);
   }
 }

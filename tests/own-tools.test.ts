@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from '../shared/protocol';
 import { cardShows, rootShape } from '../shared/turn-live-index';
 import { hasWork, workLabel } from '../shared/work-label';
 import { describeTool } from '../server/providers/claude-tools';
-import { OWN_TOOLS, ownToolById, ownToolByName, ownToolId, ownToolSchema, ownToolsFor } from '../server/providers/own-tools';
+import { OWN_NAMESPACE, OWN_TOOLS, ownToolById, ownToolByName, ownToolId, ownToolOfCall, ownToolSchema, ownToolsFor } from '../server/providers/own-tools';
 import { phoneItem, phonePatch } from '../server/services/phone';
 import { deskItem } from '../server/services/web-desk';
 import { shapeOf } from '../src/features/timeline/turns';
@@ -26,15 +26,24 @@ describe("Devpilot's own tools: one registry for both agents", () => {
     expect(ownToolByName(undefined)).toBeUndefined();
   });
 
+  it("is matched in a Codex call in Devpilot's namespace or outside any, never in another's", () => {
+    for (const t of OWN_TOOLS) {
+      expect(ownToolOfCall(t.name, OWN_NAMESPACE)).toBe(t);
+      expect(ownToolOfCall(t.name, null)).toBe(t);
+      expect(ownToolOfCall(t.name, 'other')).toBeUndefined();
+    }
+    expect(ownToolOfCall(5, null)).toBeUndefined();
+  });
+
   it("goes to a chat's own agent, never to a sub-agent, a read-only check or the Customize chat", () => {
     const names = (meta?: Parameters<typeof ownToolsFor>[1], settings = DEFAULT_SETTINGS) => ownToolsFor(settings, meta).map((t) => t.name);
-    expect(names({ id: 'chat' })).toEqual(['propose_check', 'show_proof', 'record_proof']);
+    expect(names({ id: 'chat' })).toEqual(['propose_check', 'show_proof', 'record_proof', 'propose_brief']);
     expect(names(undefined)).toEqual([]);
     expect(names({ id: 'sub-1' })).toEqual([]);
     expect(names({ id: 'chat', options: { readOnly: true } })).toEqual([]);
     expect(names({ id: 'chat', custom: true } as never)).toEqual([]);
     // With the checks off nobody is asked to propose one; proof stays.
-    expect(names({ id: 'chat' }, { ...DEFAULT_SETTINGS, projectChecks: false })).toEqual(['show_proof', 'record_proof']);
+    expect(names({ id: 'chat' }, { ...DEFAULT_SETTINGS, projectChecks: false })).toEqual(['show_proof', 'record_proof', 'propose_brief']);
   });
 
   it('has a closed JSON schema with every parameter described', () => {

@@ -10,7 +10,8 @@ import { ownToolId } from './own-tools';
  * The Demo agent and the project's checks. "workaround" sets up a tiny project with a check against
  * focusing a field after a timeout, then writes exactly that into two of its files. What the checks
  * send back it answers by fixing the lines they named ("stubborn workaround": by moving the trick
- * about, so the rounds run out). "Turn this correction into a check: …" proposes one.
+ * about, so the rounds run out). "Turn this correction into a check: …" proposes one, and `/brief`
+ * writes a task down and then does it from its brief.
  *
  * The checks look at real files, so these are written for real, and only where the Demo may: in a
  * chat's own folder or a temporary one. Anywhere else it says so and writes nothing.
@@ -141,5 +142,46 @@ export const checksPropose: Scenario = async ({ s, own: call }) => {
   const r = (await call?.('propose_check', input, id)) ?? { ok: false, text: 'Devpilot has no such tool here.' };
   s.complete(id, { text: r.text, ...(r.ok ? {} : { isError: true }) }, r.ok ? 'done' : 'error');
   await s.say(r.ok ? 'I proposed a check for it. Add it, and Devpilot looks at what every agent writes here.' : `I could not propose it: ${r.text}`);
+  s.finish();
+};
+
+/** `/brief <task>`: a tiny project's task written down (`propose_brief`), with a check that is red until the work is done. */
+export const briefPropose: Scenario = async ({ s, prompt, own: call }) => {
+  if (!own(s)) {
+    await s.say('This one writes a real file, so it only runs in a chat with no folder. Start one and ask again.');
+    return s.finish();
+  }
+  const task = prompt.slice(prompt.indexOf(':') + 1).trim();
+  const src = SOURCES[0];
+  write(s, src.rel, src.before);
+  await s.think('What the task takes: where the quick search opens, and what must be true once it is done.');
+  const input = {
+    title: src.about,
+    goal: task || 'The quick search takes the focus as it opens.',
+    read: [{ path: src.rel, why: 'opens and closes the quick search' }],
+    skip: ['Every other file: nothing else opens it.'],
+    know: ['A timeout before the focus was tried and lost it on a slow machine.'],
+    steps: ['Focus the field in open(), right after the panel is shown.', 'Leave close() as it is.'],
+    result: 'Ctrl+K opens the quick search and typing goes straight into it.',
+    check: `node -e "process.exit(require('fs').readFileSync('${src.rel}','utf8').includes('input.focus()') ? 0 : 1)"`,
+  };
+  const id = await s.tool({ name: ownToolId({ name: 'propose_brief' }), kind: 'proposal', title: `Brief: ${input.title}`, detail: {}, input });
+  s.start(id);
+  const r = (await call?.('propose_brief', input, id)) ?? { ok: false, text: 'Devpilot has no such tool here.' };
+  s.complete(id, { text: r.text, ...(r.ok ? {} : { isError: true }) }, r.ok ? 'done' : 'error');
+  if (!r.ok) await s.say(`I could not write the brief: ${r.text}`);
+  s.finish();
+};
+
+/** The work a brief describes, done from its own words. */
+export const briefWork: Scenario = async ({ s }) => {
+  const src = SOURCES[0];
+  if (!own(s) || !read(s, src.rel)) {
+    await s.say('The file this brief names is not here.');
+    return s.finish();
+  }
+  await s.think('The brief names one file and one place in it.');
+  await change(s, src, src.fixed, 'Focus right away');
+  await s.say('The quick search takes the focus in the same step that shows it.');
   s.finish();
 };

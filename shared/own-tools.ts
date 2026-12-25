@@ -5,7 +5,7 @@ import type { SessionMeta } from './protocol';
  * Code gets them with every process; a Codex thread keeps the tools it was started with, so one begun
  * before Devpilot had them, or whose start nobody noted, is taken to lack them.
  */
-export function hasOwnTool(meta: Pick<SessionMeta, 'provider' | 'providerSessionId' | 'ownTools'>, name: 'propose_check' | 'show_proof' | 'record_proof'): boolean {
+export function hasOwnTool(meta: Pick<SessionMeta, 'provider' | 'providerSessionId' | 'ownTools'>, name: 'propose_check' | 'show_proof' | 'record_proof' | 'propose_brief'): boolean {
   if (meta.provider !== 'codex' || !meta.providerSessionId) return true;
   return meta.ownTools?.thread === meta.providerSessionId && meta.ownTools.names.includes(name);
 }

@@ -31,7 +31,7 @@ import { describeProfileCall, isProfileTool } from './profile-tool';
 import { describeTrackCall, isTrackTool } from './track-tool';
 import { projectMemoryToolResult, projectMemoryToolTitle } from '../../shared/project-memory-tools';
 import { describeLimitsCall, isLimitsTool } from './limits-tool';
-import { ownToolByName } from './own-tools';
+import { ownToolOfCall } from './own-tools';
 import type {
   RateLimitResetCreditsSummary,
   AskForApproval,
@@ -729,7 +729,7 @@ export function draftItem(item: ThreadItem, opts: { streaming?: boolean } = {}):
         });
       }
       // Devpilot's own tools with a card or a line of their own (a proposed check, a proof).
-      const own = item.namespace ? undefined : ownToolByName(item.tool);
+      const own = ownToolOfCall(item.tool, item.namespace);
       if (own) {
         return tool({
           name: item.tool,

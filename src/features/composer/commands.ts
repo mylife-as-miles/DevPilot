@@ -12,6 +12,7 @@ import { completeSession, useStore } from '@/state/store';
 import { untilCommand } from './until';
 import { spareCommand } from './spare';
 import { raceCommand } from '@/features/race/race';
+import { briefCommand } from '@/features/brief/make-brief';
 import { checkCommand } from '@/features/checks/make-check';
 import { getPrompts, subscribePrompts } from '@/features/saved/prompts-store';
 import { openCustomize } from '@/features/customize/custom-store';
@@ -131,6 +132,12 @@ const BUILT_IN: AppCommand[] = [
     description: 'Turn a correction into a check for this project',
     argumentHint: '<correction>',
     run: ({ sessionId }, arg) => checkCommand(sessionId, arg),
+  },
+  {
+    name: 'brief',
+    description: 'Write down what a task takes, and start it from there',
+    argumentHint: '<task>',
+    run: ({ sessionId }, arg) => briefCommand(sessionId, arg),
   },
   {
     name: 'spare',

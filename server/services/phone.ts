@@ -419,6 +419,7 @@ export function phonePatch(patch: Partial<TimelineItem>, kind?: string): Partial
   delete p.handed;
   // A proposed check and a proof are the desktop's to show and to answer: the phone has their title (`phoneKind`).
   delete p.proposal;
+  delete p.brief;
   delete p.proof;
   if (p.kind === 'proposal' || p.kind === 'proof') delete p.kind;
   delete p.delegateAttempt;

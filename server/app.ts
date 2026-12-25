@@ -95,7 +95,7 @@ import { CheckLoop } from './core/check-loop';
 import { projectChecksOf } from './services/project-checks';
 import { ownToolsFor, type OwnToolName } from './providers/own-tools';
 import { hasOwnTool } from '../shared/own-tools';
-import { parseUntil, runCheck, UntilLoops } from './core/until';
+import { parseUntil, runCheck, UNTIL_ROUNDS, UNTIL_USAGE, UntilLoops, type MessageAt } from './core/until';
 import { ChatTitles, type TitleModel, type TitleOwner, type TitlePrompt } from './core/titles';
 import { Lanes, LaneUnavailable, worktreesRoot } from './core/lanes';
 import { backgroundAgentName, isAllModelsWeekly } from './core/limit-policy';
@@ -465,8 +465,27 @@ export class App {
     accountLabel: (rt) => this.accountLabel(rt.meta.provider, rt.meta.accountId ?? DEFAULT_ACCOUNT),
     send: async (rt, text, mark) => { await this.deliver(rt, text, undefined, { until: mark }); },
     run: runCheck,
+    ended: (rt, end, check) => { for (const l of this.untilEnds) l(rt, end === 'passed', check); },
     log: (...args) => this.log(...args),
   });
+  private untilEnds: ((rt: SessionRuntime, passed: boolean, check: string) => void)[] = [];
+  onUntilEnd(l: (rt: SessionRuntime, passed: boolean, check: string) => void) {
+    this.untilEnds.push(l);
+  }
+  /** `/until` with exactly this command, for the message `message` finds (a brief's check, `services/briefs.ts`). */
+  armUntil(rt: SessionRuntime, check: string, message: () => MessageAt) {
+    this.until.arm(rt, { check, rounds: UNTIL_ROUNDS, usage: UNTIL_USAGE }, message);
+  }
+  /** The send a loop was armed for is over, however it went. */
+  untilSent(rt: SessionRuntime) {
+    this.until.messageMoved(rt);
+  }
+  /** Where a message sent with this `submitId` is: its queue row and its item both carry it as their id. */
+  messageAt(rt: SessionRuntime, submitId: string): MessageAt {
+    const item = rt.get(submitId);
+    if (item?.type === 'user' && item.state !== 'queued') return 'sent';
+    return item || rt.queue.some((q) => q.id === submitId) ? 'waiting' : 'gone';
+  }
   /** The project's own checks (`.devpilot/checks.json`), run over what each turn changed (server/core/check-loop.ts). */
   private checkLoop = new CheckLoop({
     enabled: (rt) => !rt.meta.custom && !rt.meta.options?.readOnly && !rt.id.startsWith('sub-'),
@@ -858,6 +877,11 @@ export class App {
         row.id = published.id = row.submitId = published.submitId = submission.id;
         row.submitPrint = published.submitPrint = messagePrint(row.text, row.attachments);
       }
+    }
+    // A brief taken back out of the queue takes its check with it.
+    if (event.type === 'queue.updated') {
+      const rt = this.sessions.get(event.sessionId);
+      if (rt) this.until.messageMoved(rt);
     }
     // A rewind can move a disk-backed step into the recent turns. A late patch/delta can
     // restart one. Restore that item in place before subscribers or the provider use it again.

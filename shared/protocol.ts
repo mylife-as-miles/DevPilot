@@ -17,6 +17,7 @@ import type {
 } from './code-intelligence';
 import type { HandoverManifest, HandoverOverview, HandoverPolicy, HandoverTaskEdit } from './handover';
 import type { FailureDetail, FailureEdit, FailureMatch, FailureOverview, FailurePolicy, FailureQuery } from './failures';
+import type { BriefCard } from './brief';
 import type { CheckProposal, ChecksReport, ChecksState, CheckTrial, ProjectCheck } from './project-checks';
 import type { Proof, ProofFrame } from './proof';
 import type { GatewayAuthStyle, GatewayBalance, GatewayBilling, GatewayInfo, GatewayKind, GatewayProtocol, GatewayState } from './gateway';
@@ -1037,7 +1038,7 @@ export type ToolKind =
   | 'device'
   /** Files the agent hands the person (Claude Code's SendUserFile): shown as file cards in the conversation (`detail.files`). */
   | 'share'
-  /** A check the agent proposes for the project (`propose_check`), shown as a card the person decides on (`ToolItem.proposal`). */
+  /** A check for the project (`propose_check`) or a brief for a task (`propose_brief`), shown as a card the person decides on (`ToolItem.proposal`, `ToolItem.brief`). */
   | 'proposal'
   /** What the agent shows for its work (`show_proof`), as a card (`ToolItem.proof`). */
   | 'proof'
@@ -1277,6 +1278,8 @@ export interface ToolItem extends BaseItem {
   tracked?: TrackedWork;
   /** A `propose_check` call that went through: the check, what trying it found, and what the person decided (the bridge owns it). */
   proposal?: CheckProposal;
+  /** A `propose_brief` call that went through: the task written down, and whether the person started it (the bridge owns it). */
+  brief?: BriefCard;
   /** A `show_proof` call that went through: the claims, each with what the bridge itself recorded for it. */
   proof?: Proof;
   /**
@@ -3163,6 +3166,8 @@ export interface RpcMethods {
   'checks.allow': { params: { cwd: string; id: string; run: string; allow: boolean }; result: ChecksState };
   /** Answers a proposed check (`ToolItem.proposal`); `check` when the person changed it first. */
   'checks.decide': { params: { sessionId: string; itemId: string; accept: boolean; check?: ProjectCheck }; result: { ok: boolean; error?: string } };
+  /** Answers a proposed brief (`ToolItem.brief`): starts it here or in a new chat (`sessionId` in the answer), or `null` for not now. */
+  'brief.decide': { params: { sessionId: string; itemId: string; start: 'here' | 'new' | null }; result: { ok: boolean; error?: string; sessionId?: string } };
   /** Runs the checks over the chat's last turn again and sends what they find, with its rounds counted anew ("Send again" where they gave up). */
   'checks.run': { params: { sessionId: string }; result: { ok: boolean; error?: string } };
   /** A picture of a proof, as a data URL; null when it is gone. */

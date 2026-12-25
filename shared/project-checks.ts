@@ -160,12 +160,12 @@ export interface CheckProposal {
 /** The command an `/until` result of the project's checks carries: what every reader of a round shows for it. */
 export const PROJECT_CHECKS = 'Project checks';
 
-/** Characters that show as nothing or turn the text round: what a person reads is what must hold (or run). */
+/** Characters that show as nothing or turn the text round: what a person reads is what must hold (or run). `\udb40`-`\udb43` begin U+E0000 to U+E0FFF, whose tags spell whole sentences nobody sees. */
 // eslint-disable-next-line no-control-regex
-const HIDDEN = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028-\u202e\u2060-\u2069\ufeff]/;
+const HIDDEN = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028-\u202e\u2060-\u2069\ufeff\udb40-\udb43]/;
 /** In a command also the joiners a language may need in a sentence, and the tab. */
 // eslint-disable-next-line no-control-regex
-const HIDDEN_RUN = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+const HIDDEN_RUN = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\udb40-\udb43]/;
 const ID = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -432,7 +432,7 @@ export function banFinds(check: Pick<BanCheck, 'pattern' | 'ignoreCase'>, line: 
 /** A line as a report keeps it: one plain line, trimmed and cut. */
 export function hitText(line: string, max = 200): string {
   // eslint-disable-next-line no-control-regex
-  const flat = line.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2060-\u2069\ufeff]+/g, ' ').trim();
+  const flat = line.replace(/[\udb40-\udb43][\udc00-\udfff]/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2060-\u2069\ufeff]+/g, ' ').trim();
   if (flat.length <= max) return flat;
   const cut = flat.slice(0, max - 1);
   // Never half of a character that takes two units.

@@ -144,6 +144,7 @@ export const WEB_DESK: Record<RpcName, DeskDecision> = {
   'checks.allow': no(MACHINE),
   'checks.decide': no(MACHINE),
   'checks.run': no(SPENDS),
+  'brief.decide': no(SPENDS),
   'proof.image': no(MACHINE),
   'proof.recording': no(MACHINE),
   'turn.check': yes("The other agent reviews one finished turn of a chat this link opened, read-only, as a child of that chat (core/check.ts decides whether there is anything to check); on the person's tap, webSteerRefusal."),
