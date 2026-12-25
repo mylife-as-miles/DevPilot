@@ -43,7 +43,7 @@ export const WHOLE_WAIT_MS = 400;
 
 /**
  * Whether a row asked open may draw its details: at once when it came whole; when it came cut
- * (`more`: an old turn's step or thinking, CLAUDE.md 0.2.31) once the whole item is here, or after
+ * (`more`: an old turn's step or thinking, docs/agents/storage.md 0.2.31) once the whole item is here, or after
  * `WHOLE_WAIT_MS` on what it has. Opening on the cut content first showed its short head, then the
  * whole text arriving a moment later grew the details again under the reader (a flash of cut text
  * and a second jump of everything below). The control answers in the frame of the click (its caret,

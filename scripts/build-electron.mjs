@@ -149,7 +149,7 @@ copyFileSync(path.join(root, 'build/icon.ico'), path.join(out, 'icon.ico'));
 if (existsSync(path.join(root, 'build/icon-mac.png'))) copyFileSync(path.join(root, 'build/icon-mac.png'), path.join(out, 'icon-mac.png'));
 
 /*
- * The Customize chat's reference (server/services/custom.ts): CLAUDE.md and every stylesheet of the
+ * The Customize chat's reference (server/services/custom.ts): CLAUDE.md, docs/agents and every stylesheet of the
  * interface by its path under src/, staged in dist-resources/reference/ and shipped as an extra
  * resource (a real folder, so an agent can read it; the bridge copies it into <data>/custom/reference).
  */
@@ -157,6 +157,8 @@ const reference = path.join(root, 'dist-resources/reference');
 rmSync(reference, { recursive: true, force: true });
 mkdirSync(path.join(reference, 'styles'), { recursive: true });
 copyFileSync(path.join(root, 'CLAUDE.md'), path.join(reference, 'CLAUDE.md'));
+mkdirSync(path.join(reference, 'docs/agents'), { recursive: true });
+for (const f of readdirSync(path.join(root, 'docs/agents')).filter((n) => n.endsWith('.md'))) copyFileSync(path.join(root, 'docs/agents', f), path.join(reference, 'docs/agents', f));
 const stageCss = (rel) => {
   for (const e of readdirSync(path.join(root, 'src', rel), { withFileTypes: true })) {
     const r = rel ? `${rel}/${e.name}` : e.name;

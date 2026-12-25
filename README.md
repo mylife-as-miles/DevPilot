@@ -202,7 +202,7 @@ The phone app lives in `mobile/` (Capacitor and React). `npm install` and `npm r
 
 The repository is a pnpm workspace. The desktop app is the root package; the website for the released app lives in [`apps/landing`](apps/landing) (`pnpm landing:dev`, http://localhost:5190) and its motion engine, a port of [cines-engine](https://github.com/mylife-as-miles/cines-engine)'s film engine, in [`packages/cines`](packages/cines). `.github/workflows/landing.yml` publishes the site to GitHub Pages from `main`.
 
-Architecture, conventions and design rules are in [CLAUDE.md](CLAUDE.md).
+[CLAUDE.md](CLAUDE.md) is the index to the architecture notes, conventions and design rules in [`docs/agents`](docs/agents).
 
 ## How it is built
 
@@ -247,7 +247,7 @@ Every agent is normalised into one timeline model (`TimelineItem`: user, text, t
 
 ## Notes for agents working on this repo
 
-Read [CLAUDE.md](CLAUDE.md) first: the architecture notes, the working rules and the design language (monochrome surfaces, no new colours, no emoji, sentence case, no decoration on controls). The rules that matter most:
+Read [CLAUDE.md](CLAUDE.md) first: it says which file of [`docs/agents`](docs/agents) holds the notes for your task, the working rules and the design language (monochrome surfaces, no new colours, no emoji, sentence case, no decoration on controls). The rules that matter most:
 
 - **One dev server.** One is usually already running on `http://localhost:5173` (or 5174): reuse it. `pnpm dev` uses the real profile in `~/.sable`; for tests and screenshots use `node scripts/dev-test.mjs`, which uses a throwaway folder.
 - **The Demo agent, not real turns.** Real Claude Code, Codex or OpenCode turns spend the owner's quota, and so do the smoke scripts in `scripts/`: run them only with an explicit go-ahead.

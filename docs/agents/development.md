@@ -1,0 +1,59 @@
+# Building, running, testing
+
+Commands, the packaged app off-screen, screenshots and films, measuring, the Demo agent's scenarios, and what went wrong with test runs before.
+
+- The repository is a pnpm workspace (`pnpm-workspace.yaml`): the desktop app is the root package and keeps its paths, scripts and CI; `apps/landing` is the website for the released app (`@devpilot/landing`, vanilla TypeScript and Vite, `pnpm landing:dev` on 5190, `landing:build`, `landing:film` renders the hero's intro to a video; its README says what each section does) and `packages/cines` its motion engine (`@devpilot/cines`: deterministic `Film`, keys and eases, seeded noise, scroll clocks, ordered dither and painted scenes, a port of cines-engine's film engine). `.github/workflows/landing.yml` builds the site on pull requests and publishes it to GitHub Pages from `main`. Nothing in the desktop app imports either package. Every claim on the site comes from these notes and the README: no invented figures, testimonials or comparisons.
+- `pnpm dev` starts Vite with the bridge attached (WebSocket at `/__sable`). It runs on the real profile (`~/.sable`): every Demo session a test starts there lands in the owner's sidebar. For tests and screenshots start `node scripts/dev-test.mjs` instead (same server on a throwaway data folder, `%TEMP%/sable-dev-home`). A dev server is usually already running on http://localhost:5173 (or 5174 when that port was taken) — reuse it, never start a second one. `scripts/shot.mjs` finds it by itself (127.0.0.1 first, where the test server alone listens, then localhost).
+- `pnpm exec tsc --noEmit -p tsconfig.json` type-checks everything, the tests too, which import the phone app's code: it and `pnpm exec vitest run` need `mobile/`'s packages once (`npm install --prefix mobile`). `pnpm build` type-checks only what it builds (`tsconfig.build.json`), so a fresh clone builds the desktop app without them (the Mac workflow does). `pnpm exec vitest run` runs tests. A test that puts a fake CLI on PATH deletes `SABLE_CLAUDE_BIN` first and puts it back after: the desktop shell sets it for its children, so a run started from inside Sable would otherwise ask the real Claude Code.
+- Smoke scripts: `pnpm exec tsx scripts/claude-smoke.ts`, `scripts/codex-smoke.ts`, `scripts/opencode-smoke.ts`. Real agent turns (these scripts, or any session with Claude Code, Codex or OpenCode) cost the owner's quota and need his say-so each time.
+- `http://localhost:5173/?gallery` (dev only, `src/dev/Gallery.tsx`) shows every control primitive in every state.
+- Performance: `node scripts/perf-headless.mjs [--label x] [--only a,b]` measures work per interaction against the dev server, headless (results in `scratch/speed/`); `node scripts/perf-electron-idle.mjs` reads the idle CPU of the built desktop app, off-screen (needs `pnpm desktop:build`). Never run `scripts/perf-electron.mjs` while someone uses the machine: it opens a visible window.
+- Widget checks, headless: `scripts/widget-sandbox-check.mjs` (what a hostile widget can reach), `scripts/widget-stream-check.mjs` (a widget streaming in).
+- Desktop builds: `pnpm desktop:pack` (unpacked, `release/`), `pnpm desktop:dist` (installer). For checks, build into another folder (`pnpm desktop:build && pnpm exec electron-builder --dir --config.directories.output=release-qa`); never touch `release-sable/`, the owner runs his copy from there.
+- Driving the packaged app off-screen: start `Devpilot.exe --screenshot=<file> --wait=3600000 --eval=1 --remote-debugging-port=<port>` with `SABLE_HOME` and `SABLE_USER_DATA` pointed at new temporary folders and `SABLE_DEMO=1`. `--screenshot` keeps the window at -32000,-32000 and out of the taskbar; `--eval` enables the `sable` helpers; connect with playwright-core's `chromium.connectOverCDP` (add `--inspect=<port>` to reach the main process). Local recipes (git-ignored): `scratch/desktop/lib.mjs`, and `scratch/docs/lib.mjs` for shots at 1440x900 and 2x with an empty home. Never show, focus or maximise the window. For anything that may be seen, also point `USERPROFILE`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` at empty folders, or the real agents show the owner's accounts and usage. Kill what you start and delete the folders.
+- Dev helper in the browser console: `sable.demo('refactor the session module')` opens a Demo session and sends a prompt (keywords pick scenarios, see `server/providers/demo-scenarios.ts`: refactor, plan, question, agent, search, markdown, error, mcp, long, hi; generative UI: chart, form, dashboard, diagram, table, widget, gallery, previews, whole, sandbox, escape; stress: marathon (a 300-step turn), tome (a 4000-line answer); outlive (work that goes on after its turn); notifications (the messages Claude Code writes into a chat: task notifications, slash commands, `!` output); `/compact`, `/context`). `SABLE_DEMO_SPEED` scales its pace. Demo accounts added in Settings sign in as made-up people with made-up limits. `sable.store.getState()`, `sable.actions`.
+- Stay inside the files you were given. Shared files (`shared/`, `src/state`, `src/styles`, `src/ui`, `src/icons`, `src/art`, `src/app`) belong to the lead: add to them only when the brief says so; otherwise report what you need.
+- This is a laptop that must stay responsive: no parallel heavy processes, no extra dev servers, kill what you start, no new dependencies without a strong reason (say so in your report).
+- Verify visually with headless screenshots, not the Browser pane (it does not render while the display is off): `node scripts/shot.mjs --size 1280x800 --eval "<js>" --wait 1500 --shot scratch/<name>.png` (steps run in order: `--eval`, `--wait`, `--click "css"`, `--hover`, `--fill "css=>text"`, `--type`, `--key`, `--shot file[@css]`; see the header of that file), then Read the PNG. To check a motion frame by frame (a jump, a one-frame flash), `--film "scratch/sheet.png[@css]"` records every painted frame and `--cut N` stops and writes up to N of them, evenly picked, as one contact sheet with each frame's time; one film at a time. To read a film's frames at full size, `node scripts/film-tiles.mjs <sheet.png> <frames> <x,y,w,h> <out.png> [cols] [zoom]` cuts one region out of every frame into a grid (a whole-frame sheet is scaled down until a jump of a few pixels cannot be seen). A motion is judged on those frames: measure where a thing stands in each, and compare parts that should move together (a slide on the compositor and a size laid out per frame keep different time when the page is busy). Each run starts on the home screen with a clean profile; open a session with `--eval "sable.actions.openSession(id)"` or start one with `--eval "await sable.demo('refactor the session module', {mode:'bypassPermissions'})"`. Page errors and console errors are printed by the script. One headless run at a time, write images only to `scratch/` (git-ignored), and look at your screenshots critically: spacing, alignment, hierarchy, states. Type-check before you finish.
+- Real provider turns cost quota. Build and test against the Demo provider.
+
+## Added in 0.2.38 (the bridge of 0.2.37 unchanged but for the conversation copies; a simplification of the session files, reports and sends is being reviewed on its own branch and is NOT in this version)
+
+- Tried and left as they are, with their numbers in `scratch/day8/top/NOTES.md`: a checkpoint closing at the view's end moves the conversation 65 px in one frame (a glide makes the live line bob), and the fold at a turn's end steps under load (its height is laid out on the main thread).
+- Never point `TEMP` inside a git work tree for a test run: the git-fixture tests then act on the real repository (they made a commit and four branches in a worktree on 26 Nov).
+
+## Added in 0.2.39 (a hotfix of 0.2.38's first day; still the bridge of 0.2.37)
+
+- Never clean `%TEMP%/sable-update`: it is the installed app's own download of the next version (a clean-up of test folders removed it on 26 Nov and "Restart to update" found no file).
+
+## Added in 0.2.42 (still the bridge of 0.2.37)
+
+- Found on the owner's machine, not Sable's doing: processes frozen at their creation whose parent is gone (194 `git.exe` in ten days, also bash, reg, curl), left when a parent is killed between creating a child suspended and resuming it. They hold folder handles (a folder that cannot be removed) and make Git Bash commands hang now and then. Ending those that are suspended, orphaned and old is safe.
+
+## Added in 0.2.43 (the desktop of 0.2.42; the phone app 2.22, `versionCode` 33)
+
+- For whoever leads: an Agent-tool helper on Opus at xhigh costs about 15% of an Ultra account's weekly premium window per hour (the window the limits list calls the Fable week counts Opus too; `scratch/day8/usage-look.mjs` reads tokens by account and model from the bridge), and an account move kills in-chat helpers. A helper gets a bounded job, "as few tool calls as you can", notes and a commit after every job; aimed work of the lead's own (a profile read, one fix, one measuring script) is some thirty times cheaper than a helper-hour.
+
+## Added in 0.2.44 (the desktop of 0.2.43 with web access behind its start switch; the phone app 2.22 unchanged)
+
+- `tests/save-cost.test.ts`: a test's reading store is sealed with the others at the test's end. Two stores of one process share the state file's temp name (`<file>.<pid>.tmp`), so a seal left running raced the next store's rename (ENOENT once under load); one process has one store, so only tests meet it.
+
+## Added in 0.2.45 (the owner's list of 29 Nov; where it differs from the blocks of 0.2.35 to 0.2.37 above, this one holds)
+
+- Never run `scripts/dev-test.mjs` or any pnpm command from a worktree whose `node_modules` is a junction: pnpm tries to remove the folder it points to. Start vite directly with `SABLE_HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` on throwaway folders and an own port, and give `shot.mjs` the address in `SABLE_URL`.
+
+## Added in 0.2.46
+
+- The numbers are from synthetic fixtures shaped like long chats (161 to 228 MiB), not from a real profile: the bridge's first answer 393 to 27 ms, the packaged app's click to first frame of a cold open 521 to 161 ms, 46 ms for a chat read ahead.
+
+## Added in 0.2.64 (0.2.62's autonomy proven in the packaged app, `scratch/n19/` in ade-m)
+
+- The Demo's `night` scenario (`server/providers/demo-scenarios.ts`, `tests/demo-night.test.ts`): tracked jobs (real sleeping processes through `track_work`) two at a time, each report's reply starting the next, "watch" leaves a background watcher; the Demo answers Sable's carry-on texts naming what was lost; `demo.capNow` (development only) fills a Demo account's 5-hour window at once. Measured: ten reports, nine wakes (two landed together), no person message; a limit mid-turn with a watcher running moves, says what was lost and carries on by itself.
+
+## Added in 0.2.67 (features the owner asked for: he runs long autonomous nights and comes back after hours)
+
+- The owner runs Sable with `SABLE_WEB=1` as a Windows user variable (his iPad): `scratch/day8/locked.sh` unsets it, and test runs must, or the phone pairing, web-cert and web-remote tests fail.
+
+## Added after 0.2.72, not released yet (notes in files of their own)
+
+- `CLAUDE.md` was one file of 260 KB, about 60,000 tokens in every session on this repository before the first word. It is now an index (7 KB) and these files, split word for word: no note was changed or dropped (`git show 0f19cd7:CLAUDE.md` is the last whole one). `tests/agent-notes.test.ts` holds the index under 12 KB, each file under 40 KB, and every link. The Customize chat gets them in its reference (`syncReference` in `server/services/custom.ts`, staged by `scripts/build-electron.mjs`). A merge from a branch that still writes into the old `CLAUDE.md` conflicts there: take this side and move the new blocks into their files.
