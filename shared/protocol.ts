@@ -17,6 +17,7 @@ import type {
 } from './code-intelligence';
 import type { HandoverManifest, HandoverOverview, HandoverPolicy, HandoverTaskEdit } from './handover';
 import type { FailureDetail, FailureEdit, FailureMatch, FailureOverview, FailurePolicy, FailureQuery } from './failures';
+import type { GatewayAuthStyle, GatewayBilling, GatewayInfo, GatewayKind, GatewayProtocol, GatewayState } from './gateway';
 
 export type ProviderId = 'claude' | 'codex' | 'opencode' | 'demo';
 
@@ -95,6 +96,8 @@ export interface AccountInfo {
   external?: boolean;
   /** This account's own terminal command for the agent's reset dialog (`ProviderInfo.limitReset` via `terminal`). */
   resetCommand?: string;
+  /** A gateway account (`shared/gateway.ts`): its agent's requests go to this gateway, which bills as stated. */
+  gateway?: { id: string; name: string; billing: GatewayBilling };
 }
 
 /** A config folder under the home folder that looks like an agent's own, offered by "Use an existing folder". */
@@ -1888,6 +1891,13 @@ export interface AppSettings {
   moveContext?: 'summary' | 'whole';
   /** Per account (`${provider}:${accountId}`): carry on with credits or extra usage at a limit, before the next account. Absent means off. */
   creditsAtLimit?: Record<string, boolean>;
+  /**
+   * Subscription Only: nothing automatic ever runs on a separately billed source. Credits and extra usage
+   * are never spent at a limit (whatever `creditsAtLimit` says), no automatic move, delegated task or
+   * chat title runs on a gateway billed per use or not stated, and a chat on a gateway account never
+   * moves off it by itself. Absent means off. What the person picks by hand still runs.
+   */
+  subscriptionOnly?: boolean;
   /** A notification when a window of an account at its limit resets. Absent means off. */
   notifyLimitReset?: boolean;
   /**
@@ -2169,6 +2179,8 @@ export type BridgeEvent =
   | { type: 'term.data'; termId: string; data: string; stream: 'out' | 'err' }
   | { type: 'term.exit'; termId: string; code: number | null }
   | { type: 'toast'; level: 'info' | 'success' | 'error'; text: string }
+  /** Gateways changed (Settings › Gateways): the whole list, never a secret. */
+  | { type: 'gateway.updated'; state: GatewayState }
   /** The agent's browser tool needs the session's Browser tab: answer with `browser.respond`. */
   | { type: 'browser.request'; request: BrowserRequest }
   /** Devices changed in a way the bridge saw (an emulator started, booted, stopped or failed). */
@@ -2890,6 +2902,36 @@ export interface RpcMethods {
   'account.remove': { params: { provider: ProviderId; accountId: string }; result: ProviderInfo };
   /** Registers a config folder the user already has as an account (nothing is copied; removing it only forgets it). */
   'account.addExisting': { params: { provider: ProviderId; dir: string; label?: string }; result: ProviderInfo & { account: AccountInfo } };
+  /**
+   * Adds a gateway account (`shared/gateway.ts`): an account of Claude Code or Codex with its own config
+   * folder whose agent sends its model requests to the gateway (through Devpilot's relay), with no
+   * sign-in of its own. Refused when the gateway does not speak the agent's protocol.
+   */
+  'account.addGateway': { params: { provider: ProviderId; gatewayId: string; label?: string }; result: ProviderInfo & { account: AccountInfo } };
+
+  /** Gateways (Settings › Gateways; `server/services/gateway/`): the list, where keys are kept, and Subscription Only. Changes are pushed as `gateway.updated`. */
+  'gateway.state': { params: Record<string, never>; result: GatewayState };
+  /**
+   * Adds a gateway and reads what it speaks and serves (no model runs: `probe.ts`). `billing` is required:
+   * Devpilot cannot see behind a gateway. `plainOk` accepts plain http on the person's own network; plain
+   * http to the internet is always refused. A key needs `keyAuthorized`: the person confirms they may use it.
+   */
+  'gateway.add': {
+    params: { kind: GatewayKind; name?: string; url?: string; authStyle?: GatewayAuthStyle; billing: GatewayBilling; plainOk?: boolean; key?: string; keyLabel?: string; keyAuthorized?: boolean };
+    result: GatewayInfo;
+  };
+  /** `protocols: null` and `enabledModels: null` go back to what the probe found and every usable model. */
+  'gateway.update': {
+    params: { id: string; patch: { name?: string; url?: string; plainOk?: boolean; billing?: GatewayBilling; authStyle?: GatewayAuthStyle; protocols?: GatewayProtocol[] | null; enabledModels?: string[] | null; helperModel?: string | null; opencode?: boolean } };
+    result: GatewayInfo;
+  };
+  /** Refused while an account uses the gateway. */
+  'gateway.remove': { params: { id: string }; result: GatewayState };
+  'gateway.probe': { params: { id: string }; result: GatewayInfo };
+  /** The secret goes to the system's secure store (or memory only); it never comes back over the bridge. */
+  'gateway.addKey': { params: { id: string; secret: string; label?: string; authorized: boolean }; result: GatewayInfo };
+  'gateway.updateKey': { params: { id: string; keyId: string; patch: { label?: string; enabled?: boolean; authorized?: boolean; secret?: string } }; result: GatewayInfo };
+  'gateway.removeKey': { params: { id: string; keyId: string }; result: GatewayInfo };
   /** Folders under the home folder that look like this agent's config and are not an account yet. */
   'account.folders': { params: { provider: ProviderId }; result: AccountFolder[] };
   /**

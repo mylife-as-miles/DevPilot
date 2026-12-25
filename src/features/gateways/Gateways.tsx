@@ -1,0 +1,477 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import {
+  BILLING_NAMES,
+  GATEWAY_BILLING,
+  GATEWAY_KINDS,
+  GATEWAY_PRESETS,
+  GATEWAY_PROTOCOLS,
+  PROTOCOL_NAMES,
+  SCOPE_WORDS,
+  gatewayAddress,
+  helperModel,
+  modelBlocked,
+  modelLabel,
+  protocolFor,
+  usableModels,
+  type GatewayBilling,
+  type GatewayInfo,
+  type GatewayKind,
+  type GatewayModel,
+  type GatewayProtocol,
+} from '@shared/gateway';
+import type { ProviderId } from '@shared/protocol';
+import { Icon } from '@/icons';
+import { setSettings } from '@/state/actions';
+import { useStore } from '@/state/store';
+import { cx, IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Spinner, Switch } from '@/ui';
+import { Check } from '@/features/settings/parts';
+import {
+  addGateway,
+  addGatewayAccount,
+  addGatewayKey,
+  checkGateway,
+  removeGateway,
+  removeGatewayKey,
+  updateGateway,
+  updateGatewayKey,
+  useGateways,
+} from './store';
+import './gateways.css';
+
+/**
+ * Settings › Gateways: endpoints the person runs or uses (CLIProxyAPI, LiteLLM, OpenRouter, Ollama, LM
+ * Studio, any compatible server), each with what it speaks and serves, its keys, who pays for it, and
+ * the accounts Claude Code and Codex run through it. Devpilot signs in to no model provider here.
+ */
+export function Gateways() {
+  const state = useGateways();
+  const subscriptionOnly = useStore((s) => !!s.settings.subscriptionOnly);
+  const [adding, setAdding] = useState(false);
+  if (!state) return <div className="set-stack"><div className="gtw-wait"><Spinner /></div></div>;
+  return (
+    <div className="set-stack">
+      <div className="card set-card" data-spot>
+        <label className="set-row">
+          <span className="set-row-text">
+            <span className="set-row-label">Subscription Only</span>
+            <span className="set-row-help">Nothing automatic runs on a separately billed source: no credits at a limit, and no title, delegated task or move on a gateway billed per use.</span>
+          </span>
+          <span className="set-row-control">
+            <Switch checked={subscriptionOnly} onChange={(v) => void setSettings({ subscriptionOnly: v })} label="Subscription Only" />
+          </span>
+        </label>
+      </div>
+      {state.secrets === 'memory' && state.gateways.some((g) => g.keys.length) && (
+        <p className="gtw-note">This build has no secure store: keys are kept until Devpilot closes.</p>
+      )}
+      <section className="set-group">
+        <div className="set-group-head">
+          <span className="set-group-title">
+            Gateways
+            {state.gateways.length > 0 && <span className="set-group-count num">{state.gateways.length}</span>}
+          </span>
+          {!adding && (
+            <span className="set-group-aside">
+              <button type="button" className="btn btn-sm" onClick={() => setAdding(true)}>
+                <Icon name="plus" size={14} />
+                Add gateway
+              </button>
+            </span>
+          )}
+        </div>
+        <div className="gtw-list">
+          {adding && <AddGateway onDone={() => setAdding(false)} />}
+          {state.gateways.map((g) => (
+            <GatewayCard key={g.id} gw={g} />
+          ))}
+          {!state.gateways.length && !adding && <p className="gtw-empty">No gateways yet.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ── adding ──
+
+function AddGateway({ onDone }: { onDone: () => void }) {
+  const [kind, setKind] = useState<GatewayKind>('cliproxyapi');
+  const preset = GATEWAY_PRESETS[kind];
+  const [url, setUrl] = useState(preset.url);
+  const [billing, setBilling] = useState<GatewayBilling | null>(null);
+  const [key, setKey] = useState('');
+  const [authorized, setAuthorized] = useState(false);
+  const [plainOk, setPlainOk] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const address = useMemo(() => (url.trim() ? gatewayAddress(url) : undefined), [url]);
+  const pick = (k: GatewayKind) => {
+    setKind(k);
+    setUrl(GATEWAY_PRESETS[k].url);
+    setError('');
+  };
+  const ready = !!address?.ok && !!billing && (!key.trim() || authorized) && (!address.plain || plainOk) && !busy;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!ready || !billing) return;
+    setBusy(true);
+    setError('');
+    try {
+      await addGateway({ kind, url, billing, plainOk: address?.ok && address.plain ? plainOk : undefined, ...(key.trim() ? { key: key.trim(), keyAuthorized: authorized } : {}) });
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="card gtw-card gtw-add" data-spot onSubmit={submit}>
+      <div className="gtw-kinds" role="radiogroup" aria-label="Kind">
+        {GATEWAY_KINDS.map((k) => (
+          <button key={k} type="button" role="radio" aria-checked={k === kind} className="chip gtw-kind" data-on={k === kind || undefined} onClick={() => pick(k)}>
+            {GATEWAY_PRESETS[k].name}
+          </button>
+        ))}
+      </div>
+      <label className="gtw-field">
+        <span className="gtw-field-label">Address</span>
+        <input className="field" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://gateway.example.com" spellCheck={false} autoComplete="off" aria-invalid={address && !address.ok ? true : undefined} />
+        <span className="gtw-field-note" data-tone={address && !address.ok ? 'error' : undefined}>
+          {address ? (address.ok ? SCOPE_WORDS[address.scope] : address.error) : ' '}
+        </span>
+      </label>
+      {address?.ok && address.plain && (
+        <button type="button" role="checkbox" aria-checked={plainOk} className="gtw-confirm" onClick={() => setPlainOk(!plainOk)}>
+          <Check on={plainOk} />
+          <span>Plain http on my own network: anyone on it can read what goes there, keys included.</span>
+        </button>
+      )}
+      <div className="gtw-field">
+        <span className="gtw-field-label">Who pays</span>
+        <BillingPicker value={billing} onChange={setBilling} />
+      </div>
+      {preset.authStyle !== 'none' && (
+        <label className="gtw-field">
+          <span className="gtw-field-label">Key{preset.needsKey ? '' : ' (if it asks for one)'}</span>
+          <input className="field" type="password" value={key} onChange={(e) => setKey(e.target.value)} spellCheck={false} autoComplete="off" />
+        </label>
+      )}
+      {key.trim() && (
+        <button type="button" role="checkbox" aria-checked={authorized} className="gtw-confirm" onClick={() => setAuthorized(!authorized)}>
+          <Check on={authorized} />
+          <span>I may use this key with Devpilot.</span>
+        </button>
+      )}
+      {error && <p className="gtw-error" role="alert">{error}</p>}
+      <div className="gtw-actions">
+        <button type="button" className="btn" onClick={onDone}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={!ready}>
+          {busy ? 'Checking…' : 'Add'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function BillingPicker({ value, onChange }: { value: GatewayBilling | null; onChange: (b: GatewayBilling) => void }) {
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button type="button" className="btn gtw-pick" data-empty={!value || undefined}>
+          {value ? BILLING_NAMES[value] : 'Choose'}
+          <Icon name="caret-down" size={12} />
+        </button>
+      </MenuTrigger>
+      <MenuContent align="start">
+        {GATEWAY_BILLING.map((b) => (
+          <MenuItem key={b} checked={b === value} onSelect={() => onChange(b)}>
+            {BILLING_NAMES[b]}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
+  );
+}
+
+// ── one gateway ──
+
+/** The state of a gateway in a word, and its level for the mark. */
+function stateOf(gw: GatewayInfo): { word: string; level?: 'warn' | 'error' } {
+  const p = gw.probe;
+  if (!p) return { word: 'Not checked' };
+  if (!p.reached) return { word: 'Not reached', level: 'error' };
+  if (p.modelsAnswer === 'auth' || Object.values(p.protocols).includes('auth')) return { word: gw.keys.length ? 'Key refused' : 'Asks for a key', level: 'error' };
+  if (!gw.protocols.length) return { word: 'No protocol', level: 'warn' };
+  return { word: 'Connected' };
+}
+
+function GatewayCard({ gw }: { gw: GatewayInfo }) {
+  const [open, setOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const state = stateOf(gw);
+  const check = async () => {
+    setChecking(true);
+    await checkGateway(gw.id);
+    setChecking(false);
+  };
+  return (
+    <div className="card gtw-card" data-spot data-open={open || undefined}>
+      <div className="gtw-head">
+        <button type="button" className="gtw-head-main" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name="caret-right" size={12} className="gtw-caret" />
+          <span className="gtw-name truncate">{gw.name}</span>
+          <span className="gtw-url truncate">{gw.url}</span>
+        </button>
+        <span className="gtw-state" data-level={state.level}>
+          {state.word}
+        </span>
+        <IconButton icon="refresh" label="Check again" onClick={() => void check()} disabled={checking} />
+        <Menu>
+          <MenuTrigger asChild>
+            <IconButton icon="dots" label={`More for ${gw.name}`} />
+          </MenuTrigger>
+          <MenuContent align="end">
+            <MenuItem icon="trash" tone="danger" onSelect={() => void removeGateway(gw.id)}>
+              Remove gateway
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+      </div>
+      {gw.probe?.problem && <p className="gtw-problem">{gw.probe.problem}</p>}
+      {open && <GatewayDetail gw={gw} />}
+    </div>
+  );
+}
+
+function GatewayDetail({ gw }: { gw: GatewayInfo }) {
+  return (
+    <div className="gtw-detail">
+      <div className="set-row">
+        <span className="set-row-text">
+          <span className="set-row-label">Who pays</span>
+        </span>
+        <span className="set-row-control">
+          <BillingPicker value={gw.billing} onChange={(b) => void updateGateway(gw.id, { billing: b })} />
+        </span>
+      </div>
+      <Protocols gw={gw} />
+      <Agents gw={gw} />
+      <Keys gw={gw} />
+      <Models gw={gw} />
+    </div>
+  );
+}
+
+function Protocols({ gw }: { gw: GatewayInfo }) {
+  const toggle = (p: GatewayProtocol, on: boolean) => {
+    const next = GATEWAY_PROTOCOLS.filter((x) => (x === p ? on : gw.protocols.includes(x)));
+    void updateGateway(gw.id, { protocols: next });
+  };
+  const found = (p: GatewayProtocol) => {
+    const a = gw.probe?.protocols[p];
+    return a === 'yes' ? 'Found' : a === 'no' ? 'Not found' : a === 'auth' ? 'Refused the key' : 'Not known';
+  };
+  return (
+    <div className="gtw-block">
+      <div className="gtw-block-head">
+        <span className="gtw-block-title">Protocols</span>
+        {gw.protocolsChosen && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void updateGateway(gw.id, { protocols: null })}>
+            As found
+          </button>
+        )}
+      </div>
+      {GATEWAY_PROTOCOLS.map((p) => (
+        <label key={p} className="gtw-line">
+          <span className="gtw-line-name">{PROTOCOL_NAMES[p]}</span>
+          <span className="gtw-line-aside">{found(p)}</span>
+          <Switch checked={gw.protocols.includes(p)} onChange={(v) => toggle(p, v)} label={PROTOCOL_NAMES[p]} />
+        </label>
+      ))}
+    </div>
+  );
+}
+
+const ACCOUNT_AGENTS: { id: 'claude' | 'codex'; name: string; needs: string }[] = [
+  { id: 'claude', name: 'Claude Code', needs: 'Needs Anthropic Messages' },
+  { id: 'codex', name: 'Codex', needs: 'Needs OpenAI Responses' },
+];
+
+function Agents({ gw }: { gw: GatewayInfo }) {
+  const providers = useStore((s) => s.providers);
+  const count = (id: ProviderId) => (providers[id]?.accounts ?? []).filter((a) => a.gateway?.id === gw.id).length;
+  const opencode = !!providers.opencode?.installed;
+  return (
+    <div className="gtw-block">
+      <div className="gtw-block-head">
+        <span className="gtw-block-title">Agents</span>
+      </div>
+      {ACCOUNT_AGENTS.map((a) => {
+        const can = !!protocolFor(gw, a.id);
+        const n = count(a.id);
+        const installed = !!providers[a.id]?.installed;
+        return (
+          <div key={a.id} className="gtw-line">
+            <span className="gtw-line-name">{a.name}</span>
+            <span className="gtw-line-aside">{!installed ? 'Not installed' : !can ? a.needs : n ? `${n} ${n === 1 ? 'account' : 'accounts'}` : ''}</span>
+            <button type="button" className="btn btn-sm" disabled={!can || !installed} onClick={() => void addGatewayAccount(a.id, gw.id)}>
+              Add account
+            </button>
+          </div>
+        );
+      })}
+      {opencode && (
+        <label className="gtw-line">
+          <span className="gtw-line-name">Use in OpenCode</span>
+          <span className="gtw-line-aside">{gw.opencode ? 'From its next start' : ''}</span>
+          <Switch checked={!!gw.opencode} onChange={(v) => void updateGateway(gw.id, { opencode: v })} label={`Use ${gw.name} in OpenCode`} />
+        </label>
+      )}
+    </div>
+  );
+}
+
+function Keys({ gw }: { gw: GatewayInfo }) {
+  const [adding, setAdding] = useState(false);
+  if (gw.authStyle === 'none') return null;
+  return (
+    <div className="gtw-block">
+      <div className="gtw-block-head">
+        <span className="gtw-block-title">Keys</span>
+        {!adding && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={14} />
+            Add key
+          </button>
+        )}
+      </div>
+      {gw.keys.map((k) => (
+        <div key={k.id} className="gtw-line">
+          <span className="gtw-line-name">
+            {k.label}
+            {k.hint && <span className="gtw-hint num">•••• {k.hint}</span>}
+          </span>
+          <span className="gtw-line-aside" data-level={k.state === 'refused' ? 'error' : k.state === 'cooling' ? 'warn' : undefined}>
+            {k.state === 'refused' ? 'Refused' : k.state === 'cooling' ? 'Resting' : !k.authorized ? 'Not confirmed' : ''}
+          </span>
+          <Switch checked={k.enabled} onChange={(v) => void updateGatewayKey(gw.id, k.id, { enabled: v })} label={`Use ${k.label}`} />
+          <IconButton icon="trash" label={`Remove ${k.label}`} onClick={() => void removeGatewayKey(gw.id, k.id)} />
+        </div>
+      ))}
+      {!gw.keys.length && !adding && <p className="gtw-quiet">No key yet.</p>}
+      {adding && <AddKey gw={gw} onDone={() => setAdding(false)} />}
+    </div>
+  );
+}
+
+function AddKey({ gw, onDone }: { gw: GatewayInfo; onDone: () => void }) {
+  const [secret, setSecret] = useState('');
+  const [label, setLabel] = useState('');
+  const [authorized, setAuthorized] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await addGatewayKey(gw.id, secret, label, authorized);
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+  return (
+    <form className="gtw-addkey" onSubmit={submit}>
+      <div className="gtw-addkey-fields">
+        <input className="field" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Key" aria-label="Key" spellCheck={false} autoComplete="off" />
+        <input className="field" value={label} onChange={(e) => setLabel(e.target.value)} placeholder={`Key ${gw.keys.length + 1}`} aria-label="Name" />
+      </div>
+      <button type="button" role="checkbox" aria-checked={authorized} className="gtw-confirm" onClick={() => setAuthorized(!authorized)}>
+        <Check on={authorized} />
+        <span>I may use this key with Devpilot.</span>
+      </button>
+      {error && <p className="gtw-error" role="alert">{error}</p>}
+      <div className="gtw-actions">
+        <button type="button" className="btn btn-sm" onClick={onDone}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-sm btn-primary" disabled={!secret.trim() || !authorized}>
+          Add key
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const tokens = (n: number) => (n >= 1_000_000 ? `${Math.round(n / 100_000) / 10}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+
+/** What is known of a model, in a few quiet words; nothing for what is not known. */
+function capabilityWords(m: GatewayModel): string {
+  return [m.tools ? 'Tools' : '', m.vision ? 'Vision' : '', m.reasoning ? 'Reasoning' : '', m.context ? tokens(m.context) : ''].filter(Boolean).join(' · ');
+}
+
+function Models({ gw }: { gw: GatewayInfo }) {
+  const listed = gw.probe?.models ?? [];
+  const offered = usableModels(gw);
+  const on = new Set(offered.map((m) => m.id));
+  const helper = helperModel(gw);
+  const [filter, setFilter] = useState('');
+  const shown = listed.filter((m) => !filter || m.id.toLowerCase().includes(filter.toLowerCase()) || m.name?.toLowerCase().includes(filter.toLowerCase()));
+  const toggle = (id: string, v: boolean) => {
+    const usable = listed.filter((m) => !modelBlocked(m)).map((m) => m.id);
+    const now = gw.enabledModels ?? usable;
+    void updateGateway(gw.id, { enabledModels: v ? [...new Set([...now, id])] : now.filter((x) => x !== id) });
+  };
+  if (!listed.length) return null;
+  return (
+    <div className="gtw-block">
+      <div className="gtw-block-head">
+        <span className="gtw-block-title">
+          Models <span className="set-group-count num">{offered.length}</span>
+        </span>
+        {gw.enabledModels && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void updateGateway(gw.id, { enabledModels: null })}>
+            All that use tools
+          </button>
+        )}
+      </div>
+      {offered.length > 0 && (
+        <div className="gtw-line">
+          <span className="gtw-line-name">Small tasks and model aliases</span>
+          <span className="gtw-line-aside" />
+          <Menu>
+            <MenuTrigger asChild>
+              <button type="button" className="btn btn-sm gtw-pick">
+                <span className="truncate">{offered.find((m) => m.id === helper) ? modelLabel(offered.find((m) => m.id === helper)!) : helper}</span>
+                <Icon name="caret-down" size={12} />
+              </button>
+            </MenuTrigger>
+            <MenuContent align="end" className="gtw-model-menu">
+              {offered.map((m) => (
+                <MenuItem key={m.id} checked={m.id === helper} onSelect={() => void updateGateway(gw.id, { helperModel: m.id })}>
+                  {modelLabel(m)}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+        </div>
+      )}
+      {listed.length > 8 && <input className="field gtw-filter" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter models" aria-label="Filter models" />}
+      <div className="gtw-models">
+        {shown.map((m) => {
+          const blocked = modelBlocked(m);
+          const checked = on.has(m.id);
+          return (
+            <button key={m.id} type="button" role="checkbox" aria-checked={checked} disabled={!!blocked} className={cx('gtw-model', blocked && 'gtw-model-off')} onClick={() => toggle(m.id, !checked)}>
+              <Check on={checked} />
+              <span className="gtw-model-name truncate" title={m.id}>
+                {modelLabel(m)}
+              </span>
+              <span className="gtw-model-caps">{blocked ?? capabilityWords(m)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -79,7 +79,7 @@ export interface SessionData {
 
 export type { RailTab } from './rail-memory';
 import type { RailTab } from './rail-memory';
-export type SettingsSection = 'general' | 'appearance' | 'accounts' | 'usage' | 'models' | 'permissions' | 'phone' | 'customize' | 'mcp' | 'hooks' | 'skills' | 'agents' | 'memory' | 'profile' | 'prompts' | 'shortcuts' | 'about';
+export type SettingsSection = 'general' | 'appearance' | 'accounts' | 'gateways' | 'usage' | 'models' | 'permissions' | 'phone' | 'customize' | 'mcp' | 'hooks' | 'skills' | 'agents' | 'memory' | 'profile' | 'prompts' | 'shortcuts' | 'about';
 
 export interface AuthFlow {
   state: 'started' | 'url' | 'done' | 'error' | 'cancelled' | 'timeout';

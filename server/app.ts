@@ -90,6 +90,7 @@ import { limitsText, type LimitsToolAccount } from './providers/limits-tool';
 import { profileOf } from './services/profile';
 import { anyPageHeld, registerSignIns } from './services/sign-ins';
 import { CUSTOM_AGENT_ONLY, customAgent, customOf } from './services/custom';
+import { gatewaysOf } from './services/gateway';
 import { parseUntil, runCheck, UntilLoops } from './core/until';
 import { ChatTitles, type TitleModel, type TitleOwner, type TitlePrompt } from './core/titles';
 import { Lanes, LaneUnavailable, worktreesRoot } from './core/lanes';
@@ -947,7 +948,7 @@ export class App {
     let inst = this.instances.get(key);
     if (inst) return inst;
     if (!this.findAccount(id, accountId)) throw new Error('This account was removed. Pick another account for this agent.');
-    inst = make(this.contextFor(accountId, this.accountDir(id, accountId)));
+    inst = make(this.contextFor(accountId, this.accountDir(id, accountId), this.findAccount(id, accountId)?.gatewayId));
     this.instances.set(key, inst);
     return inst;
   }
@@ -1014,6 +1015,13 @@ export class App {
   }
 
   private delegateProvider(id: ProviderId, account?: string) {
+    // Subscription Only: a delegated task is started by the agent, not the person, so it never runs on
+    // a gateway account billed per use or not stated.
+    if (!this.automaticAllowed(id, account)) {
+      const label = this.accountLabel(id, account ?? DEFAULT_ACCOUNT);
+      const agent = this.providers.get(id)?.name ?? id;
+      throw new Error(`Subscription Only is on, and ${agent}'s account for delegated tasks, ${label}, runs on a gateway that is billed per use or not stated. The person can pick another account for new ${agent} chats, or turn Subscription Only off in Settings › Gateways.`);
+    }
     // A delegated task uses the account as a chat does: an account worked only through sub-agents
     // (Codex helpers of a Claude chat) counted as untouched, and its limits were never read again.
     this.accountUse.set(accountKey(id, account ?? DEFAULT_ACCOUNT), Date.now());
@@ -1021,14 +1029,16 @@ export class App {
     return provider.forDelegate?.() ?? provider;
   }
 
-  private contextFor(accountId: string, dir?: string): ProviderContext {
+  private contextFor(accountId: string, dir?: string, gatewayId?: string): ProviderContext {
     return {
       log: this.log,
       emit: (e) => this.fromProvider(accountId, e),
       journal: this.journal,
       closing: () => this.disposed || !!this.updates?.installing,
       dormant: provider => this.dormant(provider, accountId),
-      account: accountId === DEFAULT_ACCOUNT ? undefined : { id: accountId, dir },
+      // A gateway account's agent runs through its gateway (`services/gateway/`); every other account is unchanged.
+      account: accountId === DEFAULT_ACCOUNT ? undefined : { id: accountId, dir, ...(gatewayId ? { gateway: gatewaysOf(this).link(gatewayId) } : {}) },
+      gateways: () => gatewaysOf(this).forOpenCode(),
       settings: () => this.store.state.settings,
       otherAgents: () => this.otherAgents(),
       profile: () => profileOf(this),
@@ -1086,6 +1096,8 @@ export class App {
    * one leaves the chat its title.
    */
   private titleModel(owner: TitleOwner): TitleModel | undefined {
+    // Subscription Only: a title is a request nobody asked for, never on a gateway billed per use or not stated.
+    if (!this.automaticAllowed(owner.provider, owner.accountId)) return undefined;
     try {
       const p = this.provider(owner.provider, owner.accountId);
       return p.quickTitle ? (prompt: TitlePrompt, signal: AbortSignal, holds?: () => boolean) => p.quickTitle!(prompt, signal, holds) : undefined;
@@ -1180,6 +1192,51 @@ export class App {
 
   private findAccount(provider: ProviderId, accountId: string): StoredAccount | undefined {
     return this.accountList(provider).find((a) => a.id === accountId);
+  }
+
+  /** What an account row says of its gateway (a removed one keeps the id, named as such). */
+  private gatewayBrief(gatewayId: string): NonNullable<AccountInfo['gateway']> {
+    const gw = gatewaysOf(this).get(gatewayId);
+    return { id: gatewayId, name: gw?.name ?? 'Removed gateway', billing: gw?.billing ?? 'unknown' };
+  }
+
+  /** The accounts that run through a gateway. */
+  gatewayAccounts(gatewayId: string): StoredAccount[] {
+    return this.store.state.accounts.filter((a) => a.gatewayId === gatewayId);
+  }
+
+  /** The gateway an account runs through, when it is a gateway account. */
+  private accountGateway(provider: ProviderId, accountId: string | undefined) {
+    const id = accountId && accountId !== DEFAULT_ACCOUNT ? this.findAccount(provider, accountId)?.gatewayId : undefined;
+    return id ? gatewaysOf(this).get(id) : undefined;
+  }
+
+  /**
+   * A gateway was edited or read again: the accounts on it list its models and say its state from now
+   * on (a chat's running process keeps what it started with until its next start).
+   */
+  gatewayChanged(gatewayId: string) {
+    const providers = new Set(this.gatewayAccounts(gatewayId).map((a) => a.provider));
+    for (const a of this.gatewayAccounts(gatewayId)) {
+      const inst = this.instances.get(accountKey(a.provider, a.id));
+      inst?.gatewayChanged?.();
+    }
+    for (const p of providers) void this.emitProvider(p).catch(() => {});
+  }
+
+  /**
+   * Subscription Only (`AppSettings.subscriptionOnly`): may automatic work (a delegated task, a chat
+   * title) run on this account? Every account but a gateway account billed per use or not stated.
+   */
+  automaticAllowed(provider: ProviderId, accountId: string | undefined): boolean {
+    const gw = this.accountGateway(provider, accountId);
+    return !gw || gatewaysOf(this).automaticAllowed(gw.id);
+  }
+
+  /** Credits or extra usage may be spent at a limit on this account: its own choice, never in Subscription Only. */
+  private creditsAllowed(provider: ProviderId, accountId: string): boolean {
+    const settings = this.store.state.settings;
+    return !settings.subscriptionOnly && !!settings.creditsAtLimit?.[creditsKey(provider, accountId)];
   }
 
   /** The provider's accounts in the order the person set (`settings.accountOrder`), else the built-in default first. */
@@ -1429,7 +1486,8 @@ export class App {
         dir: own ? undefined : this.accountDir(provider, a.id),
         problem: own ? undefined : info?.problem,
         ...(a.dir ? { external: true } : {}),
-        ...resetCommandOf(this.provider(provider, a.id)),
+        ...(a.gatewayId ? { gateway: this.gatewayBrief(a.gatewayId) } : {}),
+        ...(a.gatewayId ? {} : resetCommandOf(this.provider(provider, a.id))),
       }),
     );
     const limitReset = limitResetVia(this.consoles, this.provider(provider));
@@ -3719,7 +3777,10 @@ export class App {
     const limit = { ...notice.limit, provider: selection === null ? undefined : provider, accountId, resetsAt: notice.limit?.resetsAt ?? full?.resetsAt, window: window ?? full?.label, next, others: others.length ? others : undefined };
     // A refused turn was not carried by credits, so only the next account or the notice remain.
     const settings = this.store.state.settings;
-    const moves = decideAtLimit({ creditsAllowed: false, creditsAvailable: false, continueAtLimit: !!settings.continueAtLimit, next }) === 'next' && !!next;
+    // A gateway account bills as its gateway does: a chat on one never moves to another source by itself
+    // (the card offers the other accounts, for the person to pick).
+    const fromGateway = !!this.accountGateway(provider, accountId);
+    const moves = !fromGateway && decideAtLimit({ creditsAllowed: false, creditsAvailable: false, continueAtLimit: !!settings.continueAtLimit, next }) === 'next' && !!next;
     // Moving by itself: the notice never offers the button for it, not even for a frame.
     const willMove = !stopped() && !spare && moves && !rt.turnActive;
     rt.patch<NoticeItem>(notice.id, { limit: willMove ? { ...limit, moving: true } : limit });
@@ -3729,7 +3790,7 @@ export class App {
       // queue behind the stop (review wave 17, #5).
       await this.holdSends(rt, this.settleBackground(rt, limit, settleMs));
       if (!open() || stopped()) return;
-      if (selection === undefined && !settings.continueAtReset &&
+      if (selection === undefined && !settings.continueAtReset && !fromGateway &&
           await this.tryLimitHandover(rt, notice, () => open() && !stopped() && rt.meta.provider === provider)) return;
       // No other account takes over: the chat waits for this account's reset and then carries on by itself.
       if (this.store.state.settings.continueAtReset) this.spare.atReset(rt, notice.id);
@@ -4540,7 +4601,7 @@ export class App {
     const next = this.store.state.settings.continueAtLimit ? await this.nextAccount(provider, accountId, { rt }).catch(() => undefined) : undefined;
     if (this.sessions.get(rt.id) !== rt || rt.meta.provider !== provider || (rt.meta.accountId ?? DEFAULT_ACCOUNT) !== accountId || !stillBilled()) return;
     const settings = this.store.state.settings;
-    const decision = decideAtLimit({ creditsAllowed: !!settings.creditsAtLimit?.[creditsKey(provider, accountId)], creditsAvailable: true, continueAtLimit: !!settings.continueAtLimit, next });
+    const decision = decideAtLimit({ creditsAllowed: this.creditsAllowed(provider, accountId), creditsAvailable: true, continueAtLimit: !!settings.continueAtLimit, next });
     if (decision === 'credits' || rt.turnActive) return;
     const until = meta?.extra?.resetsAt ?? meta?.credits?.resetsAt;
     if (decision === 'next' && next) {
@@ -4572,7 +4633,7 @@ export class App {
     const provider = rt.meta.provider;
     const accountId = rt.meta.accountId ?? DEFAULT_ACCOUNT;
     const meta = this.limitsMeta.get(accountKey(provider, accountId));
-    if (!runningOnCredits(meta) || this.store.state.settings.creditsAtLimit?.[creditsKey(provider, accountId)]) return false;
+    if (!runningOnCredits(meta) || this.creditsAllowed(provider, accountId)) return false;
     return !!this.creditsWindow(rt).window;
   }
 
@@ -5469,7 +5530,7 @@ export class App {
     const live = () => {
       attempt.live();
       if (opts.automatic && !this.store.state.settings.continueAtLimit) throw new NotNow('Automatic continuation was turned off.');
-      if (opts.automatic && !opts.retry && this.store.state.settings.creditsAtLimit?.[creditsKey(provider, fromId)]) throw new NotNow('Credits are now allowed on this account.');
+      if (opts.automatic && !opts.retry && this.creditsAllowed(provider, fromId)) throw new NotNow('Credits are now allowed on this account.');
       if (opts.waits && (rt.meta.accountId ?? DEFAULT_ACCOUNT) === fromId && this.limitPending(rt)) throw new NotNow('The move waits for the plan limit decision.');
     };
     const auto = opts.automatic || opts.waits;
@@ -7002,6 +7063,24 @@ export class App {
       this.store.state.accounts.push({ id, provider, label: label?.trim().slice(0, 60) || folderLabel(provider, abs), createdAt: Date.now(), dir: abs });
       this.store.saveState();
       // Its sign-in comes from the CLI, asked now.
+      const info = await this.emitProvider(provider, id);
+      return { ...info, account: info.accounts!.find((a) => a.id === id)! };
+    });
+    this.register('account.addGateway', async ({ provider, gatewayId, label }) => {
+      this.provider(provider);
+      if (provider !== 'claude' && provider !== 'codex') throw new Error('Only Claude Code and Codex have gateway accounts. OpenCode lists a gateway\'s models among its own: turn on "Use in OpenCode" for the gateway.');
+      const gateways = gatewaysOf(this);
+      const gw = typeof gatewayId === 'string' ? gateways.get(gatewayId) : undefined;
+      if (!gw) throw new Error('That gateway was removed.');
+      // Says in words why this agent cannot use the gateway (its protocol), before anything is made.
+      gateways.launch(gw.id, provider);
+      const id = randomUUID().replace(/-/g, '').slice(0, 10);
+      mkdirSync(this.accountDir(provider, id), { recursive: true });
+      const taken = new Set(this.accountList(provider).map((a) => a.label.toLowerCase()));
+      let name = label?.trim().slice(0, 60) || gw.name;
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${label?.trim().slice(0, 56) || gw.name} ${n}`;
+      this.store.state.accounts.push({ id, provider, label: name, createdAt: Date.now(), gatewayId: gw.id });
+      this.store.saveState();
       const info = await this.emitProvider(provider, id);
       return { ...info, account: info.accounts!.find((a) => a.id === id)! };
     });

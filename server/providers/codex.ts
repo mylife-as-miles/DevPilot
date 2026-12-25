@@ -60,6 +60,7 @@ import { toolReceipt, type WantedReceipts } from '../core/delegate-result';
 import { UNTIL_INPUT_END, readDelegateIds } from '../../shared/synthetic';
 import { claimStep } from '../core/sub-agent';
 import { compactScope, fileLine, withScope } from '../core/permission-scope';
+import { codexGatewayConfig, gatewayAuth, gatewayModels } from './gateway-agent';
 import {
   PRESETS,
   activityFor,
@@ -333,6 +334,23 @@ export class CodexProvider implements Provider {
     if (ctx.account?.dir) this.env = { CODEX_HOME: ctx.account.dir };
   }
 
+  /** A gateway account's gateway (`shared/gateway.ts`); undefined for every other account, whose paths below are unchanged. */
+  private get gateway() {
+    return this.ctx.account?.gateway;
+  }
+
+  /** What this account's app-server is started with: a gateway account's adds the gateway's model provider and the relay token. */
+  private launchOptions(): { env?: Record<string, string>; config?: string[] } {
+    if (!this.gateway) return { env: this.env };
+    const { config, env } = codexGatewayConfig(this.gateway.launch('codex'));
+    return { env: { ...this.env, ...env }, config };
+  }
+
+  /** A gateway was edited or read again: its models are read anew (a running app-server keeps what it started with). */
+  gatewayChanged() {
+    if (this.gateway) this.capsCache.clear();
+  }
+
   /** The CODEX_HOME this account's Codex uses: its own, the user's CODEX_HOME, or ~/.codex. */
   configHome(): string {
     return this.env?.CODEX_HOME ?? process.env.CODEX_HOME ?? path.join(homedir(), '.codex');
@@ -418,7 +436,7 @@ export class CodexProvider implements Provider {
     this.armIdle();
     if (!this.starting) {
       // Experimental API: remote control lives there (the rest of the protocol is unchanged).
-      this.starting = CodexRpc.start({ log: this.ctx.log, clientVersion: CLIENT_VERSION, env: this.env, experimental: true, spawned: this.delegateOwner ? rpc => { this.spawnedDelegate = rpc; } : undefined, folder: gateKey(this.id, this.configHome()), owner: this.rpcOwner, scope: this.scope(reason), closing: () => this.disposed || !!this.ctx.closing?.() })
+      this.starting = CodexRpc.start({ log: this.ctx.log, clientVersion: CLIENT_VERSION, ...this.launchOptions(), experimental: true, spawned: this.delegateOwner ? rpc => { this.spawnedDelegate = rpc; } : undefined, folder: gateKey(this.id, this.configHome()), owner: this.rpcOwner, scope: this.scope(reason), closing: () => this.disposed || !!this.ctx.closing?.() })
         .then(async (rpc) => {
           if (this.disposed) {
             if (this.delegateOwner) await this.stopDelegateRpc(rpc, true);
@@ -670,6 +688,11 @@ export class CodexProvider implements Provider {
   }
 
   async info(force = false): Promise<ProviderInfo> {
+    if (this.gateway) {
+      await this.gateway.ready().catch(() => {});
+      const { auth, problem } = gatewayAuth(this.gateway.info());
+      return { id: this.id, name: this.name, installed: true, auth, ...(problem ? { problem } : {}) };
+    }
     const fresh = !!this.lastAuth && Date.now() < this.loginInfoUntil;
     if (!fresh) await authGate.beforeRead();
     const scope = this.scope('status');
@@ -720,6 +743,7 @@ export class CodexProvider implements Provider {
   }
 
   async login(): Promise<void> {
+    if (this.gateway) throw new Error('A gateway account has no sign-in of its own: its gateway holds the sign-ins and keys it serves with.');
     if (this.pendingLogin) await this.cancelLogin();
     const generation = this.loginGeneration;
     const rpc = await this.client('login');
@@ -789,6 +813,7 @@ export class CodexProvider implements Provider {
   }
 
   async logout(): Promise<void> {
+    if (this.gateway) throw new Error('A gateway account has no sign-in of its own. Remove the account, or its key in Settings › Gateways.');
     const rpc = await this.client('logout');
     await rpc.request('account/logout', undefined, 20_000);
     this.signInGeneration++;
@@ -996,6 +1021,8 @@ export class CodexProvider implements Provider {
     const rpc = await this.client(reason);
     await authGate.beforeRead();
     const models = async (): Promise<ModelInfo[]> => {
+      // A gateway account lists the gateway's models (Codex's own list is OpenAI's).
+      if (this.gateway) return gatewayModels(this.gateway.launch('codex').models);
       const out: ModelInfo[] = [];
       let cursor: string | null = null;
       for (let page = 0; page < 10; page++) {
@@ -1090,6 +1117,8 @@ export class CodexProvider implements Provider {
   private limitsPrimed = false;
 
   limits(force: boolean | 'fresh' = false, afterTurn = false): Promise<RateLimit[]> {
+    // A gateway has no plan windows Devpilot can read: none, rather than another account's.
+    if (this.gateway) return Promise.resolve([]);
     const cached = () => mapLimits([...this.snapshots.values()]);
     const busy = () => {
       if (this.disposed || this.ctx.closing?.() || authGate.readsPaused()) return true;

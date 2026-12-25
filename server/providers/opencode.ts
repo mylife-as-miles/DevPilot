@@ -52,6 +52,7 @@ import {
 } from './opencode-map';
 import type { Provider, ProviderContext, ProviderSession, SendOptions } from './types';
 import { VERSION } from '../version';
+import { opencodeGatewayEnv } from './gateway-agent';
 
 /** How long a read of the plan limits is reused when nothing forces a new one. */
 const LIMITS_TTL_MS = 60_000;
@@ -104,7 +105,8 @@ export class OpenCodeProvider implements Provider {
     this.armIdle();
     if (this.acp?.alive) return this.acp;
     if (!this.starting) {
-      this.starting = AcpClient.start({ log: this.ctx.log, clientVersion: VERSION })
+      // Gateways turned on for OpenCode (Settings › Gateways): their models join its own, through the relay.
+      this.starting = AcpClient.start({ log: this.ctx.log, clientVersion: VERSION, env: opencodeGatewayEnv(this.ctx.gateways?.() ?? []) })
         .then(async (acp) => {
           if (this.disposed) {
             await acp.close();
@@ -344,7 +346,7 @@ export class OpenCodeProvider implements Provider {
    * so loading its history never feeds old frames to the live chat. */
   async delegateReceipts(session: string, cwd: string, _after: string | undefined, wanted: import('../core/delegate-result').WantedReceipts, signal = AbortSignal.timeout(3000)) {
     const deadline = Date.now() + 3000;
-    const reader = await AcpClient.start({ log: this.ctx.log, clientVersion: VERSION, initTimeoutMs: 3000 });
+    const reader = await AcpClient.start({ log: this.ctx.log, clientVersion: VERSION, initTimeoutMs: 3000, env: opencodeGatewayEnv(this.ctx.gateways?.() ?? []) });
     const ids = new Set<string>();
     let words = '', message: string | undefined, sawUser = false;
     reader.onNotification = (method, p) => {

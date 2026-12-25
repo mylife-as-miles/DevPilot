@@ -6,6 +6,7 @@ import { attachBridge } from './bridge';
 import { customOf, customOptions, type Customizer } from './services/custom';
 import { watchAwake, watchPhoneAwake } from './core/awake';
 import { setThumbHost, type ThumbHost } from './services/thumbs';
+import { setGatewaySecretHost, type SecretHost } from './services/gateway';
 import { registerUpdates, type UpdateHost } from './services/update';
 import { bootMark } from './util/boot';
 
@@ -25,6 +26,8 @@ export interface ServerOptions {
   updates?: UpdateHost;
   /** The desktop shell: Windows' own thumbnails for the file cards (`services/thumbs.ts`). */
   thumbs?: ThumbHost;
+  /** The desktop shell: the system's secure store for gateway keys (`services/gateway/secrets.ts`). */
+  secrets?: SecretHost;
   /**
    * Called once the port is known, right before the bridge is built in the same task: the desktop
    * shell opens its window here, so the window's renderer starts while the bridge is built (no
@@ -213,6 +216,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   custom = customOf(bridge.app);
   registerUpdates(bridge.app, opts.updates);
   setThumbHost(bridge.app, opts.thumbs);
+  setGatewaySecretHost(bridge.app, opts.secrets);
   bootMark('server:bridge');
 
   let closing: Promise<void> | undefined;

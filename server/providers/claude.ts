@@ -80,6 +80,7 @@ import { record, type AuthScope, type EndReason, type StartReason } from '../cor
 import { GATE, type GatedProcess, authFailurePending, authGate, gateKey, noteAuthFailure, refusedForSignIn } from '../core/auth-gate';
 import { compactScope, WHERE, withScope } from '../core/permission-scope';
 import { noteResume, resumeLine, resumeReading, type ResumeWhy } from '../core/cache-watch';
+import { claudeChatModelEnv, claudeGatewayEnv, gatewayAuth, gatewayModels } from './gateway-agent';
 
 type Obj = Record<string, any>;
 
@@ -313,9 +314,29 @@ export class ClaudeProvider implements Provider {
     this.configDir = ctx.account?.dir;
   }
 
+  /** A gateway account's gateway (`shared/gateway.ts`); undefined for every other account, whose paths below are unchanged. */
+  private get gateway() {
+    return this.ctx.account?.gateway;
+  }
+
   /** Environment for every CLI call and agent process of this account. */
   env(): NodeJS.ProcessEnv {
-    return claudeEnv(this.configDir);
+    const env = claudeEnv(this.configDir);
+    return this.gateway ? claudeGatewayEnv(env, this.gateway.launch('claude')) : env;
+  }
+
+  /** A gateway was edited or read again: its models and its row are read anew. */
+  gatewayChanged() {
+    if (!this.gateway) return;
+    this.capsCache.clear();
+    this.infoCache = undefined;
+  }
+
+  /** A gateway account's row: from the gateway, never from a sign-in (it has none). */
+  private async gatewayInfo(): Promise<ProviderInfo> {
+    await this.gateway!.ready().catch(() => {});
+    const { auth, problem } = gatewayAuth(this.gateway!.info());
+    return { id: this.id, name: this.name, installed: true, auth, ...(problem ? { problem } : {}) };
   }
 
   /**
@@ -404,6 +425,7 @@ export class ClaudeProvider implements Provider {
 
   private infoRun?: { force: boolean; result: Promise<ProviderInfo> };
   info(force = false): Promise<ProviderInfo> {
+    if (this.gateway) return this.gatewayInfo();
     const cached = this.infoCache;
     if (cached?.fromLogin && Date.now() - cached.at < 120_000) return Promise.resolve(cached.info);
     if (this.infoRun) {
@@ -520,6 +542,7 @@ export class ClaudeProvider implements Provider {
    * CLIs without the flow fall back to `claude auth login`.
    */
   async login(): Promise<void> {
+    if (this.gateway) throw new Error('A gateway account has no sign-in of its own: its gateway holds the sign-ins and keys it serves with.');
     const generation = this.loginGeneration;
     const cancelled = () => generation !== this.loginGeneration || !!this.ctx.closing?.();
     const release = await authGate.claimDialog(gateKey(this.id, this.configHome()), this.scope('login'), cancelled);
@@ -659,6 +682,7 @@ export class ClaudeProvider implements Provider {
   }
 
   async logout() {
+    if (this.gateway) throw new Error('A gateway account has no sign-in of its own. Remove the account, or its key in Settings › Gateways.');
     const release = await authGate.claimDialog(gateKey(this.id, this.configHome()), this.scope('logout'), () => !!this.ctx.closing?.());
     try {
       const result = await this.cli('logout', ['auth', 'logout'], 15_000);
@@ -799,7 +823,9 @@ export class ClaudeProvider implements Provider {
       ...base,
       // The CLI's own word on when the session is idle or runs (session_state_changed): the SDK
       // swallows it unless the host asks for it, and it is what ends a turn that no result closes.
-      env: { ...base.env, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' },
+      env: this.gateway
+        ? claudeChatModelEnv({ ...base.env, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' }, this.gateway.launch('claude'), meta.model)
+        : { ...base.env, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' },
       // Appended to Claude Code's own prompt: CLAUDE.md, output styles and settings still apply.
       systemPrompt: appendix ? { type: 'preset', preset: 'claude_code', append: appendix } : base.systemPrompt,
       // Flag-tier settings for this process (what applyFlagSettings changes later on).
@@ -923,6 +949,11 @@ export class ClaudeProvider implements Provider {
   }
 
   caps(cwd = process.cwd()): Promise<Capabilities> {
+    if (this.gateway) return this.gateway.ready().then(() => this.cachedCapsFor(cwd));
+    return this.cachedCapsFor(cwd);
+  }
+
+  private cachedCapsFor(cwd: string): Promise<Capabilities> {
     const generation = this.signInGeneration;
     const hit = this.capsCache.get(cwd);
     if (hit && Date.now() - hit.at < 5 * 60_000) return Promise.resolve(hit.caps);
@@ -996,7 +1027,9 @@ export class ClaudeProvider implements Provider {
   private knownModels?: ModelInfo[];
 
   buildCaps(init: Obj | undefined, mcp: Obj[], skillNames?: string[]): Capabilities {
-    const models: ModelInfo[] = init?.models?.length
+    // A gateway account lists the gateway's models (what Claude Code itself lists are Anthropic's).
+    const fromGateway = this.gatewayModelList();
+    const models: ModelInfo[] = fromGateway ? fromGateway : init?.models?.length
       ? (init.models as Obj[]).map((m, i) => ({
           id: String(m.value),
           name: String(m.displayName ?? m.value),
@@ -1010,7 +1043,7 @@ export class ClaudeProvider implements Provider {
           ...(m.supportsFastMode ? { speeds: [CLAUDE_FAST] } : {}),
         }))
       : (this.knownModels ?? FALLBACK_MODELS);
-    if (init?.models?.length) this.knownModels = models;
+    if (init?.models?.length && !fromGateway) this.knownModels = models;
     const skills = new Set(skillNames ?? []);
     const commands: CommandInfo[] = ((init?.commands as Obj[] | undefined) ?? []).map((c) => ({
       name: String(c.name),
@@ -1034,7 +1067,7 @@ export class ClaudeProvider implements Provider {
         rewind: true,
         steer: true,
         compact: true,
-        fast: models.some((m) => m.supportsFast),
+        fast: !fromGateway && models.some((m) => m.supportsFast),
         // Claude in Chrome ships with the CLI (the extension is the user's part, shown as state).
         browser: !!init,
         // The built-in computer-use server exists only where the CLI offers it (macOS).
@@ -1045,6 +1078,16 @@ export class ClaudeProvider implements Provider {
       },
     };
     return init?.models?.length ? caps : markGuess(caps);
+  }
+
+  /** The gateway's models for the menu, or undefined for an account that is no gateway account. */
+  private gatewayModelList(): ModelInfo[] | undefined {
+    if (!this.gateway) return undefined;
+    try {
+      return gatewayModels(this.gateway.launch('claude').models);
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -1211,6 +1254,8 @@ export class ClaudeProvider implements Provider {
    */
   private probeRun?: Promise<RateLimit[]>;
   async limits(force: boolean | 'fresh' = false): Promise<RateLimit[]> {
+    // A gateway has no plan windows Devpilot can read: none, rather than another account's.
+    if (this.gateway) return [];
     if (this.probeRun) {
       if (force !== 'fresh') return this.probeRun;
       await this.probeRun;

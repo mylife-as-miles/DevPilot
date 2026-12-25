@@ -1,0 +1,363 @@
+/* Settings › Gateways (Gateways.tsx). Cards in the measures of Settings' own (settings.css `.set-card`,
+   `.set-row`): 16px in, 28px rows inside a block, words before marks. */
+
+.gtw-wait {
+  display: grid;
+  place-items: center;
+  height: 120px;
+  color: var(--text-3);
+}
+
+.gtw-note,
+.gtw-empty,
+.gtw-quiet {
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.gtw-empty {
+  padding: 4px 0 0;
+  animation: var(--empty-in);
+}
+
+.gtw-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gtw-card {
+  overflow: hidden;
+}
+
+/* ── a gateway's head ── */
+
+.gtw-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 7px 10px 7px 8px;
+}
+
+.gtw-head-main {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: calc(var(--r-lg) - 8px);
+  text-align: left;
+  line-height: 34px;
+}
+
+/* The head opens the card: it answers in its words, not with a fill (a wide fill read as a field). */
+.gtw-head-main:hover .gtw-caret,
+.gtw-head-main:hover .gtw-url {
+  color: var(--text-2);
+}
+
+.gtw-head-main:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.gtw-caret {
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--text-3);
+  transition:
+    rotate var(--d-2) var(--ease-out),
+    color var(--d-1) var(--ease);
+}
+
+.gtw-card[data-open] .gtw-caret {
+  rotate: 90deg;
+}
+
+.gtw-name {
+  flex-shrink: 0;
+  max-width: 50%;
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.gtw-url {
+  min-width: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  transition: color var(--d-1) var(--ease);
+}
+
+.gtw-state {
+  flex-shrink: 0;
+  padding: 0 4px;
+  font-size: var(--t-small);
+  color: var(--text-2);
+}
+
+.gtw-state[data-level='warn'],
+.gtw-line-aside[data-level='warn'] {
+  color: var(--amber);
+}
+
+.gtw-state[data-level='error'],
+.gtw-line-aside[data-level='error'] {
+  color: var(--red);
+}
+
+.gtw-problem {
+  margin: -4px 16px 12px;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+/* ── the open gateway ── */
+
+.gtw-detail {
+  border-top: 1px solid var(--line);
+}
+
+.gtw-detail > .set-row {
+  min-height: 48px;
+  padding-block: 9px;
+}
+
+.gtw-block {
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.gtw-block-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-bottom: 4px;
+}
+
+.gtw-block-title {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: var(--t-ui);
+  font-weight: var(--w-semi);
+  color: var(--text-2);
+}
+
+.gtw-block-head > .btn {
+  margin-left: auto;
+}
+
+.gtw-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+}
+
+.gtw-line-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.gtw-line-aside {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--t-small);
+  color: var(--text-3);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gtw-hint {
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.gtw-pick {
+  max-width: 260px;
+  gap: 6px;
+}
+
+.gtw-pick[data-empty] {
+  color: var(--text-2);
+}
+
+.gtw-pick svg {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.gtw-model-menu {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.gtw-filter {
+  width: 100%;
+  margin: 4px 0 6px;
+}
+
+.gtw-models {
+  display: flex;
+  flex-direction: column;
+  max-height: 336px;
+  margin: 0 -8px;
+  overflow-y: auto;
+}
+
+.gtw-model {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.gtw-model:hover {
+  background-color: var(--fill-1);
+}
+
+.gtw-model:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.gtw-model-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-ui);
+  color: var(--text);
+}
+
+.gtw-model-caps {
+  flex-shrink: 0;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.gtw-model-off {
+  cursor: default;
+}
+
+.gtw-model-off .gtw-model-name {
+  color: var(--text-3);
+}
+
+/* ── adding ── */
+
+.gtw-add {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 16px;
+}
+
+.gtw-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 -4px;
+}
+
+.gtw-kind[data-on] {
+  background-color: var(--ctl-hover);
+  color: var(--text);
+  box-shadow: var(--press-down);
+}
+
+.gtw-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.gtw-field > .field {
+  width: 100%;
+}
+
+.gtw-field-label {
+  font-size: var(--t-small);
+  font-weight: var(--w-medium);
+  color: var(--text-2);
+}
+
+.gtw-field-note {
+  min-height: 1.5em;
+  font-size: var(--t-small);
+  color: var(--text-3);
+}
+
+.gtw-field-note[data-tone='error'],
+.gtw-error {
+  color: var(--red);
+}
+
+.gtw-error {
+  margin: 0;
+  font-size: var(--t-small);
+  line-height: 1.5;
+}
+
+.gtw-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text-2);
+  text-align: left;
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.gtw-confirm:hover {
+  background-color: var(--fill-1);
+}
+
+.gtw-confirm:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.gtw-confirm > .pick-check {
+  margin-top: 2px;
+}
+
+.gtw-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.gtw-addkey {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.gtw-addkey-fields {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 8px;
+}

@@ -75,9 +75,9 @@ export function planText(auth: AuthState | undefined): string | undefined {
   return planLabel(auth) ?? (auth?.loggedIn && auth.method === 'local' ? auth.plan : undefined);
 }
 
-/** An account whose sign-in is an API key (or a console org) has no plan limits. */
+/** An account whose sign-in is an API key (or a console org), or a gateway account, has no plan limits. */
 export function isApiKey(auth: AuthState | undefined): boolean {
-  return planLabel(auth) === 'API key';
+  return planLabel(auth) === 'API key' || planLabel(auth) === 'Gateway';
 }
 
 /** Limits older than this read as "as of 14:02". */

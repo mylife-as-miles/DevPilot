@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { DEFAULT_ACCOUNT, type AccountInfo, type ProviderId, type RateLimit } from '@shared/protocol';
+import type { GatewayBilling } from '@shared/gateway';
 import { ProviderMark, PROVIDER_NAME, Ring } from '@/art/Logo';
 import { CopyButton } from '@/components/CopyButton';
 import { Icon } from '@/icons';
@@ -39,7 +40,7 @@ export function ConnectCard({ provider, primary = false, compact = false }: { pr
   // Older bridges send no account list: the provider's own sign-in is its one account.
   const accounts: AccountInfo[] = listed.length || !info ? listed : [{ id: DEFAULT_ACCOUNT, provider, label: 'Main', isDefault: true, auth: info.auth }];
   const multi = accounts.length > 1;
-  const firstOut = primary ? accounts.find((a) => signedOut(a.auth))?.id : undefined;
+  const firstOut = primary ? accounts.find((a) => signedOut(a.auth) && !a.gateway)?.id : undefined;
 
   const mark = <ProviderMark provider={provider} size={compact ? 22 : 24} className="cc-mark" />;
 
@@ -130,6 +131,14 @@ function AgentState({ provider, mark, phase }: { provider: ProviderId; mark: Rea
 }
 
 /** One account: the plan it is on, its sign-in flow, and its actions right on the row. */
+/** A gateway account's second line when its name is the gateway's own: who pays for what it runs. */
+const GATEWAY_LINE: Record<GatewayBilling, string> = {
+  subscription: 'On a subscription',
+  metered: 'Billed per use',
+  local: 'On your own hardware',
+  unknown: 'Billing not known',
+};
+
 function AccountRow({
   provider,
   account,
@@ -190,6 +199,8 @@ function AccountRow({
   }, [flow]);
 
   const signedIn = account.auth.loggedIn;
+  // A gateway account (Settings › Gateways) has no sign-in of its own: its gateway and keys are there.
+  const gateway = account.gateway;
   const live = flow && flow !== dismissed && (flow.state === 'started' || flow.state === 'url' || flow.state === 'error' || flow.state === 'timeout') ? flow : undefined;
   let phase: RowPhase;
   if (live) phase = live.state === 'timeout' ? 'error' : (live.state as RowPhase);
@@ -243,6 +254,8 @@ function AccountRow({
             ? { key: `error-${live?.state}-${live?.message ?? ''}`, text: live?.state === 'timeout' ? 'Sign-in timed out' : live?.message || 'Sign-in did not finish', tone: 'error' }
             : phase === 'success'
               ? { key: 'success', text: <><DrawnCheck />Signed in</> }
+              : phase === 'in' && gateway
+                ? { key: `gw-${gateway.name}-${gateway.billing}`, text: account.label === gateway.name ? GATEWAY_LINE[gateway.billing] : `Through ${gateway.name}`, tone: 'quiet' }
               : phase === 'in'
                 ? { key: `in-${email ?? ''}`, text: email ?? account.auth.org ?? 'Signed in', tone: 'quiet' }
                 : phase === 'loading' ? { key: 'loading', text: 'Checking sign-in', tone: 'quiet' }
@@ -319,7 +332,11 @@ function AccountRow({
               // The welcome only signs in: a signed-in row there is its plan alone. OpenCode signs in to
               // as many model providers as the person adds, so its one action adds one (signing out of
               // one is in its menu, and only once it has one: on its free models there is nothing to leave).
-              compact ? null : provider === 'opencode' ? (
+              compact ? null : gateway ? (
+                <button type="button" className="btn btn-sm btn-ghost acc-quiet" onClick={() => openSettings('gateways')}>
+                  Gateway
+                </button>
+              ) : provider === 'opencode' ? (
                 <button type="button" className="btn btn-sm btn-ghost acc-quiet" onClick={signIn}>
                   Add a provider
                 </button>
@@ -328,6 +345,10 @@ function AccountRow({
                   Sign out
                 </button>
               )
+            ) : phase === 'out' && gateway ? (
+              <button type="button" className="btn btn-sm" onClick={() => openSettings('gateways')}>
+                Open Gateways
+              </button>
             ) : phase === 'out' ? (
               <button type="button" className={cx('btn btn-sm', primary && 'btn-primary')} onClick={signIn}>
                 <Icon name="sign-in" size={14} />
@@ -373,7 +394,7 @@ function AccountRow({
                   Refresh
                 </MenuItem>
               )}
-              {signedIn && (provider === 'claude' || provider === 'codex') && (
+              {signedIn && !gateway && (provider === 'claude' || provider === 'codex') && (
                 <MenuItem icon="sign-in" onSelect={signIn}>Sign in again</MenuItem>
               )}
               {provider !== 'opencode' && (

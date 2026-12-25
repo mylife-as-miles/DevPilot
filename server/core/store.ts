@@ -22,6 +22,8 @@ export interface StoredAccount {
   dir?: string;
   /** The label was given by Sable ("Account 2"): the first sign-in names the account instead. */
   autoLabel?: boolean;
+  /** A gateway account: its agent runs through this gateway (`server/services/gateway/`), with no sign-in of its own. */
+  gatewayId?: string;
 }
 
 interface StateFile {

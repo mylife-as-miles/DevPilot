@@ -31,6 +31,12 @@ export const SECTIONS: SectionMeta[] = [
     keywords: 'sign in sign out login logout claude code codex add account remove profile plan limits usage email',
   },
   {
+    id: 'gateways',
+    label: 'Gateways',
+    icon: 'plug',
+    keywords: 'gateway gateways proxy cliproxyapi litellm openrouter ollama lm studio lmstudio local models endpoint base url api key keys anthropic messages openai responses chat completions tailscale tailnet subscription only billing metered',
+  },
+  {
     id: 'usage',
     label: 'Usage',
     icon: 'gauge',

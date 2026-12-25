@@ -14,6 +14,7 @@ import { pageHeaders as csp } from './csp';
 import { pickFolder, type ShowFolderDialog } from './folder';
 import { preferredPort } from './port';
 import { windowsThumbs } from './thumbs';
+import { secureStore } from './secrets';
 import { badgePixels, readAttention, TaskbarAttention, type AttentionWindow } from './attention';
 
 // Start-up marks (server/util/boot.ts): the process, the entry (main.cjs) and the bundle (its banner)
@@ -1277,6 +1278,8 @@ if (!app.requestSingleInstanceLock()) {
       updates: app.isPackaged && !screenshotFile ? { quit: () => app.quit() } : undefined,
       // Windows' own thumbnails for the files an agent hands over.
       thumbs: windowsThumbs,
+      // Gateway keys in the system's own store (DPAPI, the Keychain, the Secret Service).
+      secrets: secureStore,
       headers: pageHeaders,
       onListening: (url) => {
         if (electronReady) openWindow(url);

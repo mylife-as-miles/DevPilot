@@ -6,6 +6,7 @@ import { registerCustom } from './custom';
 import { registerDevice } from './device';
 import { registerFiles } from './files';
 import { registerFs } from './fs';
+import { registerGateway } from './gateway';
 import { registerGit } from './git';
 import { registerIntelligence } from './intelligence';
 import { registerMemory } from './memory';
@@ -51,4 +52,5 @@ export function registerServices(app: App, opts: ServiceOptions = {}) {
   registerCustom(app);
   registerPulls(app);
   registerSeen(app);
+  registerGateway(app);
 }
