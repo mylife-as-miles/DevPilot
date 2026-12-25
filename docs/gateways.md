@@ -20,8 +20,8 @@ allowed to use. The one exception is a ChatGPT plan, which you add by signing in
 - **Keys:** kept in the operating system's credential store (Electron's `safeStorage`: DPAPI on
   Windows, the Keychain on macOS, the Secret Service on Linux). Where there is no store, keys stay in
   memory until Devpilot closes and nothing is written. A key is used only after you confirm you may
-  use it with Devpilot. Several keys of one gateway are used in turn: a key that is told to wait
-  (429) rests, a refused key (401, 403) is set aside, and the same request goes on with the next key.
+  use it with Devpilot. Several keys of one gateway are balanced ([below](#balancing)).
+- **Groups:** several gateways behind one account ([below](#groups)).
 - **Where it runs:** on this computer, on your network (plain http only after you confirm it), on
   your tailnet (Tailscale's 100.64.0.0/10, fd7a:115c:a1e0::/48 and `*.ts.net` names), or on the
   internet over https only.
@@ -29,7 +29,8 @@ allowed to use. The one exception is a ChatGPT plan, which you add by signing in
   **Subscription Only** (Settings › Gateways) keeps anything automatic off a separately billed
   source: no credits at a limit, and no chat title, delegated task or move on a gateway billed per
   use or of unknown billing. A chat on a gateway account never moves to another account or another
-  source by itself; at a limit it waits for you.
+  source by itself; at a limit it waits for you. The one exception you make yourself: a group moves
+  between the gateways you put in it, which all bill the same way.
 - **Never silent:** the model menu lists the gateway's models by their own names. When a gateway
   answers with a different model than the one asked for, Devpilot says so once.
 
@@ -48,6 +49,51 @@ in, and passes the answer through as it streams.
 
 Every other account is untouched: an account without a gateway starts exactly as before. Your
 Claude Code and Codex subscriptions keep signing in through their own official flows.
+
+## Balancing
+
+With several keys, or several gateways in a group, Devpilot picks one for each request.
+
+- **A chat stays where it is.** Providers keep a prompt cache per organization, and an agent sends the
+  whole conversation again with every step. Reading it from the cache costs about a tenth of reading
+  it afresh, so a chat (and each of its sub-agents) keeps its key for an hour after its last request.
+- **New chats go where there is room.** Devpilot reads the limits the provider reports with each
+  answer, how much each key carries in the last minute and how fast its server answers. Choose
+  **In order** instead to use the first key or gateway that is free, and the others only when it is not.
+- **At a limit** the key rests until the time the provider gave, for that model only. A chat waits up
+  to five seconds for its own key, since that is cheaper than reading everything again; otherwise it
+  goes on with another and stays there. Keys that turn out to belong to one organization share its
+  limits, so one of them at its limit counts for all.
+- **When all are at their limits** the request is held up to eight seconds for the first that is free;
+  after that the agent is told when to try again.
+- **Set aside:** a refused key (401) until you edit it, a key without credit for a while (Devpilot says
+  so once), a model a key may not use (403) for that key. Settings shows each key's state.
+- **A server that fails** is left alone for a second, then longer each time up to a minute, and one
+  request tries it before the others follow.
+- **Never twice:** a request goes to another key or gateway only before the first word of an answer,
+  and never when a gateway took it and is slow to answer, since its model may already be running.
+
+With one key there is nothing to balance: requests and answers pass through as they are.
+
+In a simulated half hour (twelve chats, 960 requests, three keys, published cache prices; a model of the
+load, not a measurement at a provider) this reads 2.7 million input tokens afresh where taking turns
+reads 9.8 million, at 57% of the price. The simulation is `tests/gateway-balancer-sim.ts`.
+
+### Groups
+
+**Group gateways** (Settings › Gateways) makes several gateways one account, for example two proxies, or
+Ollama on two computers of yours.
+
+- A request goes only to a gateway that lists exactly the model asked for. Names are never matched by
+  likeness, so the same model must have the same id on each.
+- All gateways of a group bill the same way: billed per use, or your own hardware. A gateway that runs
+  on a subscription, a ChatGPT plan, or one you have not said who pays for cannot be in a group.
+- The group speaks the protocols all of its gateways speak. When it goes on with another gateway,
+  Devpilot says so.
+- Prompts go to whichever gateway is picked: group only gateways you trust with the same work.
+
+Tested against stand-in gateways that follow the providers' documentation as read on 25 Dec 2026, not
+yet against real ones under load.
 
 ## What it does not do
 

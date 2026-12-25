@@ -35,9 +35,16 @@ export const chatgptSource: GatewaySourceDriver = {
   ensure: async () => CHATGPT_PLAN.root,
 };
 
+/** A group (`shared/gateway.ts` `groupOf`): it has no address, its gateways have; the relay picks one for each request. */
+export const groupSource: GatewaySourceDriver = {
+  kind: 'group',
+  ensure: async () => '',
+};
+
 const DRIVERS: Record<GatewaySource['kind'], GatewaySourceDriver> = {
   external: externalSource,
   chatgpt: chatgptSource,
+  group: groupSource,
 };
 
 export function sourceDriver(source: GatewaySource): GatewaySourceDriver {

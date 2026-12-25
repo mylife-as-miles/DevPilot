@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useReducer, useState, type FormEvent } from 'react';
 import {
   BILLING_NAMES,
   CHATGPT_PLAN,
@@ -9,6 +9,7 @@ import {
   PROTOCOL_NAMES,
   SCOPE_WORDS,
   gatewayAddress,
+  groupBlocked,
   helperModel,
   modelBlocked,
   modelLabel,
@@ -17,6 +18,7 @@ import {
   type GatewayBilling,
   type GatewayInfo,
   type GatewayKind,
+  type GatewayLoad,
   type GatewayModel,
   type GatewayProtocol,
 } from '@shared/gateway';
@@ -24,11 +26,13 @@ import type { ProviderId } from '@shared/protocol';
 import { Icon } from '@/icons';
 import { setSettings } from '@/state/actions';
 import { useStore } from '@/state/store';
-import { cx, IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Spinner, Switch } from '@/ui';
+import { cx, IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Segmented, Spinner, Switch } from '@/ui';
 import { Check } from '@/features/settings/parts';
+import { canGroup, keyWords, loadWords, moveUp, nextRestEnd } from './load';
 import {
   addGateway,
   addGatewayAccount,
+  addGatewayGroup,
   addGatewayKey,
   cancelChatGpt,
   checkGateway,
@@ -47,13 +51,14 @@ import './gateways.css';
 /**
  * Settings › Gateways: endpoints the person runs or uses (CLIProxyAPI, LiteLLM, OpenRouter, Ollama, LM
  * Studio, any compatible server), each with what it speaks and serves, its keys, who pays for it, and
- * the accounts Claude Code and Codex run through it. The one sign-in here is OpenAI's own "Sign in with
+ * the accounts Claude Code and Codex run through it. Several of them, billed alike, can be one: a group,
+ * whose requests go to whichever has room. The one sign-in here is OpenAI's own "Sign in with
  * ChatGPT" for a ChatGPT plan, which Codex then runs on; no other provider is signed in to.
  */
 export function Gateways() {
   const state = useGateways();
   const subscriptionOnly = useStore((s) => !!s.settings.subscriptionOnly);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<'gateway' | 'group' | null>(null);
   const plan = state?.gateways.some((g) => g.source.kind === 'chatgpt');
   if (!state) return <div className="set-stack"><div className="gtw-wait"><Spinner /></div></div>;
   return (
@@ -85,7 +90,12 @@ export function Gateways() {
                   Sign in with ChatGPT
                 </button>
               )}
-              <button type="button" className="btn btn-sm" onClick={() => setAdding(true)}>
+              {canGroup(state.gateways) && (
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAdding('group')}>
+                  Group gateways
+                </button>
+              )}
+              <button type="button" className="btn btn-sm" onClick={() => setAdding('gateway')}>
                 <Icon name="plus" size={14} />
                 Add gateway
               </button>
@@ -93,9 +103,10 @@ export function Gateways() {
           )}
         </div>
         <div className="gtw-list">
-          {adding && <AddGateway onDone={() => setAdding(false)} />}
+          {adding === 'gateway' && <AddGateway onDone={() => setAdding(null)} />}
+          {adding === 'group' && <AddGroup gateways={state.gateways} onDone={() => setAdding(null)} />}
           {state.gateways.map((g) => (
-            <GatewayCard key={g.id} gw={g} />
+            <GatewayCard key={g.id} gw={g} all={state.gateways} />
           ))}
           {!state.gateways.length && !adding && <p className="gtw-empty">No gateways yet.</p>}
         </div>
@@ -188,6 +199,64 @@ function AddGateway({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** The gateways a group may have, each with why not where it may not. */
+function MemberPicks({ gateways, picked, onPick }: { gateways: GatewayInfo[]; picked: string[]; onPick: (ids: string[]) => void }) {
+  const billing = gateways.find((g) => picked.includes(g.id))?.billing;
+  return (
+    <div className="gtw-members">
+      {gateways
+        .filter((g) => g.source.kind !== 'group')
+        .map((g) => {
+          const on = picked.includes(g.id);
+          const blocked = on ? undefined : groupBlocked(g, billing);
+          return (
+            <button key={g.id} type="button" role="checkbox" aria-checked={on} disabled={!!blocked} className={cx('gtw-model', blocked && 'gtw-model-off')} onClick={() => onPick(on ? picked.filter((x) => x !== g.id) : [...picked, g.id])}>
+              <Check on={on} />
+              <span className="gtw-model-name truncate">{g.name}</span>
+              <span className="gtw-model-caps">{blocked ?? BILLING_NAMES[g.billing]}</span>
+            </button>
+          );
+        })}
+    </div>
+  );
+}
+
+function AddGroup({ gateways, onDone }: { gateways: GatewayInfo[]; onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [members, setMembers] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await addGatewayGroup({ name, members });
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+  return (
+    <form className="card gtw-card gtw-add" data-spot onSubmit={submit}>
+      <label className="gtw-field">
+        <span className="gtw-field-label">Name</span>
+        <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Group" />
+      </label>
+      <div className="gtw-field gtw-field-wide">
+        <span className="gtw-field-label">Gateways that bill the same way</span>
+        <MemberPicks gateways={gateways} picked={members} onPick={setMembers} />
+      </div>
+      {error && <p className="gtw-error" role="alert">{error}</p>}
+      <div className="gtw-actions">
+        <button type="button" className="btn" onClick={onDone}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={members.length < 2}>
+          Group
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function BillingPicker({ value, onChange }: { value: GatewayBilling | null; onChange: (b: GatewayBilling) => void }) {
   return (
     <Menu>
@@ -212,6 +281,14 @@ function BillingPicker({ value, onChange }: { value: GatewayBilling | null; onCh
 
 /** The state of a gateway in a word, and its level for the mark. */
 function stateOf(gw: GatewayInfo): { word: string; level?: 'warn' | 'error' } {
+  if (gw.source.kind === 'group') {
+    const loads = Object.values(gw.loads ?? {});
+    const down = loads.filter((l) => l.rest?.why === 'down').length;
+    if (!loads.length || down === loads.length || gw.probe?.reached === false) return { word: 'Not reached', level: 'error' };
+    if (!gw.probe) return { word: 'Not checked' };
+    if (!gw.protocols.length) return { word: 'No protocol in common', level: 'warn' };
+    return { word: down ? `${loads.length - down} of ${loads.length} connected` : 'Connected' };
+  }
   const c = gw.chatgpt;
   if (gw.source.kind === 'chatgpt' && c?.state !== 'in') return c?.state === 'signing-in' ? { word: 'Signing in' } : { word: 'Not signed in', level: 'error' };
   if (c?.noPlan) return { word: 'No plan usage', level: 'error' };
@@ -223,11 +300,12 @@ function stateOf(gw: GatewayInfo): { word: string; level?: 'warn' | 'error' } {
   return { word: 'Connected' };
 }
 
-function GatewayCard({ gw }: { gw: GatewayInfo }) {
+function GatewayCard({ gw, all }: { gw: GatewayInfo; all: GatewayInfo[] }) {
   const [open, setOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const state = stateOf(gw);
   const chatgpt = gw.source.kind === 'chatgpt';
+  const group = gw.source.kind === 'group' ? gw.source.members : undefined;
   const signedIn = gw.chatgpt?.state === 'in';
   const problem = chatgpt ? (gw.chatgpt?.problem ?? (signedIn ? gw.probe?.problem : undefined)) : gw.probe?.problem;
   const check = async () => {
@@ -241,7 +319,7 @@ function GatewayCard({ gw }: { gw: GatewayInfo }) {
         <button type="button" className="gtw-head-main" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name="caret-right" size={12} className="gtw-caret" />
           <span className="gtw-name truncate">{gw.name}</span>
-          <span className="gtw-url truncate">{chatgpt ? (gw.chatgpt?.email ?? '') : gw.url}</span>
+          <span className="gtw-url truncate">{chatgpt ? (gw.chatgpt?.email ?? '') : group ? group.map((id) => all.find((g) => g.id === id)?.name).filter(Boolean).join(', ') : gw.url}</span>
         </button>
         <span className="gtw-state" data-level={state.level}>
           {state.word}
@@ -263,14 +341,14 @@ function GatewayCard({ gw }: { gw: GatewayInfo }) {
               </>
             )}
             <MenuItem icon="trash" tone="danger" onSelect={() => void removeGateway(gw.id)}>
-              Remove gateway
+              {group ? 'Remove group' : 'Remove gateway'}
             </MenuItem>
           </MenuContent>
         </Menu>
       </div>
       {problem && <p className="gtw-problem">{problem}</p>}
       {chatgpt && <ChatGptPlan gw={gw} />}
-      {open && <GatewayDetail gw={gw} />}
+      {open && <GatewayDetail gw={gw} all={all} />}
     </div>
   );
 }
@@ -318,11 +396,19 @@ function ChatGptPlan({ gw }: { gw: GatewayInfo }) {
   );
 }
 
-function GatewayDetail({ gw }: { gw: GatewayInfo }) {
+function GatewayDetail({ gw, all }: { gw: GatewayInfo; all: GatewayInfo[] }) {
   // A ChatGPT plan has one protocol, one payer and no keys: only its agent and its models are the person's to set.
   if (gw.source.kind === 'chatgpt')
     return (
       <div className="gtw-detail">
+        <Agents gw={gw} />
+        <Models gw={gw} />
+      </div>
+    );
+  if (gw.source.kind === 'group')
+    return (
+      <div className="gtw-detail">
+        <Members gw={gw} all={all} />
         <Agents gw={gw} />
         <Models gw={gw} />
       </div>
@@ -416,9 +502,75 @@ function Agents({ gw }: { gw: GatewayInfo }) {
   );
 }
 
+/** Draws again when the first of these rests ends: nothing else says so when no request comes. */
+function useRestEnds(loads: (GatewayLoad | undefined)[]) {
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  const next = nextRestEnd(loads);
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(again, Math.min(next - Date.now(), 24 * 3_600_000) + 50);
+    return () => clearTimeout(timer);
+  }, [next]);
+}
+
+/** Where a new chat goes when there are several keys, or gateways, for it; where it went, it stays. */
+function Placement({ gw }: { gw: GatewayInfo }) {
+  return (
+    <div className="gtw-line">
+      <span className="gtw-line-name">New chats go</span>
+      <span className="gtw-line-aside" />
+      <Segmented
+        id={`gtw-place-${gw.id}`}
+        value={gw.balance ?? 'spread'}
+        onChange={(v) => void updateGateway(gw.id, { balance: v })}
+        options={[
+          { value: 'spread', label: 'Where there is room' },
+          { value: 'order', label: 'In order' },
+        ]}
+      />
+    </div>
+  );
+}
+
+function Members({ gw, all }: { gw: GatewayInfo; all: GatewayInfo[] }) {
+  const [editing, setEditing] = useState(false);
+  const ids = gw.source.kind === 'group' ? gw.source.members : [];
+  const members = ids.map((id) => all.find((g) => g.id === id)).filter((g): g is GatewayInfo => !!g);
+  useRestEnds(Object.values(gw.loads ?? {}));
+  return (
+    <div className="gtw-block">
+      <div className="gtw-block-head">
+        <span className="gtw-block-title">Gateways</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(!editing)}>
+          {editing ? 'Done' : 'Change'}
+        </button>
+      </div>
+      {editing ? (
+        <MemberPicks gateways={all} picked={ids} onPick={(next) => void updateGateway(gw.id, { members: next })} />
+      ) : (
+        members.map((m, i) => {
+          const words = loadWords(gw.loads?.[m.id]);
+          return (
+            <div key={m.id} className="gtw-line">
+              <span className="gtw-line-name">{m.name}</span>
+              <span className="gtw-line-aside num" data-level={words.level}>
+                {words.text}
+              </span>
+              {gw.balance === 'order' && <IconButton icon="arrow-up" label={`Move ${m.name} up`} disabled={!i} onClick={() => void updateGateway(gw.id, { members: moveUp(ids, m.id) })} />}
+            </div>
+          );
+        })
+      )}
+      <Placement gw={gw} />
+    </div>
+  );
+}
+
 function Keys({ gw }: { gw: GatewayInfo }) {
   const [adding, setAdding] = useState(false);
+  useRestEnds(gw.keys.map((k) => k.load));
   if (gw.authStyle === 'none') return null;
+  const several = gw.keys.length > 1;
   return (
     <div className="gtw-block">
       <div className="gtw-block-head">
@@ -430,19 +582,24 @@ function Keys({ gw }: { gw: GatewayInfo }) {
           </button>
         )}
       </div>
-      {gw.keys.map((k) => (
-        <div key={k.id} className="gtw-line">
-          <span className="gtw-line-name">
-            {k.label}
-            {k.hint && <span className="gtw-hint num">•••• {k.hint}</span>}
-          </span>
-          <span className="gtw-line-aside" data-level={k.state === 'refused' ? 'error' : k.state === 'cooling' ? 'warn' : undefined}>
-            {k.state === 'refused' ? 'Refused' : k.state === 'cooling' ? 'Resting' : !k.authorized ? 'Not confirmed' : ''}
-          </span>
-          <Switch checked={k.enabled} onChange={(v) => void updateGatewayKey(gw.id, k.id, { enabled: v })} label={`Use ${k.label}`} />
-          <IconButton icon="trash" label={`Remove ${k.label}`} onClick={() => void removeGatewayKey(gw.id, k.id)} />
-        </div>
-      ))}
+      {gw.keys.map((k, i) => {
+        const words = keyWords(k);
+        return (
+          <div key={k.id} className="gtw-line">
+            <span className="gtw-line-name">
+              {k.label}
+              {k.hint && <span className="gtw-hint num">•••• {k.hint}</span>}
+            </span>
+            <span className="gtw-line-aside num" data-level={words.level}>
+              {words.text}
+            </span>
+            {several && gw.balance === 'order' && <IconButton icon="arrow-up" label={`Move ${k.label} up`} disabled={!i} onClick={() => void updateGateway(gw.id, { keyOrder: moveUp(gw.keys.map((x) => x.id), k.id) })} />}
+            <Switch checked={k.enabled} onChange={(v) => void updateGatewayKey(gw.id, k.id, { enabled: v })} label={`Use ${k.label}`} />
+            <IconButton icon="trash" label={`Remove ${k.label}`} onClick={() => void removeGatewayKey(gw.id, k.id)} />
+          </div>
+        );
+      })}
+      {several && <Placement gw={gw} />}
       {!gw.keys.length && !adding && <p className="gtw-quiet">No key yet.</p>}
       {adding && <AddKey gw={gw} onDone={() => setAdding(false)} />}
     </div>

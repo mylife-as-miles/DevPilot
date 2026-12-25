@@ -17,7 +17,7 @@ import type {
 } from './code-intelligence';
 import type { HandoverManifest, HandoverOverview, HandoverPolicy, HandoverTaskEdit } from './handover';
 import type { FailureDetail, FailureEdit, FailureMatch, FailureOverview, FailurePolicy, FailureQuery } from './failures';
-import type { GatewayAuthStyle, GatewayBilling, GatewayInfo, GatewayKind, GatewayProtocol, GatewayState } from './gateway';
+import type { GatewayAuthStyle, GatewayBalance, GatewayBilling, GatewayInfo, GatewayKind, GatewayProtocol, GatewayState } from './gateway';
 
 export type ProviderId = 'claude' | 'codex' | 'opencode' | 'demo';
 
@@ -2922,9 +2922,11 @@ export interface RpcMethods {
     params: { kind: GatewayKind; name?: string; url?: string; authStyle?: GatewayAuthStyle; billing: GatewayBilling; plainOk?: boolean; key?: string; keyLabel?: string; keyAuthorized?: boolean };
     result: GatewayInfo;
   };
-  /** `protocols: null` and `enabledModels: null` go back to what the probe found and every usable model. */
+  /** Several gateways of one billing behind one account (`groupOf`): two at least, billed per use or on the person's own hardware. */
+  'gateway.addGroup': { params: { name?: string; members: string[]; balance?: GatewayBalance }; result: GatewayInfo };
+  /** `protocols: null` and `enabledModels: null` go back to what the probe found and every usable model. A group has `members` in place of an address, protocols and billing; `keyOrder` is every key's id, in the order they are asked in. */
   'gateway.update': {
-    params: { id: string; patch: { name?: string; url?: string; plainOk?: boolean; billing?: GatewayBilling; authStyle?: GatewayAuthStyle; protocols?: GatewayProtocol[] | null; enabledModels?: string[] | null; helperModel?: string | null; opencode?: boolean } };
+    params: { id: string; patch: { name?: string; url?: string; plainOk?: boolean; billing?: GatewayBilling; authStyle?: GatewayAuthStyle; protocols?: GatewayProtocol[] | null; enabledModels?: string[] | null; helperModel?: string | null; opencode?: boolean; balance?: GatewayBalance | null; keyOrder?: string[]; members?: string[] } };
     result: GatewayInfo;
   };
   /** Refused while an account uses the gateway. */

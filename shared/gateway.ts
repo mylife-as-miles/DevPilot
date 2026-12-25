@@ -46,8 +46,8 @@ export const BILLING_NAMES: Record<GatewayBilling, string> = {
   unknown: 'Not sure',
 };
 
-export type GatewayKind = 'cliproxyapi' | 'litellm' | 'openrouter' | 'ollama' | 'lmstudio' | 'custom' | 'chatgpt';
-/** The kinds added by their address (a ChatGPT plan is added by signing in: `CHATGPT_PLAN`). */
+export type GatewayKind = 'cliproxyapi' | 'litellm' | 'openrouter' | 'ollama' | 'lmstudio' | 'custom' | 'chatgpt' | 'group';
+/** The kinds added by their address (a ChatGPT plan is added by signing in: `CHATGPT_PLAN`; a group is made of gateways that are there). */
 export const GATEWAY_KINDS: readonly GatewayKind[] = ['cliproxyapi', 'litellm', 'openrouter', 'ollama', 'lmstudio', 'custom'];
 
 /** How the gateway reads its key: `Authorization: Bearer`, Anthropic's `x-api-key`, or none at all. */
@@ -73,6 +73,7 @@ export const GATEWAY_PRESETS: Record<GatewayKind, GatewayPreset> = {
   lmstudio: { kind: 'lmstudio', name: 'LM Studio', url: 'http://127.0.0.1:1234', authStyle: 'none', billing: 'local', needsKey: false },
   custom: { kind: 'custom', name: 'Custom gateway', url: '', authStyle: 'bearer', billing: 'unknown', needsKey: false },
   chatgpt: { kind: 'chatgpt', name: 'ChatGPT plan', url: 'https://api.openai.com', authStyle: 'bearer', billing: 'subscription', needsKey: false },
+  group: { kind: 'group', name: 'Group', url: '', authStyle: 'none', billing: 'metered', needsKey: false },
 };
 
 /**
@@ -99,11 +100,33 @@ export interface GatewayChatGpt {
 }
 
 /**
- * Where the gateway comes from. `external`: one the person runs or uses (the only kind so far).
+ * Where the gateway comes from. `external`: one the person runs or uses. `chatgpt`: the ChatGPT plan
+ * the person signed in to. `group`: several external gateways behind one account (`groupOf`), a request
+ * going to one that offers its model, balanced and failed over by `server/services/gateway/balancer.ts`.
  * The second kind, `managed` (Devpilot starts and stops a CLIProxyAPI binary the person installed, on
  * 127.0.0.1), plugs in beside it: see `server/services/gateway/sources.ts`.
  */
-export type GatewaySource = { kind: 'external' } | { kind: 'chatgpt' };
+export type GatewaySource = { kind: 'external' } | { kind: 'chatgpt' } | { kind: 'group'; members: string[] };
+
+/**
+ * How new conversations are placed on a gateway's keys, or a group's gateways. `spread` (when absent):
+ * where there is most room, and there they stay, so the provider's prompt cache is kept. `order`: on
+ * the first of the list that is free, the others only while it is not.
+ */
+export type GatewayBalance = 'spread' | 'order';
+
+/** What the balancer knows of a key or a group's gateway right now (never stored). */
+export interface GatewayLoad {
+  /** Conversations that ran on it in the last five minutes, and requests under way. */
+  chats: number;
+  busy: number;
+  /** The share left of the tightest limit the provider's answers tell of, 0 to 1. */
+  room?: number;
+  /** Not used until then: `limit` told to wait, `spent` no credit left, `denied` not for `model`, `down` its server does not answer. */
+  rest?: { until: number; why: 'limit' | 'spent' | 'denied' | 'down'; model?: string };
+  /** Time to an answer's first word, smoothed. */
+  ms?: number;
+}
 
 /** Where the gateway's host lies, which decides what plain http may carry. */
 export type GatewayScope = 'loopback' | 'tailnet' | 'lan' | 'public';
@@ -114,9 +137,12 @@ export interface GatewayKeyInfo {
   /** The person confirmed they may use this key (their own, or one they were given for this). Unconfirmed keys are never used. */
   authorized: boolean;
   enabled: boolean;
-  /** `refused`: the gateway said 401 or 403 with it (used again only once edited); `cooling`: it said 429, until `until`. */
-  state: 'ok' | 'refused' | 'cooling' | 'unread';
-  until?: number;
+  /** `refused`: the gateway said 401 with it (used again only once edited). */
+  state: 'ok' | 'refused' | 'unread';
+  /** What the balancer knows of it (only in what the window is shown). */
+  load?: GatewayLoad;
+  /** Another key of the same organization, whose limits it shares, as the provider's answers name it. */
+  sameOrgAs?: string;
   lastUsedAt?: number;
   /** The key's last four characters, to tell keys apart. Never more. */
   hint?: string;
@@ -169,6 +195,10 @@ export interface GatewayInfo {
   /** The model Claude Code's own small tasks and its model aliases use on this gateway (`helperModel()`: the first offered until the person picks). */
   helperModel?: string;
   keys: GatewayKeyInfo[];
+  /** How conversations are placed on its keys or members. */
+  balance?: GatewayBalance;
+  /** A group's gateways as the balancer sees them, by id (only in what the window is shown). */
+  loads?: Record<string, GatewayLoad>;
   /** OpenCode lists this gateway's models among its own. */
   opencode?: boolean;
   /** The person accepted plain http to an address on their own network. */
@@ -411,20 +441,76 @@ export function modelLabel(m: Pick<GatewayModel, 'id' | 'name'>): string {
 // ── keys ──
 
 /**
- * The keys a request may use, in the order to try them: confirmed and switched on, not refused, not
- * cooling down; the one used longest ago first, so the load spreads across them in turn. Every key of a
- * gateway bills the same way (billing is the gateway's), so trying the next key never changes who pays.
+ * The keys a request may use: confirmed, switched on and not refused, in the person's order. Which of
+ * them takes it is the balancer's to say. Every key of a gateway bills the same way (billing is the
+ * gateway's), so going on with another never changes who pays.
  */
-export function keyOrder(keys: readonly GatewayKeyInfo[], now = Date.now()): GatewayKeyInfo[] {
-  return keys
-    .filter(k => k.authorized && k.enabled && k.state !== 'refused' && !(k.state === 'cooling' && (k.until ?? 0) > now))
-    .sort((a, b) => (a.lastUsedAt ?? 0) - (b.lastUsedAt ?? 0));
+export function mayUse(keys: readonly GatewayKeyInfo[]): GatewayKeyInfo[] {
+  return keys.filter(k => k.authorized && k.enabled && k.state !== 'refused');
 }
 
 /** The key's last four characters for telling keys apart; nothing for a short key. */
 export function keyHint(secret: string): string | undefined {
   const s = secret.trim();
   return s.length >= 12 ? s.slice(-4) : undefined;
+}
+
+// ── groups ──
+
+/**
+ * Why a gateway cannot be in a group billed as `billing` (or in any, without one), or nothing when it
+ * can. A group never crosses a line between payers, and a plan is one person's sign-in, not capacity
+ * to be spread: only gateways billed per use, or models on the person's own hardware, each with its like.
+ */
+export function groupBlocked(gw: Pick<GatewayInfo, 'source' | 'billing'>, billing?: GatewayBilling): string | undefined {
+  if (gw.source.kind === 'group') return 'Is a group itself';
+  if (gw.source.kind === 'chatgpt' || gw.billing === 'subscription') return 'Runs on a subscription';
+  if (gw.billing === 'unknown') return 'Say who pays for it first';
+  if (billing && gw.billing !== billing) return gw.billing === 'local' ? 'Runs on your hardware' : 'Billed per use';
+  return undefined;
+}
+
+/**
+ * A group as one gateway: the protocols all of its gateways speak, the models any of them offers (the
+ * same id is the same model, nothing is ever matched by likeness), each with what holds wherever it runs.
+ */
+export function groupOf(gw: GatewayInfo, members: readonly GatewayInfo[]): GatewayInfo {
+  const known = members.filter(m => m.protocols.length);
+  const models = new Map<string, GatewayModel>();
+  for (const member of members) {
+    for (const m of usableModels(member)) {
+      const has = models.get(m.id);
+      models.set(m.id, has ? commonModel(has, m) : m);
+    }
+  }
+  const probes = members.map(m => m.probe).filter((p): p is GatewayProbe => !!p);
+  const reached = probes.some(p => p.reached);
+  const problem = !members.length ? 'This group has no gateways.' : probes.length && !reached ? 'None of its gateways could be reached.' : reached && !models.size ? 'Its gateways offer no models.' : undefined;
+  return {
+    ...gw,
+    billing: members[0]?.billing ?? gw.billing,
+    protocols: known.length ? GATEWAY_PROTOCOLS.filter(p => known.every(m => m.protocols.includes(p))) : [],
+    ...(probes.length
+      ? { probe: { at: Math.min(...probes.map(p => p.at)), reached, protocols: {}, models: [...models.values()], modelsAnswer: models.size ? ('yes' as const) : ('unknown' as const), ...(problem ? { problem } : {}) } }
+      : { probe: undefined }),
+  };
+}
+
+/** What holds of a model wherever it runs: a capability all have, the smaller context and output. */
+function commonModel(a: GatewayModel, b: GatewayModel): GatewayModel {
+  const both = (x?: boolean, y?: boolean) => (x === false || y === false ? false : x && y ? true : undefined);
+  const less = (x?: number, y?: number) => (x && y ? Math.min(x, y) : (x ?? y));
+  const out: GatewayModel = { id: a.id, kind: a.kind };
+  if (a.name ?? b.name) out.name = a.name ?? b.name;
+  for (const k of ['tools', 'vision', 'reasoning'] as const) {
+    const v = both(a[k], b[k]);
+    if (v !== undefined) out[k] = v;
+  }
+  for (const k of ['context', 'output'] as const) {
+    const v = less(a[k], b[k]);
+    if (v) out[k] = v;
+  }
+  return out;
 }
 
 // ── billing ──

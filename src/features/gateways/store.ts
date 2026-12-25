@@ -57,6 +57,11 @@ export async function addGateway(params: RpcMethods['gateway.add']['params']): P
   return gw;
 }
 
+/** Makes several gateways one; throws the bridge's words for the form to show. */
+export async function addGatewayGroup(params: RpcMethods['gateway.addGroup']['params']): Promise<void> {
+  put(await bridge.call('gateway.addGroup', params));
+}
+
 export async function updateGateway(id: string, patch: RpcMethods['gateway.update']['params']['patch']): Promise<boolean> {
   try {
     put(await bridge.call('gateway.update', { id, patch }));

@@ -77,6 +77,7 @@ export const WEB_DESK: Record<RpcName, DeskDecision> = {
   // Gateways: addresses, keys and who pays are the desktop's alone.
   'gateway.state': no(SETTINGS),
   'gateway.add': no(SETTINGS),
+  'gateway.addGroup': no(SETTINGS),
   'gateway.update': no(SETTINGS),
   'gateway.remove': no(SETTINGS),
   'gateway.probe': no(SETTINGS),

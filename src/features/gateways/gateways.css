@@ -252,6 +252,13 @@
   overflow-y: auto;
 }
 
+.gtw-members {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  margin: 0 -8px;
+}
+
 .gtw-model {
   display: flex;
   align-items: center;

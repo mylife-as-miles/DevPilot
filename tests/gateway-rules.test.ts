@@ -2,14 +2,16 @@
  * The pure rules of gateways (`shared/gateway.ts`): where an address lies and what plain http may carry
  * there, the root every protocol's path hangs off, which protocol each agent speaks, how a models
  * listing reads (OpenAI, Anthropic, OpenRouter, LM Studio, Ollama), which models an agent may be offered,
- * the order keys are tried in, and what Subscription Only lets an automatic choice land on.
+ * which keys may be used, what a group of gateways offers and refuses, and what Subscription Only lets an automatic choice land on.
  */
 import { describe, expect, it } from 'vitest';
 import {
   gatewayAddress,
   hostScope,
   keyHint,
-  keyOrder,
+  groupBlocked,
+  groupOf,
+  mayUse,
   kindFromId,
   modelBlocked,
   protocolFor,
@@ -18,7 +20,9 @@ import {
   usableModels,
   withCapabilities,
   GATEWAY_PRESETS,
+  type GatewayInfo,
   type GatewayKeyInfo,
+  type GatewayModel,
 } from '@shared/gateway';
 import { isApiKeyAuth } from '../server/core/limit-refresh';
 import { GATEWAY_METHOD } from '@shared/gateway';
@@ -132,11 +136,9 @@ describe('models', () => {
 describe('keys', () => {
   const key = (id: string, more: Partial<GatewayKeyInfo> = {}): GatewayKeyInfo => ({ id, label: id, authorized: true, enabled: true, state: 'ok', ...more });
 
-  it('takes turns, skips what may not or cannot be used, and comes back to a cooled key', () => {
-    const keys = [key('a', { lastUsedAt: 30 }), key('b', { lastUsedAt: 10 }), key('c', { authorized: false }), key('d', { enabled: false }),
-      key('e', { state: 'refused' }), key('f', { state: 'cooling', until: 2000, lastUsedAt: 1 }), key('g', { lastUsedAt: 20 })];
-    expect(keyOrder(keys, 1000).map(k => k.id)).toEqual(['b', 'g', 'a']);
-    expect(keyOrder(keys, 3000).map(k => k.id)).toEqual(['f', 'b', 'g', 'a']);
+  it('uses only what may be used, in the person\'s order', () => {
+    const keys = [key('a', { lastUsedAt: 30 }), key('b', { lastUsedAt: 10 }), key('c', { authorized: false }), key('d', { enabled: false }), key('e', { state: 'refused' }), key('f', { state: 'unread' })];
+    expect(mayUse(keys).map(k => k.id)).toEqual(['a', 'b', 'f']);
   });
 
   it('shows at most the last four characters of a long key', () => {
@@ -155,5 +157,36 @@ describe('billing', () => {
 
   it('reads a gateway account as an API, so no limits are read and no automatic move lands on it', () => {
     expect(isApiKeyAuth({ loggedIn: true, method: GATEWAY_METHOD, plan: 'CLIProxyAPI' })).toBe(true);
+  });
+});
+
+describe('groups', () => {
+  const member = (id: string, more: Partial<GatewayInfo> = {}): GatewayInfo => ({
+    id, name: id, kind: 'litellm', url: `http://127.0.0.1/${id}`, source: { kind: 'external' }, billing: 'metered', authStyle: 'bearer', protocols: ['anthropic', 'responses'], keys: [], scope: 'loopback', createdAt: 1, ...more,
+  });
+  const probe = (models: GatewayModel[], reached = true) => ({ at: 1, reached, protocols: {}, modelsAnswer: 'yes' as const, models });
+  const group = member('g', { kind: 'group', url: '', source: { kind: 'group', members: ['a', 'b'] }, protocols: [] });
+
+  it('never crosses payers, and never spreads a plan', () => {
+    expect(groupBlocked(member('a'))).toBeUndefined();
+    expect(groupBlocked(member('a'), 'metered')).toBeUndefined();
+    expect(groupBlocked(member('a', { billing: 'local' }), 'metered')).toBe('Runs on your hardware');
+    expect(groupBlocked(member('a', { billing: 'subscription' }))).toBe('Runs on a subscription');
+    expect(groupBlocked(member('a', { source: { kind: 'chatgpt' } }))).toBe('Runs on a subscription');
+    expect(groupBlocked(member('a', { billing: 'unknown' }))).toMatch(/who pays/);
+    expect(groupBlocked(group)).toBe('Is a group itself');
+  });
+
+  it('offers what any of its gateways offers, with what holds wherever it runs', () => {
+    const whole = groupOf(group, [
+      member('a', { probe: probe([{ id: 'm1', kind: 'chat', tools: true, vision: true, context: 200_000 }, { id: 'only-a', kind: 'chat' }]) }),
+      member('b', { protocols: ['responses', 'chat'], probe: probe([{ id: 'm1', kind: 'chat', tools: true, vision: false, context: 128_000 }, { id: 'vendor/m1', kind: 'chat' }]) }),
+      // Never read yet: says nothing about what the group speaks.
+      member('c', { protocols: [] }),
+    ]);
+    expect(whole.protocols).toEqual(['responses']);
+    expect(usableModels(whole).map(m => m.id)).toEqual(['m1', 'only-a', 'vendor/m1']);
+    expect(whole.probe!.models[0]).toEqual({ id: 'm1', kind: 'chat', tools: true, vision: false, context: 128_000 });
+    expect(groupOf(group, [member('a', { probe: probe([], false) })]).probe).toMatchObject({ reached: false, problem: 'None of its gateways could be reached.' });
   });
 });

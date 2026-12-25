@@ -10,7 +10,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { GatewayRelay, sameModel, servedModel, type RelayTarget } from '../server/services/gateway/relay';
+import { GatewayRelay, sameModel, servedModel, type RelayOptions, type RelayRoute, type RelayTarget } from '../server/services/gateway/relay';
+import type { GatewayAuthStyle } from '../shared/gateway';
 import { classifyAnswer, probeGateway } from '../server/services/gateway/probe';
 import { GatewaySecrets, type SecretHost } from '../server/services/gateway/secrets';
 
@@ -68,26 +69,31 @@ function call(url: string, opts: { method?: string; headers?: Record<string, str
   });
 }
 
-async function relayFor(target: RelayTarget | (() => RelayTarget)) {
-  const relay = new GatewayRelay({ resolve: id => (id === 'gw1' ? (typeof target === 'function' ? target() : target) : undefined) });
+async function relayFor(target: RelayTarget | (() => RelayTarget), opts: Partial<RelayOptions> = {}) {
+  const relay = new GatewayRelay({ ...opts, resolve: id => (id === 'gw1' ? (typeof target === 'function' ? target() : target) : undefined) });
   await relay.start();
   closers.push(() => relay.close());
   return { relay, base: relay.base('gw1'), token: relay.token('gw1') };
 }
 
-function target(root: string, more: Partial<RelayTarget> = {}): RelayTarget & { uses: [string, string, number | undefined][]; told: [string, string][] } {
-  const uses: [string, string, number | undefined][] = [];
+/** A key each at one server (or none at all). */
+const routes = (root: string, keys: Record<string, string>, authStyle: GatewayAuthStyle = 'bearer', server = 'gw'): RelayRoute[] =>
+  Object.entries(keys).map(([keyId, secret]) => ({ id: `${server}/${keyId}`, server, root, authStyle, keyId, secret }));
+
+function target(root: string, more: Partial<RelayTarget> = {}): RelayTarget & { uses: (string | number | undefined)[][]; told: [string, string][]; moves: [string, string][] } {
+  const uses: (string | number | undefined)[][] = [];
   const told: [string, string][] = [];
+  const moves: [string, string][] = [];
   return {
-    root,
-    authStyle: 'bearer',
-    keys: () => [{ id: 'a', secret: 'sk-real-key-aaaa' }],
+    routes: () => routes(root, { a: 'sk-real-key-aaaa' }),
     models: () => undefined,
-    used: (id, outcome, ms) => uses.push([id, outcome, ms]),
-    served: (asked, served) => told.push([asked, served]),
+    used: (route, outcome) => void uses.push(outcome === 'ok' ? [route.keyId, 'ok'] : outcome.kind === 'limit' ? [route.keyId, 'limit', outcome.ms] : [route.keyId, outcome.kind]),
+    moved: (from, to) => void moves.push([from.id, to.id]),
+    served: (asked, served) => void told.push([asked, served]),
     ...more,
     uses,
     told,
+    moves,
   };
 }
 
@@ -107,12 +113,12 @@ describe('the relay', () => {
     expect(s.headers['x-custom']).toBe('1');
     expect(s.headers.origin).toBeUndefined();
     expect(JSON.parse(s.body).model).toBe('claude-x');
-    expect(t.uses).toEqual([['a', 'ok', undefined]]);
+    expect(t.uses).toEqual([['a', 'ok']]);
   });
 
   it('takes the token as x-api-key too, and sends the key the way the gateway reads it', async () => {
     const gw = await fakeGateway((_s, res) => json(res, 200, { model: 'm' }));
-    const { base, token } = await relayFor(target(gw.root, { authStyle: 'x-api-key' }));
+    const { base, token } = await relayFor(target(gw.root, { routes: () => routes(gw.root, { a: 'sk-real-key-aaaa' }, 'x-api-key') }));
     const r = await call(`${base}/v1/chat/completions`, { headers: { 'x-api-key': token }, body: JSON.stringify({ model: 'm' }) });
     expect(r.status).toBe(200);
     expect(gw.seen[0].headers['x-api-key']).toBe('sk-real-key-aaaa');
@@ -149,25 +155,25 @@ describe('the relay', () => {
       if (key === 'Bearer two') return res.writeHead(401).end('no');
       json(res, 200, { model: 'm', ok: true });
     });
-    const t = target(gw.root, { keys: () => [{ id: '1', secret: 'one' }, { id: '2', secret: 'two' }, { id: '3', secret: 'three' }] });
+    const t = target(gw.root, { routes: () => routes(gw.root, { k1: 'one', k2: 'two', k3: 'three' }) });
     const { base, token } = await relayFor(t);
     const r = await call(`${base}/v1/responses`, { headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ model: 'm' }) });
     expect(r.status).toBe(200);
     expect(JSON.parse(r.body).ok).toBe(true);
     expect(gw.seen.map(s => s.headers.authorization)).toEqual(['Bearer one', 'Bearer two', 'Bearer three']);
-    expect(t.uses).toEqual([['1', 'cooling', 30_000], ['2', 'refused', undefined], ['3', 'ok', undefined]]);
+    expect(t.uses).toEqual([['k1', 'limit', 30_000], ['k2', 'refused'], ['k3', 'ok']]);
     // Every attempt carried the same request.
     expect(new Set(gw.seen.map(s => s.body)).size).toBe(1);
   });
 
   it('gives the last answer as it is when every key is refused, and says so when there is no key at all', async () => {
     const gw = await fakeGateway((_s, res) => res.writeHead(429).end(JSON.stringify({ error: { message: 'quota' } })));
-    const t = target(gw.root, { keys: () => [{ id: '1', secret: 'one' }] });
+    const t = target(gw.root);
     const { base, token } = await relayFor(t);
     const r = await call(`${base}/v1/responses`, { headers: { authorization: `Bearer ${token}` }, body: '{"model":"m"}' });
     expect(r.status).toBe(429);
     expect(r.body).toContain('quota');
-    t.keys = () => [];
+    t.routes = () => [];
     const none = await call(`${base}/v1/responses`, { headers: { authorization: `Bearer ${token}` }, body: '{"model":"m"}' });
     expect(none.status).toBe(401);
     expect(JSON.parse(none.body).error.message).toContain('no key');
@@ -175,7 +181,7 @@ describe('the relay', () => {
 
   it('sends no key to a gateway that takes none', async () => {
     const gw = await fakeGateway((_s, res) => json(res, 200, { model: 'qwen3' }));
-    const { base, token } = await relayFor(target(gw.root, { authStyle: 'none', keys: () => [] }));
+    const { base, token } = await relayFor(target(gw.root, { routes: () => [{ id: 'gw', server: 'gw', root: gw.root, authStyle: 'none' }] }));
     expect((await call(`${base}/v1/chat/completions`, { headers: { authorization: `Bearer ${token}` }, body: '{"model":"qwen3"}' })).status).toBe(200);
     expect(gw.seen[0].headers.authorization).toBeUndefined();
   });

@@ -3,6 +3,7 @@ import { request as httpsRequest } from 'node:https';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { GatewayAuthStyle } from '../../../shared/gateway';
+import { Balancer, conversationOf, judge, judgeEvent, tokensOf, STAY_MS, type Ask, type Route, type Verdict } from './balancer';
 
 /**
  * The gateway relay: an HTTP server on 127.0.0.1 that agents' CLIs talk to in place of a gateway.
@@ -10,9 +11,11 @@ import type { GatewayAuthStyle } from '../../../shared/gateway';
  *
  *   - the agent's credential is a token of this run (one per gateway, 32 random bytes); the gateway's
  *     real key is added here and never reaches the agent, its environment or anything it runs;
- *   - the request goes out with the next of the gateway's authorized keys (`keyOrder`), and a key the
- *     gateway refuses (401, 403) or slows (429) before answering is set aside and the next one tried, the
- *     same request again: every key of a gateway bills the same way, so no retry changes who pays;
+ *   - the request goes out on the route the balancer picks (`balancer.ts`): one of the gateway's
+ *     authorized keys, or of a group's gateways. What fails before the first word of an answer goes on
+ *     with another route, the same request again; once a word has reached the agent nothing is sent
+ *     twice, nor when the gateway took the request and only is slow (its model may be running). Every
+ *     route of a target bills the same way, so going on never changes who pays;
  *   - only the model endpoints pass (`/v1/messages`, `count_tokens`, `/v1/responses`,
  *     `/v1/chat/completions`, `GET /v1/models`), and a request for a model the person did not enable for
  *     the gateway is refused here, in words the agent shows, rather than served by something else.
@@ -26,38 +29,55 @@ import type { GatewayAuthStyle } from '../../../shared/gateway';
  * answer is logged.
  */
 
-export interface RelayKey {
-  id: string;
-  secret: string;
+/** One way to a model: a server, and the key to use there. */
+export interface RelayRoute extends Route {
+  /** The server's root, every path under `<root>/v1/`. */
+  root: string;
+  authStyle: GatewayAuthStyle;
+  /** The key's id and secret (absent: the server takes requests without one). */
+  keyId?: string;
+  secret?: string;
 }
 
 export interface RelayTarget {
-  /** The gateway's root, every path under `<root>/v1/`. */
-  root: string;
-  authStyle: GatewayAuthStyle;
-  /** The keys in the order to try them (empty: the gateway takes requests without a key); a signed-in source's token may need a refresh first. */
-  keys(): RelayKey[] | Promise<RelayKey[]>;
+  /** The name to say in an answer of the relay's own. */
+  name?: string;
+  /** The routes that can take a request for `model` at `path`, in the person's order; a signed-in source's token may need a refresh first. */
+  routes(path: string, model: string | undefined): RelayRoute[] | Promise<RelayRoute[]>;
+  /** The first free route of the order, not the least busy one. */
+  ordered?: boolean;
+  /** Why there is no route, in words. */
+  none?(model: string | undefined): string;
   /** A signed-in source (a ChatGPT plan): its token was refused, so get a new one; true when there is one to try once more. */
-  renew?(keyId: string): Promise<boolean>;
+  renew?(route: RelayRoute): Promise<boolean>;
   /** The request body as the target must have it (a ChatGPT plan: `store: false` on Responses), or undefined to send it as is. */
   body?(path: string, json: Record<string, unknown>): Record<string, unknown> | undefined;
   /** What the target answered, for a source that tells the person (a ChatGPT plan's usage limit). */
   status?(status: number): void;
   /** The model ids the person enabled; absent: no check. */
   models(): ReadonlySet<string> | undefined;
-  /** What happened with a key: `ok` used, `refused` 401 or 403, `cooling` 429 (for `retryAfterMs`). */
-  used(keyId: string, outcome: 'ok' | 'refused' | 'cooling', retryAfterMs?: number): void;
+  /** `GET /v1/models` answered here (a group has several listings); absent: the gateway's own. */
+  listing?(): unknown;
+  /** How a route did. */
+  used(route: RelayRoute, outcome: 'ok' | Verdict): void;
+  /** A conversation, or this one request, went on from one route to another. */
+  moved?(from: RelayRoute, to: RelayRoute): void;
   /** The gateway answered a request for `asked` with `served`. */
-  served?(asked: string, served: string): void;
-  /** The gateway could not be reached. */
-  unreachable?(reason: string): void;
+  served?(asked: string, served: string, route: RelayRoute): void;
+  /** A server could not be reached. */
+  unreachable?(reason: string, route: RelayRoute): void;
 }
 
 export interface RelayOptions {
   resolve(gatewayId: string): RelayTarget | undefined;
+  /** The balancer of every target (one per app: its state is what Settings shows). */
+  balancer?: Balancer;
   /** How long an answer may take to start (its headers), and how long a stream may stay silent. */
   headersTimeoutMs?: number;
   idleTimeoutMs?: number;
+  /** How long a connection may take to open, and how long in all a request may be held for a route that is free in a moment. */
+  connectTimeoutMs?: number;
+  holdMs?: number;
   /** Tests: the upstream request function (defaults to node's own). */
   request?: typeof httpRequest;
 }
@@ -74,6 +94,26 @@ const PATHS = new Map<string, 'GET' | 'POST'>([
 const DROP_IN = new Set(['host', 'connection', 'keep-alive', 'proxy-connection', 'proxy-authorization', 'transfer-encoding', 'upgrade', 'te', 'trailer',
   'content-length', 'authorization', 'x-api-key', 'origin', 'referer', 'cookie', 'accept-encoding']);
 const DROP_OUT = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'trailer', 'set-cookie', 'content-length']);
+
+const CONNECT_MS = 10_000;
+const HOLD_MS = 8_000;
+/** How long the first event of a stream is waited for before the headers go on without it. */
+const PEEK_MS = 2_000;
+const MAX_ERROR = 1024 * 1024;
+
+/** An answer that is none, kept to give back when no other route does better. */
+interface Refusal {
+  verdict: Verdict;
+  route: RelayRoute;
+  status: number;
+  headers: Record<string, string | string[]>;
+  body: Buffer;
+  /** The server was not reached (there is no answer of its). */
+  reason?: string;
+}
+
+/** Of several refusals the one that tells the agent most truly what to do: wait before sign in again. */
+const RANK: Record<Verdict['kind'], number> = { request: 6, limit: 5, server: 4, spent: 3, denied: 2, refused: 1 };
 
 /** An error in the one shape both Anthropic's and OpenAI's clients read (`error.message`). */
 export function relayError(res: ServerResponse, status: number, message: string, type = 'invalid_request_error') {
@@ -114,8 +154,11 @@ export class GatewayRelay {
   private readonly tokens = new Map<string, string>();
   private readonly told = new Set<string>();
   private readonly open = new Set<ServerResponse>();
+  readonly balancer: Balancer;
 
-  constructor(private readonly opts: RelayOptions) {}
+  constructor(private readonly opts: RelayOptions) {
+    this.balancer = opts.balancer ?? new Balancer();
+  }
 
   /** Starts listening (once); resolves with the port. */
   start(): Promise<number> {
@@ -195,11 +238,13 @@ export class GatewayRelay {
       const body = method === 'POST' ? await readBody(req) : Buffer.alloc(0);
       if (body === undefined) return relayError(res, 413, 'The request is too large for the gateway relay.');
       let asked: string | undefined;
+      let conversation: string | undefined;
       let send = body;
       if (method === 'POST') {
         try {
           const json = JSON.parse(body.toString('utf8')) as Record<string, unknown>;
           if (typeof json?.model === 'string') asked = json.model;
+          if (json && typeof json === 'object') conversation = conversationOf(req.headers, json);
           const rewritten = json && typeof json === 'object' ? target.body?.(rest, json) : undefined;
           if (rewritten) send = Buffer.from(JSON.stringify(rewritten));
         } catch {
@@ -210,91 +255,215 @@ export class GatewayRelay {
           return relayError(res, 400, `The model ${asked} is not enabled for this gateway in Devpilot. Choose one of its models in the model menu, or enable it in Settings › Gateways.`);
         }
       }
-      await this.forward(req, res, target, rest + url.search, send, asked);
+      if (method === 'GET' && target.listing) {
+        const list = JSON.stringify(target.listing());
+        res.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(list) });
+        return void res.end(list);
+      }
+      const ask: Ask = { target: gatewayId, conversation, model: asked, tokens: method === 'POST' && rest !== '/v1/messages/count_tokens' ? tokensOf(send) : 0, ordered: target.ordered };
+      await this.forward(req, res, target, { path: rest, search: url.search, body: send, ask });
     } catch (err) {
       relayError(res, 500, `The gateway relay failed: ${(err as Error).message}`, 'api_error');
     }
   }
 
-  private async forward(req: IncomingMessage, res: ServerResponse, target: RelayTarget, rest: string, body: Buffer, asked: string | undefined) {
-    const keys = target.authStyle === 'none' ? [] : await target.keys();
-    if (target.authStyle !== 'none' && !keys.length) {
-      return relayError(res, 401, target.renew ? 'This gateway is signed out: sign in again in Settings › Gateways.' : 'This gateway has no key Devpilot may use right now: add one in Settings › Gateways, or wait for a key that was rate limited.', 'authentication_error');
+  private async forward(req: IncomingMessage, res: ServerResponse, target: RelayTarget, sent: { path: string; search: string; body: Buffer; ask: Ask }) {
+    const { ask, body } = sent;
+    const model = ask.model;
+    let routes = await target.routes(sent.path, model);
+    if (!routes.length) {
+      return relayError(res, 401, target.none?.(model) ?? 'This gateway has no key Devpilot may use: add one in Settings › Gateways.', 'authentication_error');
     }
-    const attempts: (RelayKey | undefined)[] = keys.length ? keys : [undefined];
-    let renewed = false;
     const headers: Record<string, string | string[]> = {};
     for (const [k, v] of Object.entries(req.headers)) if (v !== undefined && !DROP_IN.has(k.toLowerCase())) headers[k] = v;
     headers['accept-encoding'] = 'identity';
     if (body.length) headers['content-length'] = String(body.length);
     let aborted = false;
-    res.once('close', () => { if (!res.writableFinished) aborted = true; });
-    for (let i = 0; i < attempts.length; i++) {
-      if (aborted) return;
-      const key = attempts[i];
-      const last = i === attempts.length - 1;
-      const out = { ...headers };
-      if (key && target.authStyle === 'bearer') out.authorization = `Bearer ${key.secret}`;
-      if (key && target.authStyle === 'x-api-key') out['x-api-key'] = key.secret;
-      let upstream: IncomingMessage;
-      try {
-        upstream = await this.send(`${target.root}${rest}`, req.method ?? 'POST', out, body, res);
-      } catch (err) {
-        if (aborted) return;
-        const reason = (err as NodeJS.ErrnoException).code ?? (err as Error).message;
-        target.unreachable?.(reason);
-        return relayError(res, 502, `Devpilot could not reach the gateway (${reason}). Is it running?`, 'api_error');
-      }
-      const status = upstream.statusCode ?? 502;
-      // A signed-in source's token was refused: one new token, the same request once more.
-      if (key && status === 401 && target.renew && !renewed) {
-        renewed = true;
-        upstream.resume();
-        if (await target.renew(key.id)) {
-          const fresh = (await target.keys())[0];
-          if (fresh && !aborted) {
-            attempts.splice(i, attempts.length - i, fresh);
-            i--;
+    const gone = new Promise<void>(r => res.once('close', () => { if (!res.writableFinished) aborted = true; r(); }));
+    const was = routes.find(r => r.id === this.balancer.homeOf(ask));
+    const holdMs = this.opts.holdMs ?? HOLD_MS;
+    const tried = new Set<string>();
+    const limited = new Set<string>();
+    let best: Refusal | undefined;
+    let first: RelayRoute | undefined;
+    let held = 0;
+    let renewed = false;
+    let again = false;
+    let next: RelayRoute | undefined;
+    const pass = (r: Refusal) => {
+      // What fails with the server fails with every key there.
+      for (const x of routes) if (x.id === r.route.id || (r.verdict.kind === 'server' && x.server === r.route.server)) tried.add(x.id);
+      if (r.verdict.kind === 'limit') limited.add(r.route.id);
+      first ??= r.route;
+      if (!best || RANK[r.verdict.kind] > RANK[best.verdict.kind]) best = r;
+    };
+    while (!aborted) {
+      let route = next;
+      next = undefined;
+      if (!route) {
+        // One route has nothing to be balanced with: the gateway's own answer is the best there is.
+        const pick = routes.length === 1 ? (tried.size ? undefined : { route: routes[0] }) : (this.balancer.pick(ask, routes, tried, held ? 0 : Math.min(STAY_MS, holdMs)) ?? this.resting(ask, routes.filter(r => limited.has(r.id)), best));
+        if (!pick) return this.giveBack(res, best!);
+        if (pick.route) route = pick.route;
+        else {
+          const ms = Math.max(50, pick.until - Date.now());
+          if (held + ms <= holdMs) {
+            held += ms;
+            await Promise.race([new Promise(r => setTimeout(r, ms)), gone]);
+            tried.delete(pick.soonest.id);
             continue;
           }
+          if (pick.sure || tried.has(pick.soonest.id)) return this.full(res, target, best, ms);
+          route = pick.soonest;
         }
-        return relayError(res, 401, 'The sign-in of this gateway was refused: sign in again in Settings › Gateways.', 'authentication_error');
       }
-      target.status?.(status);
-      if (key && (status === 401 || status === 403 || status === 429) && !last) {
-        const retry = Number(upstream.headers['retry-after']);
-        target.used(key.id, status === 429 ? 'cooling' : 'refused', status === 429 && Number.isFinite(retry) ? retry * 1000 : undefined);
-        upstream.resume();
+      const out = { ...headers };
+      if (route.secret && route.authStyle === 'bearer') out.authorization = `Bearer ${route.secret}`;
+      if (route.secret && route.authStyle === 'x-api-key') out['x-api-key'] = route.secret;
+      const flight = this.balancer.begin(ask, route);
+      let upstream: IncomingMessage;
+      try {
+        upstream = await this.send(`${route.root}${sent.path}${sent.search}`, req.method ?? 'POST', out, body, res);
+      } catch (err) {
+        const e = err as NodeJS.ErrnoException & { reused?: boolean; taken?: boolean };
+        if (aborted) return flight.end('gone');
+        // A kept connection the server had closed meanwhile: a new one, once.
+        if (e.reused && e.code === 'ECONNRESET' && !again) {
+          again = true;
+          flight.end('gone');
+          next = route;
+          continue;
+        }
+        const reason = e.code ?? e.message;
+        const verdict: Verdict = { kind: 'server', dead: !e.taken };
+        flight.end(verdict);
+        target.used(route, verdict);
+        target.unreachable?.(reason, route);
+        const refusal: Refusal = { verdict, route, status: 502, headers: {}, body: Buffer.alloc(0), reason };
+        // It took the request and never answered: its model may be running, so nobody else is asked.
+        if (e.taken && e.code === 'ETIMEDOUT') return this.giveBack(res, refusal);
+        pass(refusal);
         continue;
       }
-      if (key) target.used(key.id, status === 429 ? 'cooling' : status === 401 || status === 403 ? 'refused' : 'ok');
+      const status = upstream.statusCode ?? 502;
+      this.balancer.learn(route, model, upstream.headers);
       const back: Record<string, string | string[]> = {};
       for (const [k, v] of Object.entries(upstream.headers)) if (v !== undefined && !DROP_OUT.has(k.toLowerCase())) back[k] = v;
-      res.writeHead(status, back);
-      let head = '';
-      upstream.on('data', (chunk: Buffer) => {
-        if (asked && head.length < 16_384) {
-          head += chunk.toString('utf8');
-          const served = servedModel(head);
-          if (served) {
-            if (!sameModel(asked, served)) this.tell(target, asked, served);
-            asked = undefined;
+      if (status >= 400) {
+        // A signed-in source's token was refused: one new token, the same request once more.
+        if (status === 401 && target.renew && !renewed) {
+          renewed = true;
+          upstream.resume();
+          flight.end('gone');
+          if (await target.renew(route)) {
+            routes = await target.routes(sent.path, model);
+            if (routes.length) {
+              next = routes[0];
+              continue;
+            }
           }
+          return relayError(res, 401, 'The sign-in of this gateway was refused: sign in again in Settings › Gateways.', 'authentication_error');
         }
-      });
-      upstream.once('error', () => res.destroy());
-      upstream.once('aborted', () => res.destroy());
+        const { bytes } = await take(upstream, MAX_ERROR, 10_000);
+        upstream.destroy();
+        const verdict = judge(status, upstream.headers, bytes.toString('utf8', 0, 8_000), Date.now());
+        flight.end(verdict);
+        target.status?.(status);
+        target.used(route, verdict);
+        const refusal: Refusal = { verdict, route, status, headers: back, body: bytes };
+        if (verdict.kind === 'request') return this.giveBack(res, refusal);
+        pass(refusal);
+        continue;
+      }
+      // An overloaded provider answers 200 and then says so in the first event: nothing was said yet, so another route may.
+      const stream = /text\/event-stream/i.test(String(upstream.headers['content-type'] ?? ''));
+      const head = stream ? await take(upstream, 64 * 1024, PEEK_MS, true) : { bytes: Buffer.alloc(0), ended: false, broken: false };
+      if (aborted) {
+        upstream.destroy();
+        return flight.end('gone');
+      }
+      const verdict: Verdict | undefined = !stream ? undefined : head.broken && !head.bytes.length ? { kind: 'server' } : judgeEvent(head.bytes.toString('utf8'));
+      if (verdict && verdict.kind !== 'request') {
+        flight.end(verdict);
+        target.used(route, verdict);
+        const refusal: Refusal = { verdict, route, status, headers: back, body: head.bytes };
+        pass(refusal);
+        if (head.broken && !head.bytes.length) refusal.reason = 'the stream broke off';
+        if (refusal.reason || routes.some(r => !tried.has(r.id))) {
+          upstream.destroy();
+          continue;
+        }
+      } else {
+        flight.answered();
+        target.used(route, 'ok');
+        const from = was && was.id !== route.id ? was : first && first.id !== route.id ? first : undefined;
+        if (from) target.moved?.(from, route);
+      }
+      target.status?.(status);
+      res.writeHead(status, back);
+      let asked = model;
+      let seen = '';
+      const read = (chunk: Buffer) => {
+        if (!asked || seen.length >= 16_384) return;
+        seen += chunk.toString('utf8');
+        const served = servedModel(seen);
+        if (!served) return;
+        if (!sameModel(asked, served)) this.tell(target, asked, served, route);
+        asked = undefined;
+      };
+      if (head.bytes.length) {
+        read(head.bytes);
+        res.write(head.bytes);
+      }
+      if (head.broken) {
+        flight.end({ kind: 'server' });
+        return void res.destroy();
+      }
+      if (head.ended) {
+        flight.end('ok');
+        return void res.end();
+      }
+      upstream.on('data', read);
+      upstream.once('end', () => flight.end('ok'));
+      upstream.once('error', () => { flight.end({ kind: 'server' }); res.destroy(); });
+      upstream.once('aborted', () => { flight.end({ kind: 'server' }); res.destroy(); });
+      res.once('close', () => { flight.end('gone'); upstream.destroy(); });
       upstream.pipe(res);
-      res.once('close', () => upstream.destroy());
       return;
     }
   }
 
-  private tell(target: RelayTarget, asked: string, served: string) {
-    const key = `${target.root}\n${asked}\n${served}`;
+  /** Every route was tried: of those told to wait, the one that is free first. */
+  private resting(ask: Ask, routes: readonly RelayRoute[], best: Refusal | undefined) {
+    if (best?.verdict.kind !== 'limit') return undefined;
+    const pick = this.balancer.pick(ask, routes, undefined, 0);
+    return pick?.route ? undefined : pick;
+  }
+
+  /** What the gateway said, as it said it. */
+  private giveBack(res: ServerResponse, r: Refusal) {
+    if (res.destroyed) return;
+    if (r.reason) return relayError(res, 502, `Devpilot could not reach the gateway (${r.reason}). Is it running?`, 'api_error');
+    res.writeHead(r.status, { ...r.headers, ...(r.body.length ? { 'content-length': String(r.body.length) } : {}) });
+    res.end(r.body);
+  }
+
+  /** Every route waits for a limit: the agent is told when the first is free, and tries again by itself. */
+  private full(res: ServerResponse, target: RelayTarget, best: Refusal | undefined, ms: number) {
+    const seconds = Math.max(1, Math.ceil(ms / 1000));
+    if (best?.verdict.kind === 'limit' && best.body.length) {
+      const { 'retry-after-ms': _ms, ...headers } = best.headers;
+      return this.giveBack(res, { ...best, headers: { ...headers, 'retry-after': String(seconds) } });
+    }
+    res.setHeader('retry-after', String(seconds));
+    relayError(res, 429, `Every key of ${target.name ?? 'this gateway'} is at its rate limit. The first is free again in ${seconds < 120 ? `${seconds} s` : `${Math.round(seconds / 60)} min`}.`, 'rate_limit_error');
+  }
+
+  private tell(target: RelayTarget, asked: string, served: string, route: RelayRoute) {
+    const key = `${route.root}\n${asked}\n${served}`;
     if (this.told.has(key)) return;
     this.told.add(key);
-    target.served?.(asked, served);
+    target.served?.(asked, served, route);
   }
 
   private send(url: string, method: string, headers: Record<string, string | string[]>, body: Buffer, res: ServerResponse): Promise<IncomingMessage> {
@@ -302,15 +471,61 @@ export class GatewayRelay {
     const request = this.opts.request ?? (u.protocol === 'https:' ? httpsRequest : httpRequest);
     return new Promise((resolve, reject) => {
       const r = request(u, { method, headers, timeout: this.opts.idleTimeoutMs ?? 10 * 60_000 }, resolve);
-      const headersTimer = setTimeout(() => r.destroy(Object.assign(new Error('no answer'), { code: 'ETIMEDOUT' })), this.opts.headersTimeoutMs ?? 10 * 60_000);
+      let taken = false;
+      const slow = (message: string) => Object.assign(new Error(message), { code: 'ETIMEDOUT' });
+      const headersTimer = setTimeout(() => r.destroy(slow('no answer')), this.opts.headersTimeoutMs ?? 10 * 60_000);
       headersTimer.unref?.();
-      r.once('response', () => clearTimeout(headersTimer));
-      r.once('timeout', () => r.destroy(Object.assign(new Error('silent too long'), { code: 'ETIMEDOUT' })));
-      r.once('error', err => { clearTimeout(headersTimer); reject(err); });
+      // A computer that is asleep answers nothing at all, for minutes: opening the connection has a time of its own.
+      const connectTimer = setTimeout(() => r.destroy(slow('no connection')), this.opts.connectTimeoutMs ?? CONNECT_MS);
+      connectTimer.unref?.();
+      const open = () => { taken = true; clearTimeout(connectTimer); };
+      r.once('socket', socket => {
+        if (!socket.connecting && (r.reusedSocket || u.protocol === 'http:')) return open();
+        socket.once(u.protocol === 'https:' ? 'secureConnect' : 'connect', open);
+      });
+      r.once('response', () => { open(); clearTimeout(headersTimer); });
+      r.once('timeout', () => r.destroy(slow('silent too long')));
+      r.once('error', err => {
+        clearTimeout(headersTimer);
+        clearTimeout(connectTimer);
+        reject(Object.assign(err, { taken, reused: r.reusedSocket }));
+      });
       res.once('close', () => { if (!res.writableFinished) r.destroy(); });
       r.end(body.length ? body : undefined);
     });
   }
+}
+
+/** The beginning of an answer: until it ends or breaks off, its first `event` is whole, `max` bytes came or `ms` passed. The rest can still be piped. */
+function take(up: IncomingMessage, max: number, ms: number, event = false): Promise<{ bytes: Buffer; ended: boolean; broken: boolean }> {
+  return new Promise(resolve => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    const done = (ended: boolean, broken = false) => {
+      clearTimeout(timer);
+      up.pause();
+      up.off('data', data);
+      up.off('end', end);
+      up.off('error', broke);
+      up.off('aborted', broke);
+      // An error after this is the reader's to hear; one that nobody hears must not end the app.
+      up.on('error', () => {});
+      resolve({ bytes: Buffer.concat(chunks), ended, broken });
+    };
+    const data = (c: Buffer) => {
+      chunks.push(c);
+      size += c.length;
+      if (size >= max || (event && /\n\r?\n/.test(Buffer.concat(chunks).toString('latin1')))) done(false);
+    };
+    const end = () => done(true);
+    const broke = () => done(true, true);
+    const timer = setTimeout(() => done(false), ms);
+    timer.unref?.();
+    up.on('data', data);
+    up.once('end', end);
+    up.once('error', broke);
+    up.once('aborted', broke);
+  });
 }
 
 function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
