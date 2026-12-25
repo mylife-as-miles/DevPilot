@@ -117,6 +117,40 @@
   color: var(--text-2);
 }
 
+.gtw-adds {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A ChatGPT plan: signing in, or the words said once after it. */
+.gtw-plan {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 12px;
+}
+
+.gtw-plan-words {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.gtw-plan-words strong {
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+.gtw-plan .btn {
+  flex: none;
+}
+
 /* ── the open gateway ── */
 
 .gtw-detail {

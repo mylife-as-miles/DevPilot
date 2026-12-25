@@ -213,6 +213,8 @@ export class CodexRpc {
     spawned?: (rpc: CodexRpc) => void;
     /** Extra `-c key=value` config overrides for this app-server process. */
     config?: string[];
+    /** `clientInfo.name` (the request originator); a ChatGPT plan's accounts use their registration's name. */
+    clientName?: string;
   }): Promise<CodexRpc> {
     const cmd = resolveCodexCommand(['app-server', ...(opts.config ?? []).flatMap((c) => ['-c', c])], opts.env);
     const folder = opts.folder ?? gateKey('codex', cmd.env.CODEX_HOME || path.join(homedir(), '.codex'));
@@ -252,7 +254,7 @@ export class CodexRpc {
       leave();
     });
     const params: InitializeParams = {
-      clientInfo: { name: 'sable', title: 'Devpilot', version: opts.clientVersion },
+      clientInfo: { name: opts.clientName ?? 'sable', title: 'Devpilot', version: opts.clientVersion },
       capabilities: {
         experimentalApi: !!opts.experimental,
         requestAttestation: false,

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { App } from '../../app';
 import type { ProviderId } from '../../../shared/protocol';
 import {
+  CHATGPT_PLAN,
   GATEWAY_BILLING,
   GATEWAY_KINDS,
   GATEWAY_PRESETS,
@@ -13,6 +14,7 @@ import {
   keyHint,
   keyOrder,
   protocolFor,
+  readModels,
   subscriptionOnlyAllows,
   usableModels,
   type GatewayAuthStyle,
@@ -20,6 +22,7 @@ import {
   type GatewayInfo,
   type GatewayKeyInfo,
   type GatewayKind,
+  type GatewayProbe,
   type GatewayProtocol,
   type GatewayState,
 } from '../../../shared/gateway';
@@ -29,6 +32,7 @@ import { GatewaySecrets, type SecretHost } from './secrets';
 import { GatewayRelay, type RelayTarget } from './relay';
 import { foundProtocols, probeGateway } from './probe';
 import { sourceDriver } from './sources';
+import { CHATGPT_AUTH, ChatGptSignIn, type ChatGptEndpoints } from './chatgpt';
 
 export { GatewaySecrets, type SecretHost } from './secrets';
 
@@ -55,6 +59,8 @@ interface KeyRun {
 }
 
 const MAX_GATEWAYS = 32;
+/** A ChatGPT plan's usage limit is said once in this long. */
+const LIMIT_SAY_MS = 30 * 60_000;
 const MAX_KEYS = 16;
 const COOL_MS = 60_000;
 
@@ -68,6 +74,11 @@ export class GatewayService {
   private readonly runs = new Map<string, KeyRun>();
   private readonly probing = new Map<string, Promise<GatewayInfo>>();
   private emitTimer?: NodeJS.Timeout;
+  /** Sign in with ChatGPT for ChatGPT plan gateways (`chatgpt.ts`). */
+  readonly chatgpt: ChatGptSignIn;
+  private readonly limitSaid = new Map<string, number>();
+  /** Each ChatGPT plan's sign-in as its accounts last heard it. */
+  private readonly signIns = new Map<string, string>();
 
   constructor(
     private readonly dir: string,
@@ -78,18 +89,30 @@ export class GatewayService {
       log(...args: unknown[]): void;
       secretHost?: SecretHost;
       fetch?: typeof fetch;
+      /** A ChatGPT plan was signed in to or out of (also by OpenAI, at a refresh): its accounts are read again. */
+      signInChanged?(gatewayId: string): void;
+      /** Tests: OpenAI's sign-in endpoints stood in for. */
+      chatgptEndpoints?: Partial<ChatGptEndpoints>;
     },
   ) {
     this.file = path.join(dir, 'gateways', 'gateways.json');
     this.secrets = new GatewaySecrets(dir, opts.secretHost);
     this.relay = new GatewayRelay({ resolve: id => this.target(id) });
+    this.chatgpt = new ChatGptSignIn(dir, this.secrets, { fetch: opts.fetch, endpoints: opts.chatgptEndpoints, changed: id => this.signInChanged(id), log: opts.log });
     this.gateways = this.read();
-    this.secrets.prune(new Set(this.gateways.flatMap(g => g.keys.map(k => k.id))));
+    for (const g of this.gateways) {
+      if (g.source.kind !== 'chatgpt') continue;
+      const { state, email, noPlan } = this.chatgpt.account(g.id);
+      this.signIns.set(g.id, `${state}|${email ?? ''}|${noPlan ? 1 : 0}`);
+    }
+    this.secrets.prune(new Set(this.gateways.flatMap(g => [...g.keys.map(k => k.id), ...(g.source.kind === 'chatgpt' ? [ChatGptSignIn.recordId(g.id)] : [])])));
     if (this.gateways.length) void this.relay.start().catch(err => this.opts.log('[gateway] relay could not start:', (err as Error).message));
   }
 
   setSecretHost(host: SecretHost | undefined) {
     this.secrets.setHost(host);
+    // A ChatGPT plan's tokens can be read from now on (the shell brings its store after the bridge started).
+    for (const g of this.gateways) if (g.source.kind === 'chatgpt') this.signInChanged(g.id);
     this.emitSoon();
   }
 
@@ -110,6 +133,7 @@ export class GatewayService {
     const now = Date.now();
     return {
       ...g,
+      ...(g.source.kind === 'chatgpt' ? { chatgpt: { ...this.chatgpt.view(g.id), ...(g.chatgpt?.welcomed ? { welcomed: true } : {}) } } : {}),
       keys: g.keys.map(k => {
         const run = this.runs.get(k.id);
         const cooling = run?.coolUntil && run.coolUntil > now ? { state: 'cooling' as const, until: run.coolUntil } : {};
@@ -166,6 +190,9 @@ export class GatewayService {
       if (this.gateways.some(g => g !== gw && g.name.toLowerCase() === name.toLowerCase())) throw new Error(`Another gateway is named ${name}.`);
       gw.name = name;
     }
+    if (gw.source.kind === 'chatgpt' && (typeof patch.url === 'string' || patch.protocols !== undefined || patch.authStyle !== undefined || patch.billing !== undefined)) {
+      throw new Error('A ChatGPT plan is always OpenAI\'s Responses API on your plan.');
+    }
     if (typeof patch.url === 'string') {
       const address = gatewayAddress(patch.url);
       if (!address.ok) throw new Error(address.error);
@@ -208,6 +235,7 @@ export class GatewayService {
       this.runs.delete(k.id);
     }
     this.relay.forget(id);
+    if (gw.source.kind === 'chatgpt') void this.chatgpt.forget(id);
     this.gateways = this.gateways.filter(g => g !== gw);
     this.save();
     if (!this.gateways.length) void this.relay.close();
@@ -259,7 +287,7 @@ export class GatewayService {
       const gw = this.need(id);
       const root = await sourceDriver(gw.source).ensure(gw);
       const key = this.usableKeys(gw)[0];
-      const probe = await probeGateway({ root, kind: gw.kind, authStyle: gw.authStyle, key: key?.secret, fetch: this.opts.fetch });
+      const probe = gw.source.kind === 'chatgpt' ? await this.probeChatGpt(gw.id, this.chatgpt.api) : await probeGateway({ root, kind: gw.kind, authStyle: gw.authStyle, key: key?.secret, fetch: this.opts.fetch });
       const now = this.get(id);
       if (!now) throw new Error('This gateway was removed.');
       now.probe = probe;
@@ -275,6 +303,81 @@ export class GatewayService {
     return run;
   }
 
+  /** A ChatGPT plan: OpenAI's Responses API is known; its models come from `/v1/models` with the plan's token. */
+  private async probeChatGpt(id: string, root: string): Promise<GatewayProbe> {
+    const t0 = Date.now();
+    const token = await this.chatgpt.token(id);
+    const base: GatewayProbe = { at: Date.now(), reached: true, protocols: { responses: 'yes' }, models: [], modelsAnswer: 'unknown' };
+    if (!token) return { ...base, problem: 'Sign in with ChatGPT first.' };
+    try {
+      const res = await (this.opts.fetch ?? fetch)(`${root}/v1/models`, { headers: { authorization: `Bearer ${token}`, accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
+      if (res.status === 401 || res.status === 403) return { ...base, modelsAnswer: 'auth', problem: 'OpenAI refused the ChatGPT sign-in. Sign in with ChatGPT again.', ms: Date.now() - t0 };
+      if (!res.ok) return { ...base, problem: `OpenAI answered ${res.status} for the plan's models.`, ms: Date.now() - t0 };
+      const models = readModels(await res.json());
+      return { ...base, models, modelsAnswer: models.length ? 'yes' : 'no', ...(models.length ? {} : { problem: 'Your plan lists no models for Devpilot.' }), ms: Date.now() - t0 };
+    } catch (err) {
+      return { ...base, reached: false, problem: `Devpilot could not reach OpenAI: ${(err as Error).message}.`, ms: Date.now() - t0 };
+    }
+  }
+
+  /**
+   * Sign in with ChatGPT: a new ChatGPT plan gateway (or the one named, to sign in again), and the
+   * address of OpenAI's sign-in page to open. Its models are read once the sign-in ends.
+   */
+  async signInChatGpt(id: string | undefined, done?: (gw: GatewayInfo) => void): Promise<{ gateway: GatewayInfo; url: string }> {
+    let gw = id ? this.need(id) : undefined;
+    if (gw && gw.source.kind !== 'chatgpt') throw new Error('That gateway is not a ChatGPT plan.');
+    if (!gw) {
+      if (this.gateways.length >= MAX_GATEWAYS) throw new Error(`Devpilot keeps at most ${MAX_GATEWAYS} gateways.`);
+      const preset = GATEWAY_PRESETS.chatgpt;
+      const taken = new Set(this.gateways.map(g => g.name.toLowerCase()));
+      let name = preset.name;
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${preset.name} ${n}`;
+      gw = {
+        id: randomUUID().replace(/-/g, '').slice(0, 10),
+        name,
+        kind: 'chatgpt',
+        url: CHATGPT_PLAN.root,
+        source: { kind: 'chatgpt' },
+        billing: 'subscription',
+        authStyle: 'bearer',
+        protocols: ['responses'],
+        protocolsChosen: true,
+        keys: [],
+        scope: 'public',
+        createdAt: Date.now(),
+      };
+      this.gateways.push(gw);
+      this.save();
+    }
+    await this.relay.start();
+    const gatewayId = gw.id;
+    const { url, done: ended } = await this.chatgpt.begin(gatewayId);
+    void ended.then(async outcome => {
+      if (outcome.state !== 'in' || !this.get(gatewayId)) return;
+      const info = await this.probe(gatewayId).catch(() => this.get(gatewayId));
+      if (info) done?.(info);
+    });
+    return { gateway: this.view(gw), url };
+  }
+
+  private signInChanged(id: string) {
+    this.emitSoon(0);
+    const { state, email, noPlan } = this.chatgpt.account(id);
+    const now = `${state}|${email ?? ''}|${noPlan ? 1 : 0}`;
+    const before = this.signIns.get(id) ?? 'out||0';
+    this.signIns.set(id, now);
+    if (now !== before) this.opts.signInChanged?.(id);
+  }
+
+  /** "You're using your ChatGPT plan" was read: not shown again for this gateway. */
+  welcomeChatGpt(id: string): GatewayInfo {
+    const gw = this.need(id);
+    gw.chatgpt = { state: 'out', welcomed: true };
+    this.save();
+    return this.view(gw);
+  }
+
   // ── what agents get ──
 
   /**
@@ -284,7 +387,10 @@ export class GatewayService {
   link(gatewayId: string): GatewayLink {
     return {
       id: gatewayId,
-      info: () => this.get(gatewayId),
+      info: () => {
+        const gw = this.get(gatewayId);
+        return gw?.source.kind === 'chatgpt' ? { ...gw, chatgpt: this.chatgpt.account(gw.id) } : gw;
+      },
       ready: () => this.relay.start().then(() => undefined),
       launch: (agent: ProviderId) => this.launch(gatewayId, agent),
     };
@@ -308,6 +414,7 @@ export class GatewayService {
       token: this.relay.token(gw.id),
       models,
       ...(helperModel(gw) ? { helper: helperModel(gw) } : {}),
+      ...(gw.source.kind === 'chatgpt' ? { client: CHATGPT_AUTH.agentName } : {}),
     };
   }
 
@@ -336,6 +443,7 @@ export class GatewayService {
 
   async dispose() {
     clearTimeout(this.emitTimer);
+    this.chatgpt.dispose();
     await this.relay.close();
   }
 
@@ -359,6 +467,7 @@ export class GatewayService {
   private target(gatewayId: string): RelayTarget | undefined {
     const gw = this.get(gatewayId);
     if (!gw) return undefined;
+    if (gw.source.kind === 'chatgpt') return this.chatgptTarget(gw);
     return {
       root: gw.url,
       authStyle: gw.authStyle,
@@ -390,6 +499,35 @@ export class GatewayService {
     };
   }
 
+  /** A ChatGPT plan: the plan's access token on every request, renewed once when OpenAI refuses it; `store: false` as OpenAI asks. */
+  private chatgptTarget(gw: GatewayInfo): RelayTarget {
+    return {
+      root: this.chatgpt.api,
+      authStyle: 'bearer',
+      keys: async () => {
+        const token = this.chatgpt.usable(gw.id) ? await this.chatgpt.token(gw.id) : undefined;
+        return token ? [{ id: 'chatgpt', secret: token }] : [];
+      },
+      renew: async () => !!(await this.chatgpt.token(gw.id, true)),
+      body: (p, json) => (p === '/v1/responses' && json.store !== false ? { ...json, store: false } : undefined),
+      models: () => {
+        const offered = usableModels(gw);
+        return offered.length ? new Set(offered.map(m => m.id)) : undefined;
+      },
+      used: () => this.emitSoon(),
+      status: status => {
+        if (status !== 429) return;
+        const at = this.limitSaid.get(gw.id) ?? 0;
+        if (Date.now() - at < LIMIT_SAY_MS) return;
+        this.limitSaid.set(gw.id, Date.now());
+        // OpenAI's own words decide nothing here: it may be the plan's limit or the cap set for Devpilot.
+        this.opts.toast?.('error', `${gw.name} reached a usage limit. See or change it at chatgpt.com/settings/usage.`);
+      },
+      served: (asked, served) => this.opts.toast?.('info', `${gw.name} answered a request for ${asked} with ${served}. Devpilot did not change the model; OpenAI did.`),
+      unreachable: () => this.emitSoon(),
+    };
+  }
+
   private newKey(secret: string, label: string): GatewayKeyInfo {
     const id = `k${randomUUID().replace(/-/g, '').slice(0, 12)}`;
     this.secrets.put(id, secret);
@@ -409,7 +547,8 @@ export class GatewayService {
       if (json?.v !== 1 || !Array.isArray(json.gateways)) return [];
       return json.gateways.filter(g => g && typeof g.id === 'string' && typeof g.url === 'string' && gatewayAddress(g.url).ok).map(g => ({
         ...g,
-        source: g.source?.kind === 'external' ? g.source : { kind: 'external' as const },
+        source: g.source?.kind === 'chatgpt' ? { kind: 'chatgpt' as const } : { kind: 'external' as const },
+        ...(g.chatgpt?.welcomed ? { chatgpt: { state: 'out' as const, welcomed: true } } : { chatgpt: undefined }),
         keys: Array.isArray(g.keys) ? g.keys.filter(k => k && typeof k.id === 'string') : [],
         protocols: Array.isArray(g.protocols) ? GATEWAY_PROTOCOLS.filter(p => g.protocols.includes(p)) : [],
       }));
@@ -421,7 +560,7 @@ export class GatewayService {
 
   private save() {
     mkdirSync(path.dirname(this.file), { recursive: true });
-    const body: GatewayFile = { v: 1, gateways: this.gateways.map(g => ({ ...g, keys: g.keys.map(({ lastUsedAt: _l, until: _u, ...k }) => ({ ...k, ...(k.state === 'cooling' ? { state: 'ok' as const } : {}) })) })) };
+    const body: GatewayFile = { v: 1, gateways: this.gateways.map(g => ({ ...g, ...(g.chatgpt ? { chatgpt: { state: 'out' as const, ...(g.chatgpt.welcomed ? { welcomed: true } : {}) } } : {}), keys: g.keys.map(({ lastUsedAt: _l, until: _u, ...k }) => ({ ...k, ...(k.state === 'cooling' ? { state: 'ok' as const } : {}) })) })) };
     writeDurableSync(this.file, JSON.stringify(body, null, 1), { mode: 0o600 });
     this.emitSoon(0);
   }
@@ -447,6 +586,7 @@ export function gatewaysOf(app: App): GatewayService {
       emit: state => app.emit({ type: 'gateway.updated', state }),
       toast: (level, text) => app.emit({ type: 'toast', level, text }),
       subscriptionOnly: () => !!app.store.state.settings.subscriptionOnly,
+      signInChanged: id => app.gatewayChanged(id),
       log: (...args) => app.log(...args),
     });
     services.set(app, s);
@@ -487,6 +627,16 @@ export function registerGateway(app: App) {
     app.gatewayChanged(info.id);
     return info;
   });
+  app.register('gateway.chatgptSignIn', ({ id }) => gw().signInChatGpt(typeof id === 'string' && id ? id : undefined, info => app.gatewayChanged(info.id)));
+  app.register('gateway.chatgptCancel', ({ id }) => {
+    gw().chatgpt.cancel(str(id, 'id'));
+    return gw().state();
+  });
+  app.register('gateway.chatgptSignOut', async ({ id }) => {
+    await gw().chatgpt.signOut(str(id, 'id'));
+    return gw().state();
+  });
+  app.register('gateway.chatgptWelcome', ({ id }) => gw().welcomeChatGpt(str(id, 'id')));
   app.register('gateway.addKey', ({ id, secret, label, authorized }) => gw().addKey(str(id, 'id'), { secret, label, authorized }));
   app.register('gateway.updateKey', ({ id, keyId, patch }) => gw().updateKey(str(id, 'id'), str(keyId, 'key'), patch && typeof patch === 'object' ? patch : {}));
   app.register('gateway.removeKey', ({ id, keyId }) => gw().removeKey(str(id, 'id'), str(keyId, 'key')));

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } fro
 import { DropdownMenu as RM } from 'radix-ui';
 import type { AccountInfo, LimitsReport, ProviderId, ProviderInfo, RateLimit } from '@shared/protocol';
 import { ProviderMark, PROVIDER_NAME } from '@/art/Logo';
-import { isApiKey, planText, windowLevel } from '@/features/usage/format';
+import { isApiKey, planText, unmeteredWord, windowLevel } from '@/features/usage/format';
 import { poolTotals, poolUsedPercent, poolWeeksText, type PoolInput, type PoolTotal } from '@/features/usage/plans';
 import { roomRow, type RoomInput, type RoomRow } from '@/features/usage/room';
 import { accountUsed, usedPercent, usedText } from '@/features/usage/words';
@@ -279,7 +279,7 @@ function ManyRow({ row, now, act, inUse, single, onPeek, onSelect }: { row: Room
       <span className="acs-name truncate">{single ? PROVIDER_NAME[provider] : row.input.name}</span>
       {account.auth.loggedIn ? (
         <span className="acs-tail">
-          <Figures provider={provider} accountId={account.id} model={model} now={now} unmetered={row.input.unmetered} />
+          <Figures provider={provider} accountId={account.id} model={model} now={now} unmetered={row.input.unmetered} word={unmeteredWord(account.auth)} />
           {act && <span className="acs-act">{act.words}</span>}
         </span>
       ) : (

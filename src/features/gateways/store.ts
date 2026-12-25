@@ -106,6 +106,44 @@ export async function removeGatewayKey(id: string, keyId: string): Promise<void>
   }
 }
 
+/** Opens a page in the person's own browser (the shell hands new windows to it). */
+export const openOutside = (url: string) => void window.open(url, '_blank', 'noopener,noreferrer');
+
+/** Sign in with ChatGPT: a new ChatGPT plan, or the one named again; OpenAI's page opens in the browser and `gateway.updated` brings the rest. */
+export async function signInChatGpt(id?: string): Promise<void> {
+  try {
+    const { gateway, url } = await bridge.call('gateway.chatgptSignIn', id ? { id } : {});
+    put(gateway);
+    openOutside(url);
+  } catch (err) {
+    fail(err);
+  }
+}
+
+export async function cancelChatGpt(id: string): Promise<void> {
+  try {
+    set(await bridge.call('gateway.chatgptCancel', { id }));
+  } catch (err) {
+    fail(err);
+  }
+}
+
+export async function signOutChatGpt(id: string): Promise<void> {
+  try {
+    set(await bridge.call('gateway.chatgptSignOut', { id }));
+  } catch (err) {
+    fail(err);
+  }
+}
+
+export async function welcomeChatGpt(id: string): Promise<void> {
+  try {
+    put(await bridge.call('gateway.chatgptWelcome', { id }));
+  } catch (err) {
+    fail(err);
+  }
+}
+
 /** A gateway account for an agent: shows up with the agent's other accounts. */
 export async function addGatewayAccount(provider: 'claude' | 'codex', gatewayId: string): Promise<boolean> {
   try {

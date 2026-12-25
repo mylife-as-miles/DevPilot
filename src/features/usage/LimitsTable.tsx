@@ -10,7 +10,7 @@ import { planBeside } from '@/features/connect/plan';
 import { useAccountOrder } from '@/features/accounts/order';
 import { atLimitLine } from './at-limit';
 import { modelWeekColumns, tableCells, type Cell } from './columns';
-import { duration, exactTime, isApiKey, paceText, windowLevel } from './format';
+import { duration, exactTime, isApiKey, paceText, unmeteredWord, windowLevel } from './format';
 import { AccountLimits, type AccountRef } from './Limits';
 import { planMix, planShort, poolTotals, poolWeeksText, type PoolPart } from './plans';
 import { useRoomInputs } from './Overview';
@@ -153,7 +153,7 @@ const AccountRow = memo(function AccountRow({ refs, multi, models, pending, open
     }
     return undefined;
   }, [limits, report, now]);
-  const word = !info?.installed ? 'Not installed' : !account.auth.loggedIn ? (account.auth.checking ? 'Checking sign-in' : 'Not signed in') : unmetered ? 'No plan limits' : !read ? (pending ? 'Reading' : 'No figures yet') : undefined;
+  const word = !info?.installed ? 'Not installed' : !account.auth.loggedIn ? (account.auth.checking ? 'Checking sign-in' : 'Not signed in') : unmetered ? unmeteredWord(account.auth) : !read ? (pending ? 'Reading' : 'No figures yet') : undefined;
   return (
     <div className="ulx-item" role="listitem" data-open={open || undefined} data-off={!on || undefined}>
       <button type="button" className="ulx-row ulx-account" aria-expanded={open} aria-label={`${PROVIDER_NAME[provider]}, ${name}${plan ? `, ${plan}` : ''}${word ? `, ${word.toLowerCase()}` : ''}${age ? `, read ${age} ago` : ''}`} onClick={onToggle}>

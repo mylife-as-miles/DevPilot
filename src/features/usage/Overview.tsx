@@ -7,7 +7,7 @@ import { useNow } from '@/lib/useNow';
 import { accountName } from '@/state/hooks';
 import { accountKey, useStore } from '@/state/store';
 import { Segmented, Tip } from '@/ui';
-import { duration, exactTime, isApiKey, isScopedWindow } from './format';
+import { duration, exactTime, isApiKey, isScopedWindow, unmeteredWord } from './format';
 import { AccountLimits, type AccountRef } from './Limits';
 import { planBeside } from '@/features/connect/plan';
 import { planMix, planShort, poolTotals, poolWeeksText, poolWeeksUsed, units, type PoolInput, type PoolPart, type PoolTotal } from './plans';
@@ -165,7 +165,7 @@ const OverviewRow = memo(function OverviewRow({ row, now, best, open, pending, o
             {week ? <Cell limit={week} now={now} /> : <span />}
           </>
         ) : (
-          <span className="ulo-none">{input.unmetered ? 'No plan limits' : pending ? 'Reading' : 'No figures yet'}</span>
+          <span className="ulo-none">{input.unmetered ? unmeteredWord(input.auth) : pending ? 'Reading' : 'No figures yet'}</span>
         )}
         <span className="ulo-reset num" title={resetsAt ? exactTime(resetsAt) : undefined}>
           {resetsAt ? duration(resetsAt - now) : ''}

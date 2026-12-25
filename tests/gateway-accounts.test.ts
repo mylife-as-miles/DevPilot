@@ -92,6 +92,7 @@ describe('what each agent is started with', () => {
       'model_providers.devpilot_gateway.env_key="DEVPILOT_GATEWAY_TOKEN"',
       'model_providers.devpilot_gateway.wire_api="responses"',
       'model_providers.devpilot_gateway.requires_openai_auth=false',
+      'model_providers.devpilot_gateway.supports_websockets=false',
     ]);
     expect(env).toEqual({ DEVPILOT_GATEWAY_TOKEN: 'dpg_relaytoken' });
   });

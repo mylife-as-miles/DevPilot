@@ -46,7 +46,8 @@ export const BILLING_NAMES: Record<GatewayBilling, string> = {
   unknown: 'Not sure',
 };
 
-export type GatewayKind = 'cliproxyapi' | 'litellm' | 'openrouter' | 'ollama' | 'lmstudio' | 'custom';
+export type GatewayKind = 'cliproxyapi' | 'litellm' | 'openrouter' | 'ollama' | 'lmstudio' | 'custom' | 'chatgpt';
+/** The kinds added by their address (a ChatGPT plan is added by signing in: `CHATGPT_PLAN`). */
 export const GATEWAY_KINDS: readonly GatewayKind[] = ['cliproxyapi', 'litellm', 'openrouter', 'ollama', 'lmstudio', 'custom'];
 
 /** How the gateway reads its key: `Authorization: Bearer`, Anthropic's `x-api-key`, or none at all. */
@@ -71,14 +72,38 @@ export const GATEWAY_PRESETS: Record<GatewayKind, GatewayPreset> = {
   ollama: { kind: 'ollama', name: 'Ollama', url: 'http://127.0.0.1:11434', authStyle: 'none', billing: 'local', needsKey: false },
   lmstudio: { kind: 'lmstudio', name: 'LM Studio', url: 'http://127.0.0.1:1234', authStyle: 'none', billing: 'local', needsKey: false },
   custom: { kind: 'custom', name: 'Custom gateway', url: '', authStyle: 'bearer', billing: 'unknown', needsKey: false },
+  chatgpt: { kind: 'chatgpt', name: 'ChatGPT plan', url: 'https://api.openai.com', authStyle: 'bearer', billing: 'subscription', needsKey: false },
 };
+
+/**
+ * A ChatGPT plan: OpenAI's "Sign in with ChatGPT" for open-source, locally run apps
+ * (`server/services/gateway/chatgpt.ts`). The person's plan pays; OpenAI's Responses API at
+ * api.openai.com serves; only Codex runs on it. `usage` is where the person sets the app's weekly cap.
+ */
+export const CHATGPT_PLAN = {
+  root: 'https://api.openai.com',
+  usage: 'https://chatgpt.com/settings/usage',
+} as const;
+
+/** What the window is shown of a ChatGPT plan's sign-in (never a token). */
+export interface GatewayChatGpt {
+  state: 'in' | 'out' | 'signing-in';
+  email?: string;
+  /** Signed in, but plan usage was not granted. */
+  noPlan?: boolean;
+  problem?: string;
+  /** The sign-in page, while signing in. */
+  url?: string;
+  /** "You're using your ChatGPT plan" was acknowledged. */
+  welcomed?: boolean;
+}
 
 /**
  * Where the gateway comes from. `external`: one the person runs or uses (the only kind so far).
  * The second kind, `managed` (Devpilot starts and stops a CLIProxyAPI binary the person installed, on
  * 127.0.0.1), plugs in beside it: see `server/services/gateway/sources.ts`.
  */
-export type GatewaySource = { kind: 'external' };
+export type GatewaySource = { kind: 'external' } | { kind: 'chatgpt' };
 
 /** Where the gateway's host lies, which decides what plain http may carry. */
 export type GatewayScope = 'loopback' | 'tailnet' | 'lan' | 'public';
@@ -150,6 +175,8 @@ export interface GatewayInfo {
   plainOk?: boolean;
   scope: GatewayScope;
   probe?: GatewayProbe;
+  /** A ChatGPT plan's sign-in (source `chatgpt`). */
+  chatgpt?: GatewayChatGpt;
   createdAt: number;
 }
 
@@ -171,7 +198,9 @@ export const AGENT_PROTOCOLS: Partial<Record<ProviderId, readonly GatewayProtoco
 export const GATEWAY_ACCOUNT_AGENTS: readonly ProviderId[] = ['claude', 'codex'];
 
 /** The protocol `agent` uses with `gw`, or none: the agent cannot use this gateway. */
-export function protocolFor(gw: Pick<GatewayInfo, 'protocols'>, agent: ProviderId): GatewayProtocol | undefined {
+export function protocolFor(gw: Pick<GatewayInfo, 'protocols'> & { source?: GatewaySource }, agent: ProviderId): GatewayProtocol | undefined {
+  // A ChatGPT plan serves Codex only (OpenCode signs in to ChatGPT by itself).
+  if (gw.source?.kind === 'chatgpt' && agent !== 'codex') return undefined;
   return AGENT_PROTOCOLS[agent]?.find(p => gw.protocols.includes(p));
 }
 
@@ -330,7 +359,9 @@ export function readModels(json: unknown): GatewayModel[] {
   for (const raw of rows.slice(0, 2000)) {
     if (!raw || typeof raw !== 'object') continue;
     const r = raw as Record<string, unknown>;
-    const id = str(r.id) ?? str(r.model) ?? str(r.name);
+    // A ChatGPT plan's catalog lists models by `slug`; only those it shows (`visibility: list`) are offered.
+    if (typeof r.visibility === 'string' && r.visibility !== 'list') continue;
+    const id = str(r.id) ?? str(r.slug) ?? str(r.model) ?? str(r.name);
     if (!id || out.has(id)) continue;
     const m: GatewayModel = { id, kind: kindFromId(id) };
     const name = str(r.display_name) ?? (r.id !== undefined ? str(r.name) : undefined);
@@ -355,6 +386,7 @@ export function readModels(json: unknown): GatewayModel[] {
       if (caps.includes('thinking') || caps.includes('reasoning')) m.reasoning = true;
       if (caps.includes('embedding')) m.kind = 'embedding';
     }
+    if (Array.isArray(r.supported_reasoning_levels) && r.supported_reasoning_levels.length) m.reasoning = true;
     const top = r.top_provider && typeof r.top_provider === 'object' ? (r.top_provider as Record<string, unknown>) : undefined;
     const context = num(r.context_length) ?? num(r.max_context_length) ?? num(r.context_window) ?? num(top?.context_length);
     if (context) m.context = context;

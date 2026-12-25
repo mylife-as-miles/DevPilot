@@ -35,8 +35,14 @@ export interface RelayTarget {
   /** The gateway's root, every path under `<root>/v1/`. */
   root: string;
   authStyle: GatewayAuthStyle;
-  /** The keys in the order to try them (empty: the gateway takes requests without a key). */
-  keys(): RelayKey[];
+  /** The keys in the order to try them (empty: the gateway takes requests without a key); a signed-in source's token may need a refresh first. */
+  keys(): RelayKey[] | Promise<RelayKey[]>;
+  /** A signed-in source (a ChatGPT plan): its token was refused, so get a new one; true when there is one to try once more. */
+  renew?(keyId: string): Promise<boolean>;
+  /** The request body as the target must have it (a ChatGPT plan: `store: false` on Responses), or undefined to send it as is. */
+  body?(path: string, json: Record<string, unknown>): Record<string, unknown> | undefined;
+  /** What the target answered, for a source that tells the person (a ChatGPT plan's usage limit). */
+  status?(status: number): void;
   /** The model ids the person enabled; absent: no check. */
   models(): ReadonlySet<string> | undefined;
   /** What happened with a key: `ok` used, `refused` 401 or 403, `cooling` 429 (for `retryAfterMs`). */
@@ -189,10 +195,13 @@ export class GatewayRelay {
       const body = method === 'POST' ? await readBody(req) : Buffer.alloc(0);
       if (body === undefined) return relayError(res, 413, 'The request is too large for the gateway relay.');
       let asked: string | undefined;
+      let send = body;
       if (method === 'POST') {
         try {
-          const json = JSON.parse(body.toString('utf8')) as { model?: unknown };
+          const json = JSON.parse(body.toString('utf8')) as Record<string, unknown>;
           if (typeof json?.model === 'string') asked = json.model;
+          const rewritten = json && typeof json === 'object' ? target.body?.(rest, json) : undefined;
+          if (rewritten) send = Buffer.from(JSON.stringify(rewritten));
         } catch {
           return relayError(res, 400, 'The request body is not JSON.');
         }
@@ -201,18 +210,19 @@ export class GatewayRelay {
           return relayError(res, 400, `The model ${asked} is not enabled for this gateway in Devpilot. Choose one of its models in the model menu, or enable it in Settings › Gateways.`);
         }
       }
-      await this.forward(req, res, target, rest + url.search, body, asked);
+      await this.forward(req, res, target, rest + url.search, send, asked);
     } catch (err) {
       relayError(res, 500, `The gateway relay failed: ${(err as Error).message}`, 'api_error');
     }
   }
 
   private async forward(req: IncomingMessage, res: ServerResponse, target: RelayTarget, rest: string, body: Buffer, asked: string | undefined) {
-    const keys = target.authStyle === 'none' ? [] : target.keys();
+    const keys = target.authStyle === 'none' ? [] : await target.keys();
     if (target.authStyle !== 'none' && !keys.length) {
-      return relayError(res, 401, 'This gateway has no key Devpilot may use right now: add one in Settings › Gateways, or wait for a key that was rate limited.', 'authentication_error');
+      return relayError(res, 401, target.renew ? 'This gateway is signed out: sign in again in Settings › Gateways.' : 'This gateway has no key Devpilot may use right now: add one in Settings › Gateways, or wait for a key that was rate limited.', 'authentication_error');
     }
     const attempts: (RelayKey | undefined)[] = keys.length ? keys : [undefined];
+    let renewed = false;
     const headers: Record<string, string | string[]> = {};
     for (const [k, v] of Object.entries(req.headers)) if (v !== undefined && !DROP_IN.has(k.toLowerCase())) headers[k] = v;
     headers['accept-encoding'] = 'identity';
@@ -236,6 +246,21 @@ export class GatewayRelay {
         return relayError(res, 502, `Devpilot could not reach the gateway (${reason}). Is it running?`, 'api_error');
       }
       const status = upstream.statusCode ?? 502;
+      // A signed-in source's token was refused: one new token, the same request once more.
+      if (key && status === 401 && target.renew && !renewed) {
+        renewed = true;
+        upstream.resume();
+        if (await target.renew(key.id)) {
+          const fresh = (await target.keys())[0];
+          if (fresh && !aborted) {
+            attempts.splice(i, attempts.length - i, fresh);
+            i--;
+            continue;
+          }
+        }
+        return relayError(res, 401, 'The sign-in of this gateway was refused: sign in again in Settings › Gateways.', 'authentication_error');
+      }
+      target.status?.(status);
       if (key && (status === 401 || status === 403 || status === 429) && !last) {
         const retry = Number(upstream.headers['retry-after']);
         target.used(key.id, status === 429 ? 'cooling' : 'refused', status === 429 && Number.isFinite(retry) ? retry * 1000 : undefined);

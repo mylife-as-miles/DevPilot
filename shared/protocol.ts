@@ -47,6 +47,8 @@ export interface AuthState {
    */
   planFamily?: boolean;
   org?: string;
+  /** A plan whose limits Devpilot cannot read and that shows them on its own page (a ChatGPT plan gateway: chatgpt.com/settings/usage). */
+  usageAt?: string;
 }
 
 export interface ProviderInfo {
@@ -97,7 +99,7 @@ export interface AccountInfo {
   /** This account's own terminal command for the agent's reset dialog (`ProviderInfo.limitReset` via `terminal`). */
   resetCommand?: string;
   /** A gateway account (`shared/gateway.ts`): its agent's requests go to this gateway, which bills as stated. */
-  gateway?: { id: string; name: string; billing: GatewayBilling };
+  gateway?: { id: string; name: string; billing: GatewayBilling; kind?: GatewayKind };
 }
 
 /** A config folder under the home folder that looks like an agent's own, offered by "Use an existing folder". */
@@ -2932,6 +2934,13 @@ export interface RpcMethods {
   'gateway.addKey': { params: { id: string; secret: string; label?: string; authorized: boolean }; result: GatewayInfo };
   'gateway.updateKey': { params: { id: string; keyId: string; patch: { label?: string; enabled?: boolean; authorized?: boolean; secret?: string } }; result: GatewayInfo };
   'gateway.removeKey': { params: { id: string; keyId: string }; result: GatewayInfo };
+  /** Sign in with ChatGPT (OpenAI's open-source flow): a new ChatGPT plan gateway, or `id` to sign in again; `url` is the sign-in page to open. */
+  'gateway.chatgptSignIn': { params: { id?: string }; result: { gateway: GatewayInfo; url: string } };
+  'gateway.chatgptCancel': { params: { id: string }; result: GatewayState };
+  /** Revokes the plan's refresh token at OpenAI and forgets the tokens; the gateway stays. */
+  'gateway.chatgptSignOut': { params: { id: string }; result: GatewayState };
+  /** "You're using your ChatGPT plan" was read. */
+  'gateway.chatgptWelcome': { params: { id: string }; result: GatewayInfo };
   /** Folders under the home folder that look like this agent's config and are not an account yet. */
   'account.folders': { params: { provider: ProviderId }; result: AccountFolder[] };
   /**

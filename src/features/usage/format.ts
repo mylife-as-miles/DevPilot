@@ -80,6 +80,11 @@ export function isApiKey(auth: AuthState | undefined): boolean {
   return planLabel(auth) === 'API key' || planLabel(auth) === 'Gateway';
 }
 
+/** What stands where an unmetered account's figures would: a ChatGPT plan has limits, Devpilot only cannot read them. */
+export function unmeteredWord(auth: AuthState | undefined): string {
+  return auth?.usageAt ? 'Limits in ChatGPT' : 'No plan limits';
+}
+
 /** Limits older than this read as "as of 14:02". */
 export const STALE_MS = 15 * 60_000;
 

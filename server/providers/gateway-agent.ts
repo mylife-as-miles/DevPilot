@@ -1,4 +1,4 @@
-import { GATEWAY_METHOD, modelLabel, type GatewayInfo, type GatewayModel } from '../../shared/gateway';
+import { CHATGPT_PLAN, GATEWAY_METHOD, modelLabel, type GatewayInfo, type GatewayModel } from '../../shared/gateway';
 import type { AuthState, ModelInfo } from '../../shared/protocol';
 import type { GatewayLaunch } from './types';
 
@@ -74,6 +74,8 @@ export function codexGatewayConfig(launch: GatewayLaunch): { config: string[]; e
       `${p}.env_key=${toml(CODEX_TOKEN_VAR)}`,
       `${p}.wire_api=${toml('responses')}`,
       `${p}.requires_openai_auth=false`,
+      // The relay speaks HTTP and server-sent events only (and OpenAI's ChatGPT plan asks for HTTP too).
+      `${p}.supports_websockets=false`,
     ],
     env: { [CODEX_TOKEN_VAR]: launch.token },
   };
@@ -102,6 +104,12 @@ export function gatewayModels(models: readonly GatewayModel[], group?: string): 
 export function gatewayAuth(gw: GatewayInfo | undefined): { auth: AuthState; problem?: string } {
   if (!gw) return { auth: { loggedIn: false, method: GATEWAY_METHOD }, problem: 'The gateway of this account was removed in Settings › Gateways.' };
   const auth: AuthState = { loggedIn: true, method: GATEWAY_METHOD, plan: gw.name };
+  if (gw.source?.kind === 'chatgpt') {
+    const c = gw.chatgpt;
+    if (c?.state !== 'in') return { auth: { loggedIn: false, method: GATEWAY_METHOD, plan: gw.name }, problem: c?.problem ?? 'Sign in with ChatGPT in Settings › Gateways.' };
+    if (c.noPlan) return { auth: { loggedIn: false, method: GATEWAY_METHOD, plan: gw.name }, problem: 'ChatGPT did not allow plan usage for Devpilot. Sign in with ChatGPT again and allow it.' };
+    return { auth: { ...auth, usageAt: CHATGPT_PLAN.usage, ...(c.email ? { email: c.email } : {}) } };
+  }
   const p = gw.probe;
   if (!p) return { auth, problem: 'Not checked yet: check it in Settings › Gateways.' };
   if (!p.reached) return { auth, problem: p.problem ?? 'The gateway could not be reached.' };

@@ -1197,7 +1197,7 @@ export class App {
   /** What an account row says of its gateway (a removed one keeps the id, named as such). */
   private gatewayBrief(gatewayId: string): NonNullable<AccountInfo['gateway']> {
     const gw = gatewaysOf(this).get(gatewayId);
-    return { id: gatewayId, name: gw?.name ?? 'Removed gateway', billing: gw?.billing ?? 'unknown' };
+    return { id: gatewayId, name: gw?.name ?? 'Removed gateway', billing: gw?.billing ?? 'unknown', ...(gw?.source.kind === 'chatgpt' ? { kind: 'chatgpt' as const } : {}) };
   }
 
   /** The accounts that run through a gateway. */

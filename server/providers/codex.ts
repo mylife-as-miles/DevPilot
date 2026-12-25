@@ -340,10 +340,11 @@ export class CodexProvider implements Provider {
   }
 
   /** What this account's app-server is started with: a gateway account's adds the gateway's model provider and the relay token. */
-  private launchOptions(): { env?: Record<string, string>; config?: string[] } {
+  private launchOptions(): { env?: Record<string, string>; config?: string[]; clientName?: string } {
     if (!this.gateway) return { env: this.env };
-    const { config, env } = codexGatewayConfig(this.gateway.launch('codex'));
-    return { env: { ...this.env, ...env }, config };
+    const launch = this.gateway.launch('codex');
+    const { config, env } = codexGatewayConfig(launch);
+    return { env: { ...this.env, ...env }, config, ...(launch.client ? { clientName: launch.client } : {}) };
   }
 
   /** A gateway was edited or read again: its models are read anew (a running app-server keeps what it started with). */

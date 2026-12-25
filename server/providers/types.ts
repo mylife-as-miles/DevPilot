@@ -47,6 +47,8 @@ export interface GatewayLink {
 
 /** The relay's address and token for one gateway, and what it offers an agent. Never a key of the gateway's own. */
 export interface GatewayLaunch {
+  /** The agent's client name at the gateway (a ChatGPT plan: its registration's `agent_name_hint`). */
+  client?: string;
   id: string;
   name: string;
   billing: import('../../shared/gateway').GatewayBilling;

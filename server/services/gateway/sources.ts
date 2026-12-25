@@ -1,4 +1,4 @@
-import type { GatewayInfo, GatewaySource } from '../../../shared/gateway';
+import { CHATGPT_PLAN, type GatewayInfo, type GatewaySource } from '../../../shared/gateway';
 
 /**
  * Where a gateway comes from, and what makes it ready to take requests. Every part of Devpilot that
@@ -29,8 +29,15 @@ export const externalSource: GatewaySourceDriver = {
   ensure: async gw => gw.url,
 };
 
+/** A ChatGPT plan (`chatgpt.ts`): always OpenAI's Responses API; the sign-in is the service's. */
+export const chatgptSource: GatewaySourceDriver = {
+  kind: 'chatgpt',
+  ensure: async () => CHATGPT_PLAN.root,
+};
+
 const DRIVERS: Record<GatewaySource['kind'], GatewaySourceDriver> = {
   external: externalSource,
+  chatgpt: chatgptSource,
 };
 
 export function sourceDriver(source: GatewaySource): GatewaySourceDriver {

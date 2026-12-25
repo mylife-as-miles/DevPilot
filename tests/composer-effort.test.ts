@@ -438,6 +438,7 @@ describe('the panel: one column, the models nearest the phrase, no empty band', 
     expect(panelReach({ list: 4, scale: true, speeds: true })).toBe(8 + 4 * 28 + 50 + 4 + 28 + 8);
     // No scale at any model and no speeds: the list alone.
     expect(panelReach({ list: 4, scale: false, speeds: false })).toBe(8 + 4 * 28);
+    expect(panelReach({ list: 4, scale: true, speeds: false, plan: true })).toBe(8 + 4 * 28 + 50 + 28 + 4 + 8);
     expect(panelReach({ list: 30, scale: true, speeds: false })).toBe(8 + 12 * 28 + 50 + 8);
   });
 

@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
   BILLING_NAMES,
+  CHATGPT_PLAN,
   GATEWAY_BILLING,
   GATEWAY_KINDS,
   GATEWAY_PRESETS,
@@ -29,24 +30,31 @@ import {
   addGateway,
   addGatewayAccount,
   addGatewayKey,
+  cancelChatGpt,
   checkGateway,
   removeGateway,
+  openOutside,
   removeGatewayKey,
+  signInChatGpt,
+  signOutChatGpt,
   updateGateway,
   updateGatewayKey,
   useGateways,
+  welcomeChatGpt,
 } from './store';
 import './gateways.css';
 
 /**
  * Settings › Gateways: endpoints the person runs or uses (CLIProxyAPI, LiteLLM, OpenRouter, Ollama, LM
  * Studio, any compatible server), each with what it speaks and serves, its keys, who pays for it, and
- * the accounts Claude Code and Codex run through it. Devpilot signs in to no model provider here.
+ * the accounts Claude Code and Codex run through it. The one sign-in here is OpenAI's own "Sign in with
+ * ChatGPT" for a ChatGPT plan, which Codex then runs on; no other provider is signed in to.
  */
 export function Gateways() {
   const state = useGateways();
   const subscriptionOnly = useStore((s) => !!s.settings.subscriptionOnly);
   const [adding, setAdding] = useState(false);
+  const plan = state?.gateways.some((g) => g.source.kind === 'chatgpt');
   if (!state) return <div className="set-stack"><div className="gtw-wait"><Spinner /></div></div>;
   return (
     <div className="set-stack">
@@ -61,8 +69,8 @@ export function Gateways() {
           </span>
         </label>
       </div>
-      {state.secrets === 'memory' && state.gateways.some((g) => g.keys.length) && (
-        <p className="gtw-note">This build has no secure store: keys are kept until Devpilot closes.</p>
+      {state.secrets === 'memory' && state.gateways.some((g) => g.keys.length || g.source.kind === 'chatgpt') && (
+        <p className="gtw-note">This build has no secure store: keys and sign-ins are kept until Devpilot closes.</p>
       )}
       <section className="set-group">
         <div className="set-group-head">
@@ -71,7 +79,12 @@ export function Gateways() {
             {state.gateways.length > 0 && <span className="set-group-count num">{state.gateways.length}</span>}
           </span>
           {!adding && (
-            <span className="set-group-aside">
+            <span className="set-group-aside gtw-adds">
+              {!plan && (
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => void signInChatGpt()}>
+                  Sign in with ChatGPT
+                </button>
+              )}
               <button type="button" className="btn btn-sm" onClick={() => setAdding(true)}>
                 <Icon name="plus" size={14} />
                 Add gateway
@@ -199,6 +212,9 @@ function BillingPicker({ value, onChange }: { value: GatewayBilling | null; onCh
 
 /** The state of a gateway in a word, and its level for the mark. */
 function stateOf(gw: GatewayInfo): { word: string; level?: 'warn' | 'error' } {
+  const c = gw.chatgpt;
+  if (gw.source.kind === 'chatgpt' && c?.state !== 'in') return c?.state === 'signing-in' ? { word: 'Signing in' } : { word: 'Not signed in', level: 'error' };
+  if (c?.noPlan) return { word: 'No plan usage', level: 'error' };
   const p = gw.probe;
   if (!p) return { word: 'Not checked' };
   if (!p.reached) return { word: 'Not reached', level: 'error' };
@@ -211,6 +227,9 @@ function GatewayCard({ gw }: { gw: GatewayInfo }) {
   const [open, setOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const state = stateOf(gw);
+  const chatgpt = gw.source.kind === 'chatgpt';
+  const signedIn = gw.chatgpt?.state === 'in';
+  const problem = chatgpt ? (gw.chatgpt?.problem ?? (signedIn ? gw.probe?.problem : undefined)) : gw.probe?.problem;
   const check = async () => {
     setChecking(true);
     await checkGateway(gw.id);
@@ -222,30 +241,92 @@ function GatewayCard({ gw }: { gw: GatewayInfo }) {
         <button type="button" className="gtw-head-main" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name="caret-right" size={12} className="gtw-caret" />
           <span className="gtw-name truncate">{gw.name}</span>
-          <span className="gtw-url truncate">{gw.url}</span>
+          <span className="gtw-url truncate">{chatgpt ? (gw.chatgpt?.email ?? '') : gw.url}</span>
         </button>
         <span className="gtw-state" data-level={state.level}>
           {state.word}
         </span>
-        <IconButton icon="refresh" label="Check again" onClick={() => void check()} disabled={checking} />
+        {(!chatgpt || signedIn) && <IconButton icon="refresh" label="Check again" onClick={() => void check()} disabled={checking} />}
         <Menu>
           <MenuTrigger asChild>
             <IconButton icon="dots" label={`More for ${gw.name}`} />
           </MenuTrigger>
           <MenuContent align="end">
+            {chatgpt && signedIn && (
+              <>
+                <MenuItem icon="external" onSelect={() => openOutside(CHATGPT_PLAN.usage)}>
+                  Manage usage
+                </MenuItem>
+                <MenuItem icon="sign-out" onSelect={() => void signOutChatGpt(gw.id)}>
+                  Sign out
+                </MenuItem>
+              </>
+            )}
             <MenuItem icon="trash" tone="danger" onSelect={() => void removeGateway(gw.id)}>
               Remove gateway
             </MenuItem>
           </MenuContent>
         </Menu>
       </div>
-      {gw.probe?.problem && <p className="gtw-problem">{gw.probe.problem}</p>}
+      {problem && <p className="gtw-problem">{problem}</p>}
+      {chatgpt && <ChatGptPlan gw={gw} />}
       {open && <GatewayDetail gw={gw} />}
     </div>
   );
 }
 
+/** What a ChatGPT plan asks of the person: signing in, or, once, that they know what pays. */
+function ChatGptPlan({ gw }: { gw: GatewayInfo }) {
+  const c = gw.chatgpt;
+  if (c?.state === 'signing-in')
+    return (
+      <div className="gtw-plan">
+        <p className="gtw-plan-words">Finish signing in in your browser.</p>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => void cancelChatGpt(gw.id)}>
+          Cancel
+        </button>
+        {c.url && (
+          <a className="btn btn-sm" href={c.url} target="_blank" rel="noreferrer">
+            Open the page again
+          </a>
+        )}
+      </div>
+    );
+  if (c?.state !== 'in' || c.noPlan)
+    return (
+      <div className="gtw-plan">
+        <p className="gtw-plan-words">Codex runs on your ChatGPT plan once you sign in.</p>
+        <button type="button" className="btn btn-sm" onClick={() => void signInChatGpt(gw.id)}>
+          Sign in with ChatGPT
+        </button>
+      </div>
+    );
+  if (c.welcomed) return null;
+  return (
+    <div className="gtw-plan" role="status">
+      <p className="gtw-plan-words">
+        <strong>You're using your ChatGPT plan</strong>
+        <span>Codex chats on this account count toward its limits. ChatGPT shows the usage and lets you cap it for Devpilot.</span>
+      </p>
+      <a className="btn btn-sm btn-ghost" href={CHATGPT_PLAN.usage} target="_blank" rel="noreferrer">
+        Manage usage
+      </a>
+      <button type="button" className="btn btn-sm" onClick={() => void welcomeChatGpt(gw.id)}>
+        Got it
+      </button>
+    </div>
+  );
+}
+
 function GatewayDetail({ gw }: { gw: GatewayInfo }) {
+  // A ChatGPT plan has one protocol, one payer and no keys: only its agent and its models are the person's to set.
+  if (gw.source.kind === 'chatgpt')
+    return (
+      <div className="gtw-detail">
+        <Agents gw={gw} />
+        <Models gw={gw} />
+      </div>
+    );
   return (
     <div className="gtw-detail">
       <div className="set-row">
@@ -302,13 +383,15 @@ const ACCOUNT_AGENTS: { id: 'claude' | 'codex'; name: string; needs: string }[] 
 function Agents({ gw }: { gw: GatewayInfo }) {
   const providers = useStore((s) => s.providers);
   const count = (id: ProviderId) => (providers[id]?.accounts ?? []).filter((a) => a.gateway?.id === gw.id).length;
-  const opencode = !!providers.opencode?.installed;
+  const chatgpt = gw.source.kind === 'chatgpt';
+  const opencode = !!providers.opencode?.installed && !chatgpt;
+  const ready = !chatgpt || (gw.chatgpt?.state === 'in' && !gw.chatgpt.noPlan);
   return (
     <div className="gtw-block">
       <div className="gtw-block-head">
         <span className="gtw-block-title">Agents</span>
       </div>
-      {ACCOUNT_AGENTS.map((a) => {
+      {ACCOUNT_AGENTS.filter((a) => !chatgpt || a.id === 'codex').map((a) => {
         const can = !!protocolFor(gw, a.id);
         const n = count(a.id);
         const installed = !!providers[a.id]?.installed;
@@ -316,7 +399,7 @@ function Agents({ gw }: { gw: GatewayInfo }) {
           <div key={a.id} className="gtw-line">
             <span className="gtw-line-name">{a.name}</span>
             <span className="gtw-line-aside">{!installed ? 'Not installed' : !can ? a.needs : n ? `${n} ${n === 1 ? 'account' : 'accounts'}` : ''}</span>
-            <button type="button" className="btn btn-sm" disabled={!can || !installed} onClick={() => void addGatewayAccount(a.id, gw.id)}>
+            <button type="button" className="btn btn-sm" disabled={!can || !installed || !ready} onClick={() => void addGatewayAccount(a.id, gw.id)}>
               Add account
             </button>
           </div>
@@ -435,7 +518,7 @@ function Models({ gw }: { gw: GatewayInfo }) {
           </button>
         )}
       </div>
-      {offered.length > 0 && (
+      {offered.length > 0 && gw.source.kind !== 'chatgpt' && (
         <div className="gtw-line">
           <span className="gtw-line-name">Small tasks and model aliases</span>
           <span className="gtw-line-aside" />

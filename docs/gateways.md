@@ -1,8 +1,9 @@
 # Gateway accounts
 
 A gateway account runs Claude Code or Codex through an endpoint you run or use, instead of the
-agent's own sign-in. Devpilot signs in to no model provider for it: you give the gateway's address
-and, where it asks for one, a key you are allowed to use.
+agent's own sign-in. You give the gateway's address and, where it asks for one, a key you are
+allowed to use. The one exception is a ChatGPT plan, which you add by signing in on OpenAI's own page
+([below](#chatgpt-plan)).
 
 ## What it supports
 
@@ -50,10 +51,9 @@ Claude Code and Codex subscriptions keep signing in through their own official f
 
 ## What it does not do
 
-Devpilot does not log in to Claude, ChatGPT or Gemini subscriptions on your behalf, and does not
-pool sign-ins. Anthropic's terms do not allow a consumer plan's OAuth token to be used in another
-tool, so Claude Code's own sign-in stays Claude Code's. Run CLIProxyAPI with API keys you are
-allowed to use.
+Devpilot does not log in to a Claude or Gemini subscription for a gateway, and does not pool
+sign-ins. Anthropic's terms do not allow a consumer plan's OAuth token to be used in another tool, so
+Claude Code's own sign-in stays Claude Code's. Run CLIProxyAPI with API keys you are allowed to use.
 
 ## Next: a gateway Devpilot runs
 
@@ -61,27 +61,35 @@ allowed to use.
 `external` (you run it). A `managed` source would start and stop a CLIProxyAPI binary you installed,
 on 127.0.0.1, and hand its address to the same code; nothing else changes.
 
-## OpenAI's "Sign in with ChatGPT"
+## ChatGPT plan
 
-Looked into on 25 Dec 2026, from OpenAI's own pages:
+**Sign in with ChatGPT** (Settings › Gateways) adds a ChatGPT plan: Codex then runs on the plan you
+sign in with, through OpenAI's own programme for "open-source and locally hosted apps". Devpilot is
+open source (MIT) and runs on your computer, which is the case that programme is written for. This is
+separate from Codex's own "Sign in with ChatGPT", which is unchanged and needs none of this.
 
-- Codex's own "Sign in with ChatGPT" is OpenAI's first-party sign-in, and it is unchanged: a Codex
-  account signed in that way draws on the person's ChatGPT plan, as it always has.
-- For other apps, OpenAI runs a programme of its own. Its open-source flow is self-serve for
-  "open-source and locally hosted apps": a public OAuth client registered at sign-in
-  (`dynamic_agent_client`, PKCE, a loopback redirect on 127.0.0.1), scopes
-  `offline_access resource.invoke chatgpt.tokens.use.direct`, and requests to
-  `https://api.openai.com/v1/responses` with `store: false` and `stream: true`. Paid or remotely
-  hosted apps apply separately.
-- The person keeps control in ChatGPT: a weekly cap per app (Settings › Usage › App limits; the app
-  stops at the cap unless they allowed credits), and Disconnect under Security and login. Apps must
-  show "Using ChatGPT plan" with a "Manage usage" link, and must never charge for plan usage.
-- OpenAI's pages disagree on the plans (Plus and Pro in the quickstart; Go, Plus, Pro and Business in
-  the help article). In a community thread, OpenAI staff had not yet said whether a free app that is
-  not open source needs approval.
+1. Devpilot opens OpenAI's sign-in page in your browser. You sign in and allow plan usage there;
+   Devpilot never sees your password.
+2. The page returns to Devpilot on 127.0.0.1. Devpilot reads the models your plan lists.
+3. **Add account** beside Codex makes a Codex account that runs on the plan. Claude Code and OpenCode
+   cannot use it.
 
-Devpilot is open source (MIT) and runs on your own computer, which is the case the open-source flow
-is written for.
+What you should know:
+
+- **Who pays:** your plan. OpenAI shows the usage at
+  [chatgpt.com/settings/usage](https://chatgpt.com/settings/usage), where you can also cap what
+  Devpilot may use in a week. Devpilot cannot read those figures, so the account shows "Limits in
+  ChatGPT", and it says so when OpenAI answers that a limit is reached. It then waits for you: it
+  never goes on with another account or a billed key.
+- **Where the sign-in is kept:** in the operating system's credential store, or in memory until
+  Devpilot closes where there is none. Codex never gets the token: the relay puts it on each request
+  and renews it (OpenAI's tokens last an hour).
+- **Leaving:** Sign out revokes the sign-in at OpenAI. You can also disconnect Devpilot in ChatGPT;
+  Devpilot then asks you to sign in again.
+- **Which plans:** OpenAI's pages disagree (Plus and Pro in the quickstart; Go, Plus, Pro and Business
+  in the help article). If yours is not eligible, OpenAI says so on its page or in its answer.
+- **How far it is tested:** against a stand-in for OpenAI's sign-in server and API that follows the
+  documentation as read on 25 Dec 2026. It has not yet been run with a real ChatGPT plan.
 
 Sources:
 [Sign in with ChatGPT](https://developers.openai.com/siwc),

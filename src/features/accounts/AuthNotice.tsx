@@ -16,11 +16,14 @@ export const AuthNotice = memo(function AuthNotice({ item }: { item: NoticeItem 
   const auth = item.auth!;
   const provider = auth.provider;
   const accountId = auth.accountId ?? DEFAULT_ACCOUNT;
+  // A gateway account signs in nowhere by itself: its gateway holds the key or the sign-in.
+  const gateway = useStore((s) => !!provider && !!s.providers[provider]?.accounts?.find((x) => x.id === accountId)?.gateway);
   const flow = useStore((s) => (provider ? s.auth[accountKey(provider, accountId)]?.state : undefined));
   if (auth.state !== 'signedOut' || !provider) return null;
   const who = auth.label ?? PROVIDER_NAME[provider];
   const busy = flow === 'started' || flow === 'url';
   const signIn = () => {
+    if (gateway) return openSettings('gateways');
     openSettings('accounts');
     if (!busy) void login(provider, accountId === DEFAULT_ACCOUNT ? undefined : accountId);
   };
@@ -31,7 +34,7 @@ export const AuthNotice = memo(function AuthNotice({ item }: { item: NoticeItem 
         <div className="notice-error-head">
           <div className="notice-error-text">Signed out of {who}</div>
           <button type="button" className="btn btn-sm" onClick={signIn}>
-            {busy ? 'Signing in' : 'Sign in'}
+            {gateway ? 'Open Gateways' : busy ? 'Signing in' : 'Sign in'}
           </button>
         </div>
       </div>

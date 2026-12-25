@@ -1452,6 +1452,17 @@
   gap: 4px;
 }
 
+/* A ChatGPT plan account: what pays, and the page that shows its usage. */
+.mx-plan {
+  text-decoration: none;
+  color: var(--text-3);
+}
+
+.mx-plan-go {
+  flex: none;
+  color: var(--text-2);
+}
+
 /* The effort: the slider across the panel on the rows' inset (8 px), its word over the thumb; the
    row is the same 50 px at every model that has a scale (panel-nav.ts `SCALE_PX`). */
 .mx-effort {

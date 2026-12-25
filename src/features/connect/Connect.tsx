@@ -255,7 +255,7 @@ function AccountRow({
             : phase === 'success'
               ? { key: 'success', text: <><DrawnCheck />Signed in</> }
               : phase === 'in' && gateway
-                ? { key: `gw-${gateway.name}-${gateway.billing}`, text: account.label === gateway.name ? GATEWAY_LINE[gateway.billing] : `Through ${gateway.name}`, tone: 'quiet' }
+                ? { key: `gw-${gateway.name}-${gateway.billing}`, text: gateway.kind === 'chatgpt' ? 'Using your ChatGPT plan' : account.label === gateway.name ? GATEWAY_LINE[gateway.billing] : `Through ${gateway.name}`, tone: 'quiet' }
               : phase === 'in'
                 ? { key: `in-${email ?? ''}`, text: email ?? account.auth.org ?? 'Signed in', tone: 'quiet' }
                 : phase === 'loading' ? { key: 'loading', text: 'Checking sign-in', tone: 'quiet' }
@@ -332,7 +332,11 @@ function AccountRow({
               // The welcome only signs in: a signed-in row there is its plan alone. OpenCode signs in to
               // as many model providers as the person adds, so its one action adds one (signing out of
               // one is in its menu, and only once it has one: on its free models there is nothing to leave).
-              compact ? null : gateway ? (
+              compact ? null : account.auth.usageAt ? (
+                <a className="btn btn-sm btn-ghost acc-quiet" href={account.auth.usageAt} target="_blank" rel="noreferrer">
+                  Manage usage
+                </a>
+              ) : gateway ? (
                 <button type="button" className="btn btn-sm btn-ghost acc-quiet" onClick={() => openSettings('gateways')}>
                   Gateway
                 </button>

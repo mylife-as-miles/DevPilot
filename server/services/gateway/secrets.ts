@@ -48,10 +48,11 @@ export class GatewaySecrets {
     return this.host?.available() ? 'os' : 'memory';
   }
 
-  put(id: string, secret: string) {
+  /** `max`: a key a person pastes is at most 4 KiB; a ChatGPT sign-in's record (three tokens) is larger. */
+  put(id: string, secret: string, max = 4096) {
     const value = secret.trim();
     if (!value) throw new Error('The key is empty.');
-    if (value.length > 4096) throw new Error('That key is too long.');
+    if (value.length > max) throw new Error('That key is too long.');
     this.plain.set(id, value);
     const keys = this.read();
     if (this.kind() === 'os') keys[id] = this.host!.encrypt(value);

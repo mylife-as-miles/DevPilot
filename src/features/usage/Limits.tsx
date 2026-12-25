@@ -248,7 +248,7 @@ export function LimitsBody({
         )}
       </p>
     );
-  if (report?.planLimits === false || (!limits.length && isApiKey(account.auth))) return <p className="ulw-msg">No plan limits on this account</p>;
+  if (report?.planLimits === false || (!limits.length && isApiKey(account.auth))) return <p className="ulw-msg">{account.auth.usageAt ? 'This plan shows its limits in ChatGPT' : 'No plan limits on this account'}</p>;
   if (limits.length)
     return (
       <WindowList provider={provider} accountId={account.id} report={report} limits={limits} now={now} compact={compact}>
