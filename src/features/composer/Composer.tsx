@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ChangeEvent, type KeyboardEvent, type RefObject } from 'react';
 import { isRemote, mayCall } from '@/lib/remote';
+import { Brigade } from '@/features/brigade/Brigade';
 import { createPortal } from 'react-dom';
 import { DropdownMenu as RM } from 'radix-ui';
 import type { Attachment, QueuedMessage } from '@shared/protocol';
@@ -286,6 +287,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
   const pendingCaret = useRef<number | null>(null);
   const listId = useId();
 
+  const [brigadeOpen, setBrigadeOpen] = useState(false);
   const [caret, setCaret] = useState(0);
   // Whether the field has focus matters only to an open typeahead: kept in a ref, and a render is
   // asked for only when there is a trigger to show or hide (focus moving on mount or on a send
@@ -550,6 +552,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
       setModel: (name: string) => modelCommand(name, choice),
       openMode: () => openComposerMenu('mode'),
       openWorkflow: () => openComposerMenu('workflow'),
+      openBrigade: () => setBrigadeOpen(true),
       openEffort: () => phrase.current?.open('level'),
       // A paid speed (Claude's fast mode) is asked for in the model and effort panel the first time in a session.
       toggleSpeed: speeds.length
@@ -1193,6 +1196,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
                 <ModeMenu choice={choice} side={popSide} onClosed={focus} />
                 <WorkflowMenu value={workflow?.explicit ?? (workflow?.task ? workflow.mode : 'standard')} side={popSide}
                   onPick={mode => setText(workflowDraft(mode, text))} onClosed={focus} />
+                {sessionId && !isRemote() && <Brigade sessionId={sessionId} open={brigadeOpen} onChange={setBrigadeOpen} />}
               </>
             )}
           </div>
