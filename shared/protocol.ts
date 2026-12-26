@@ -11,6 +11,8 @@
 
 import type { MemoryDetail, MemoryInput, MemoryMatch, MemoryPolicy, MemorySearch, MemoryStatus } from './intelligence';
 import type { CodeFileResult, CodeSearchResult } from './codebase';
+import type { BrigadeMethods, BrigadeTask } from './brigade';
+import type { RemoteBrigadeMethods } from './remote-brigade';
 import type { AgentWorkflow } from './workflows';
 import type {
   CodeContextDelivery, CodeExplore, CodeFileInspectionResult, CodeHistoryWindow, CodeImpactResult, CodeIndexPolicy,
@@ -632,6 +634,8 @@ export interface SessionMeta {
   retainedLanes?: SessionLane[];
   /** The chat races another on the same task (`SessionRace`). Null once its rival was deleted (patches travel as JSON). */
   race?: SessionRace | null;
+  /** Owner and verification state of an isolated worker. The session remains a normal chat. */
+  brigade?: BrigadeTask;
   /** The chat waits to start by itself: on spare quota, or at a limit's reset (`SpareWait`). Null once it started or was cancelled (patches travel as JSON). */
   spare?: SpareWait | null;
   /**
@@ -3097,6 +3101,9 @@ export interface RpcMethods {
    * agent that is (`provider: 'demo'` races two Demo models). `modes`: each agent's permission mode.
    * Answers both chats, or why not (`error`).
    */
+  'brigade.link': RemoteBrigadeMethods['brigade.link'];
+  'brigade.start': BrigadeMethods['brigade.start'];
+  'brigade.action': BrigadeMethods['brigade.action'];
   'race.start': { params: { cwd: string; task: string; provider?: ProviderId; modes?: Partial<Record<ProviderId, string>> }; result: { ok: boolean; error?: string; raceId?: string; sessions?: SessionSnapshot[] } };
   /** Keeps this chat's lane: it lands (refused with `conflicts` or `blocked`, nothing changed), then the rival's lane is discarded and its chat archived. */
   'race.keep': { params: { sessionId: string; message?: string }; result: RaceKeepResult };

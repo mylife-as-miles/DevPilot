@@ -55,7 +55,7 @@ describe('the desk table', () => {
     // Besides the table: the phone's own file methods for the Files tab (web-desk.ts DESK_PHONE), and nothing else.
     expect(remoteCaps().methods).toEqual([...allowed, 'phone.fileChunk', 'phone.fileEnd', 'phone.fileStart'].sort());
     for (const m of ['app.setSettings', 'term.run', 'fs.read', 'auth.login', 'account.add', 'web.offer', 'phone.pair', 'update.install', 'custom.open', 'session.switchAccount', 'git.commit', 'pulls.create', 'device.tap', 'browser.respond',
-      'session.rewind', 'session.close', 'session.export', 'history.list', 'session.setOptions', 'until.set', 'race.start', 'spare.send', 'lane.land'])
+      'session.rewind', 'session.close', 'session.export', 'history.list', 'session.setOptions', 'until.set', 'race.start', 'spare.send', 'lane.land', 'brigade.start', 'brigade.action', 'brigade.link'])
       expect(WEB_DESK[m as keyof typeof WEB_DESK].allow, m).toBe(false);
   });
 
