@@ -78,7 +78,7 @@ it('registers and executes the actual Claude MCP tools against RelateDB', async 
   expect(plan.allowedTools).not.toContain(knowledgeToolId('save_task_checkpoint'));
 });
 
-it('registers deterministic Codex tools and executes them through the App session, then augments an independent prompt', async () => {
+it.each(['', '/poteto-mode optimization '])('registers deterministic Codex tools through the App and augments a second prompt (%s)', async prefix => {
   const { cwd, home } = await fixture();
   const calls: { method: string; params: Record<string, unknown> }[] = [];
   const threads = new Map<string, string>();
@@ -138,13 +138,15 @@ it('registers deterministic Codex tools and executes them through the App sessio
 
   const second = (await app.call('session.create', { provider: 'codex', cwd, mode: 'default', title: 'Independent task', model: 'fixture' })).session;
   const words = 'Add discounts to checkout.ts';
-  await app.call('session.send', { sessionId: second.id, text: words });
+  await app.call('session.send', { sessionId: second.id, text: prefix + words });
   await vi.waitFor(() => expect(threads.has('thread-2')).toBe(true));
   const input = calls.find(call => call.method === 'turn/start' && call.params.threadId === 'thread-2')!;
   expect(JSON.stringify(input.params.input)).toContain(memory.content);
   const cards = app.runtime(second.id).items.filter(item => item.type === 'user');
   expect(cards).toHaveLength(1);
   expect(cards[0].text).toBe(words);
+  expect(cards[0].workflowMode).toBe(prefix ? 'optimization' : undefined);
+  expect(JSON.stringify(input.params.input).includes('reproducible baseline')).toBe(!!prefix);
   expect((await app.call('intelligence.status', { sessionId: second.id })).delivery?.ids).toHaveLength(1);
   const found = await provider.sessions.get('thread-2')!.onRequest('item/tool/call', { tool: 'search_project_memory', arguments: { query: 'checkout.ts' } }, 2);
   expect(found).toMatchObject({ success: true });

@@ -30,7 +30,7 @@ vi.mock('@/lib/bridge', () => ({
   },
 }));
 
-const { holdSend, sendBack, sendDone, draftsWithPending, resetPending } = await import('../src/features/composer/pending');
+const { holdSend, sendBack, sendDone, draftsWithPending, resetPending, takeDeferred } = await import('../src/features/composer/pending');
 const { carryOver, leaveField, putBack } = await import('../src/features/composer/restore');
 const { packDrafts, unpackDrafts } = await import('../src/features/composer/drafts');
 
@@ -62,6 +62,20 @@ describe('a send not yet taken survives a reload (finding 2)', () => {
 });
 
 describe('refused messages go back as they were sent (finding 9)', () => {
+  it.each([
+    ['/poteto-mode optimization Measure throughput', 'Diagnose the crash'],
+    ['Diagnose the crash', '/poteto-mode review Review error handling'],
+    ['/pstack:poteto-mode rigorous Check limits', '/poteto-mode autonomous Implement limits'],
+  ])('keeps a failed send separate when either draft has a workflow', (sent, current) => {
+    const pending = holdSend('s', d(sent));
+    const draft = d(current);
+    expect(sendBack(pending, draft)).toBe(draft);
+    expect(takeDeferred()).toEqual([pending]);
+    expect(pending.draft.text).toBe(sent);
+    const retry = sendBack(pending, d(''));
+    expect(holdSend('s', retry).id).toBe(pending.id);
+  });
+
   it('the same words typed again are a second message', () => {
     const p = holdSend('s', d('yes'));
     // Typed after the send: leaveField keeps them though they match.

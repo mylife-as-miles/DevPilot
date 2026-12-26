@@ -105,6 +105,31 @@ Use **Context → Engineering experience** to learn from observed test and build
 
 </details>
 
+## Workflows for one message
+
+Choose the stack icon beside the permission control, or type `/poteto-mode <task>`. DevPilot routes review requests, measurable improvements and autonomous tasks to the matching workflow. Other tasks sent through the command use Rigorous. You can choose explicitly with `/poteto-mode optimization Reduce checkout latency without changing the API`. The alias `/pstack:poteto-mode` also works.
+
+| Choice | What happens |
+| --- | --- |
+| Standard | Send an ordinary message. This is the default for each new draft. |
+| Rigorous | Ask the agent to inspect relevant project context and dependencies, reproduce the issue, plan a change, check regressions and leave evidence for the next session. |
+| Autonomous | Ask for up to three reversible steps in the current turn, with a checkpoint after each. Stop on success, a blocker, a lack of progress or the iteration limit. |
+| Optimization | Ask for a reproducible baseline, fixed constraints and up to three measured candidates. Reject regressions and report the best verified result with the evidence still needed. |
+| Independent Review | Use `/poteto-mode review Check the last change for missing tests` in a chat with finished edits. Confirm before a separate read-only agent reviews those changes. Claude Code and Codex check each other. OpenCode has no independent reviewer here. Demo uses a scripted reviewer. |
+
+These workflows adapt [Pstack](https://github.com/cursor/plugins/tree/main/pstack) without installing an agent plugin. The selection follows the draft through queueing and retries. Only your task and the workflow name appear on the message. Project memory, handover and prior failure context still follow your project settings.
+
+The bridge supplies instructions for one turn. The agent performs the experiments and reports measurements. DevPilot does not enforce the experiment count inside a model response, run a benchmark by itself, change permissions or start a second agent automatically. For a separate, enforced test loop, explicitly send a trusted check such as `/until --rounds 3 pnpm test` in the chat. That runs the command locally and can spend agent credits on follow-up turns. Stop it with `/until off`.
+
+<details>
+<summary>See the workflow menu and review confirmation in Demo</summary>
+
+![Workflow menu in the DevPilot composer](docs/workflows.png)
+
+![Confirmation before a read-only Demo review](docs/review-confirm.png)
+
+</details>
+
 ## Everything else
 
 Review comments on diffs: comment on lines in the Changes tab or an edit step, then send all of them to the agent as one review.

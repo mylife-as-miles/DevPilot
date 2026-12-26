@@ -1,5 +1,6 @@
 import { requireWebMessage } from './services/web-policy';
 import { webOn } from './services/web-on';
+import { agentWorkflow, workflowInstructions } from './core/workflows';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -217,6 +218,7 @@ interface MoveOptions {
 /** A message's words and pictures as a send or a queue edit takes them: words a string, pictures a list or nothing. */
 function validMessage(text: unknown, attachments: unknown) {
   if (typeof text !== 'string') throw new Error('A message needs its words.');
+  agentWorkflow(text); // Reject an incomplete command or a review before it can enter the queue.
   if (attachments !== undefined && attachments !== null && !Array.isArray(attachments)) throw new Error('Those attachments cannot go with a message.');
 }
 
@@ -2326,9 +2328,12 @@ export class App {
 
   /** The message goes to the agent: shown in the timeline (steered into a running turn) and sent. */
   private async dispatchNow(rt: SessionRuntime, text: string, attachments?: UserItem['attachments'], extra?: DeliveryFields, ctx?: CallContext, explicit = false) {
+    // The queue and submission fingerprint retain the editable command until dispatch.
+    const request = extra?.until ? undefined : agentWorkflow(text);
+    const task = request?.task ?? text;
     const addUser = () => {
       if (rt.meta.titleSource === 'auto' && !rt.items.some((i) => i.type === 'user')) {
-        rt.update({ title: extra?.until?.check ? autoTitle(`Until ${extra.until.check.command} passes`) : autoTitle(text, !!(explicit || extra?.id)), titleAuthored: !extra?.until && (explicit || extra?.id) ? true : undefined });
+        rt.update({ title: extra?.until?.check ? autoTitle(`Until ${extra.until.check.command} passes`) : autoTitle(task, !!(explicit || extra?.id)), titleAuthored: !extra?.until && (explicit || extra?.id) ? true : undefined });
       }
       // The chat just used goes to the top of its folder at once.
       rt.touch();
@@ -2337,7 +2342,8 @@ export class App {
         id: extra?.id ?? extra?.submitId,
         ts: extra?.ts,
         ...(extra?.submitPrint && { submitPrint: extra.submitPrint }),
-        text,
+        text: task,
+        ...(request?.mode && { workflowMode: request.mode }),
         attachments: attachments?.length ? attachments : undefined,
         state: 'queued',
         ...((explicit || extra?.id) && !extra?.until && { authored: true }),
@@ -3001,7 +3007,12 @@ export class App {
       try { maySend(); } catch (error) { structured?.release(true); throw error; }
     }
     if (requireHandover && !structured) throw new NotNow('Intelligent handover is unavailable. Continue from the desktop when ready.');
-    const out = this.withHandover(rt, this.store.promote(rt.id, item) as UserItem, structured?.text);
+    // Only a personal message gets this prefix. Keep the card, memory lookups and filenames
+    // unchanged, and point native receipts at the original words after both prefixes.
+    const prefix = personal && card.text === item.text && card.workflowMode ? workflowInstructions(card.workflowMode) : '';
+    const promoted = this.store.promote(rt.id, item) as UserItem;
+    const out = this.withHandover(rt, prefix ? { ...promoted, text: prefix + promoted.text } : promoted, structured?.text);
+    if (prefix) out.personalOffset = (out.personalOffset ?? 0) + prefix.length;
     const wake = !rt.get(item.id) && out.count ? this.pendingLossWake.get(rt) : undefined;
     if (item.text === RESUME_LOST && !rt.get(item.id) && !wake) { out.release?.(); return; }
     const reportWake = item.text === DELEGATE_REPORT && !rt.get(item.id);
@@ -7687,9 +7698,9 @@ export class App {
     this.register('until.check', ({ sessionId }) => ({ ok: this.until.checkNow(this.runtime(sessionId)) }));
 
     // "Check with Codex" (server/core/check.ts): the other agent reviews a finished turn, read-only.
-    this.register('turn.check', ({ sessionId, turnId }) => {
+    this.register('turn.check', ({ sessionId, turnId, focus }) => {
       const rt = this.runtime(sessionId);
-      return this.checks.start(rt, String(turnId ?? ''), edit => this.store.wholeItem(sessionId, edit) as ToolItem);
+      return this.checks.start(rt, String(turnId ?? ''), edit => this.store.wholeItem(sessionId, edit) as ToolItem, focus);
     });
     this.register('turn.checkStop', ({ sessionId, itemId }) => ({ ok: this.checks.stop(this.runtime(sessionId), String(itemId ?? '')) }));
 
