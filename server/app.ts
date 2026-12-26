@@ -1,5 +1,8 @@
 import { requireWebMessage } from './services/web-policy';
 import { webOn } from './services/web-on';
+import type { BrigadeRevision, BrigadeTask, BrigadeUnit } from '../shared/brigade';
+import { Brigade, workerGuidance } from './core/brigade';
+import { registerRemoteBrigade } from './core/remote-brigade';
 import { agentWorkflow, workflowInstructions } from './core/workflows';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
@@ -572,6 +575,42 @@ export class App {
     log: (...args) => this.log(...args),
   });
 
+  private brigade = new Brigade({
+    sessions: this.sessions,
+    checks: this.checks,
+    hydrate: rt => this.hydrateAsync(rt),
+    open: async (parent, unit, brigade) => {
+      await this.firstWord();
+      const provider = unit.provider;
+      const info = this.cache.get<ProviderInfo>(`info:${provider}`);
+      if (!this.providers.has(provider) || provider !== 'demo' && (!info?.installed || !info.auth?.loggedIn)) {
+        throw Error('Sign in to the selected worker provider first.');
+      }
+      const cwd = parent.meta.cwd;
+      const caps = await this.call('provider.caps', { provider, cwd });
+      if (!caps.models.some(model => model.id === unit.model && model.picker !== false)) throw Error('Choose a model available on this computer.');
+      if (this.disposed || this.sessions.get(parent.id) !== parent || parent.meta.lane) throw Error('The coordinator moved or closed.');
+      // A new worker always starts in an approval-seeking mode, even if the parent bypasses prompts.
+      const mode = caps.modes.find(m => m.tone === 'ask')?.id ?? 'default';
+      const snap = await this.createSession({ provider, model: unit.model, mode, cwd, title: unit.name }, {
+        brigade, lane: { slug: laneSlug(unit.name) || 'worker', detail: 'Brigade worker for ' + parent.meta.title },
+      });
+      return this.runtime(snap.session.id);
+    },
+    dispatch: async (worker, text, submitId) => {
+      await this.call('session.send', { sessionId: worker.id, text, submitId });
+    },
+    land: (rt, revision) => this.landLane(rt, rt.meta.brigade?.name, revision),
+  });
+
+  startBrigade(coordinatorId: string, unit: BrigadeUnit) {
+    return this.brigade.start(coordinatorId, unit);
+  }
+
+  brigadeWorker(remoteId: string): SessionMeta | undefined {
+    return [...this.sessions.values()].find(rt => rt.meta.brigade?.remoteId === remoteId)?.meta;
+  }
+
   /** Limit resets used in the agent's own dialog, in a console window (server/core/reset-console.ts). */
   private resets: ResetConsoles;
   /** False where Sable cannot open a console window: the person runs the reset command in a terminal. */
@@ -1005,9 +1044,9 @@ export class App {
     }
   }
 
-  private async landLane(rt: SessionRuntime, message?: string) {
+  private async landLane(rt: SessionRuntime, message?: string, verified?: BrigadeRevision) {
     const root = rt.meta.lane?.root;
-    const result = await this.lanes.land(rt, message);
+    const result = await this.lanes.land(rt, message, verified);
     if (result.ok) {
       this.intelligence.code.activate(rt, true);
       if (root) this.intelligence.code.gitChanged(root);
@@ -1879,6 +1918,7 @@ export class App {
   }
 
   private makeRuntime(meta: SessionMeta, lazy = false): SessionRuntime {
+    if (lazy && meta.brigade) meta.brigade = this.brigade.restore(meta.brigade);
     if (lazy) this.lazy.add(meta.id);
     const rt = new SessionRuntime(meta, this.emit, (rt, what) => {
       const restoring = this.installingTimeline.get(rt);
@@ -1929,6 +1969,7 @@ export class App {
         this.intelligence.handover.settle(r, opts?.backgroundLimit ? 'limit' : r.stopRequested ? 'interrupted' : error ? 'failed' : 'turn');
       }
       this.afterTurn(r, error, opts?.hold, opts?.backgroundLimit);
+      if (r.meta.brigade) this.brigade.turnEnded(r, !!(error || opts?.hold || opts?.backgroundLimit));
     };
     // Background work met a plan limit with no turn running: the chat's limit, decided once (limit-policy.ts).
     rt.onBackgroundLimit = (r, hit) => this.limitInBackground(r, hit);
@@ -1985,6 +2026,7 @@ export class App {
       if (r.meta.queuePaused) r.update({ queuePaused: undefined });
       // A compaction before a move is no round of an until loop, nor a turn Spare started.
       if (this.compacting.has(r.id)) return;
+      if (r.meta.brigade) this.brigade.turnStarted(r);
       this.intelligence.begin(r);
       this.intelligence.handover.begin(r);
       this.until.turnStarted(r);
@@ -3009,7 +3051,10 @@ export class App {
     if (requireHandover && !structured) throw new NotNow('Intelligent handover is unavailable. Continue from the desktop when ready.');
     // Only a personal message gets this prefix. Keep the card, memory lookups and filenames
     // unchanged, and point native receipts at the original words after both prefixes.
-    const prefix = personal && card.text === item.text && card.workflowMode ? workflowInstructions(card.workflowMode) : '';
+    const prefix = personal && card.text === item.text
+      ? (rt.meta.brigade && rt.meta.lane && !isSlashCommand(item.text) ? workerGuidance(rt.meta.brigade) : '') +
+        (card.workflowMode ? workflowInstructions(card.workflowMode) : '')
+      : '';
     const promoted = this.store.promote(rt.id, item) as UserItem;
     const out = this.withHandover(rt, prefix ? { ...promoted, text: prefix + promoted.text } : promoted, structured?.text);
     if (prefix) out.personalOffset = (out.personalOffset ?? 0) + prefix.length;
@@ -6747,7 +6792,7 @@ export class App {
     return this.createSession(p, extra);
   }
 
-  private async createSession(p: RpcMethods['session.create']['params'], extra: { lane?: { slug: string; detail?: string }; custom?: boolean; fork?: { source: string; items: TimelineItem[]; chainFrom?: string } } = {}, ctx?: CallContext): Promise<SessionSnapshot> {
+  private async createSession(p: RpcMethods['session.create']['params'], extra: { lane?: { slug: string; detail?: string }; brigade?: BrigadeTask; custom?: boolean; fork?: { source: string; items: TimelineItem[]; chainFrom?: string } } = {}, ctx?: CallContext): Promise<SessionSnapshot> {
     if (!this.registryReady()) throw new Error('Devpilot could not read your saved chats and settings.');
     const settings = this.store.state.settings;
     let accountId = p.accountId ?? this.defaultAccountId(p.provider);
@@ -6779,6 +6824,7 @@ export class App {
       ...(p.chat ? { chat: true } : {}),
       // The Customize chat lives in Sable's own folder, never one of the sidebar's folders.
       ...(extra.custom ? { custom: true, chat: true } : {}),
+      ...(extra.brigade && { brigade: extra.brigade }),
       status: 'starting',
       createdAt: now,
       updatedAt: now,
@@ -7736,6 +7782,12 @@ export class App {
     // Lanes (server/core/lanes.ts).
     this.register('git.worktrees', ({ cwd }) => gitWorktrees(cwd));
     this.register('git.draft', ({ sessionId, cwd }) => this.draftCommit(String(sessionId ?? ''), String(cwd ?? '')));
+    registerRemoteBrigade(this);
+    this.register('brigade.start', ({ coordinatorId, unit }) => {
+      if (unit?.remoteId !== undefined) throw Error('Use the linked-computer inbox to accept remote work.');
+      return this.startBrigade(coordinatorId, unit);
+    });
+    this.register('brigade.action', request => this.brigade.act(request));
     this.register('lane.forecast', ({ sessionId }) => this.lanes.forecast(this.runtime(sessionId)));
     this.register('lane.land', ({ sessionId, message }) => this.landLane(this.runtime(sessionId), typeof message === 'string' ? message : undefined));
     this.register('lane.discard', ({ sessionId }) => this.lanes.discard(this.runtime(sessionId)));
@@ -7767,6 +7819,10 @@ export class App {
 
     this.register('session.close', async ({ sessionId, remove }) => {
       const rt = this.runtime(sessionId);
+      if (remove && [...this.sessions.values()].some(r => r.meta.brigade?.coordinatorId === sessionId && r.meta.lane && !r.meta.brigade.outcome)) {
+        throw Error('Finish or discard this coordinator’s active workers before deleting the chat.');
+      }
+      this.brigade.cancel(rt);
       this.closed(rt);
       const cleanup = remove ? rt.revokeAllDelegates() : undefined;
       if (cleanup) {
@@ -8071,6 +8127,7 @@ export class App {
     this.spare.dispose();
     this.resets.dispose();
     this.titles.dispose();
+    this.brigade.dispose();
     const services = [this.checks.dispose(), ...this.disposers.splice(0).map(fn => Promise.resolve().then(fn))];
     const handles = [...this.sessions.values()].map(rt => {
       rt.clearSteerWaits();

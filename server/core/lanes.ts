@@ -213,7 +213,7 @@ export class Lanes {
     const folder = rt.meta.cwd;
     const root = await repoRoot(folder);
     if (!root) return { error: 'This folder is not a git repository.' };
-    const made = await createLane({ folder, dir: this.laneDir(root), slug, provisional });
+    const made = await createLane({ folder, dir: this.laneDir(root), slug, provisional, isolated: !!rt.meta.brigade });
     if ('error' in made) return made;
     try {
       if (!(await pinFolder(made.cwd, true))) throw new Error();
@@ -430,6 +430,7 @@ export class Lanes {
   async land(rt: SessionRuntime, message?: string, verified?: BrigadeRevision): Promise<LaneLandResult> {
     const lane = rt.meta.lane;
     if (!lane) return { ok: false, error: 'This chat does not work in a lane.' };
+    if (rt.meta.brigade && !verified) return { ok: false, error: 'Land this worker from the Brigade queue after verification.' };
     if (working(rt)) return { ok: false, error: 'The agent is still working. Stop it first.' };
     return this.once(rt, async () => {
       if (!this.ours(lane) || rt.meta.lane?.path !== lane.path || working(rt) || this.host.sending?.(rt)) return { ok: false, error: 'The chat changed while waiting to land.' };
@@ -454,6 +455,7 @@ export class Lanes {
       if ((rt.meta.lane ?? rt.meta.retainedLanes?.at(-1))?.path !== lane.path || working(rt) || this.host.sending?.(rt)) return { ok: false, error: 'The chat changed while waiting to discard.' };
       const left = await this.leave(rt, lane, { force: true });
       if (!left.ok) return left;
+      if (rt.meta.brigade) rt.update({ brigade: { ...rt.meta.brigade, outcome: 'discarded', queuedAt: undefined, autoReview: false } });
       rt.notice('info', `Discarded lane ${lane.branch}`);
       return { ok: true };
     });

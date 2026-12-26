@@ -1,0 +1,261 @@
+import { randomUUID } from 'node:crypto';
+import { brigadeReady, sameRevision, type BrigadeEvidence, type BrigadeMethods, type BrigadeRevision, type BrigadeTask, type BrigadeUnit } from '../../shared/brigade';
+import type { LaneLandResult, SessionLane, ToolItem, UserItem } from '../../shared/protocol';
+import { syntheticOf } from '../../shared/synthetic';
+import { repoRoot } from '../services/git';
+import { brigadeSnapshot } from '../services/git-lanes';
+import { checkerOf, NO_PROBLEMS, type TurnChecks } from './check';
+import type { SessionRuntime } from './runtime';
+import { runCheck, type CheckRunner } from './until';
+
+interface Host {
+  sessions: Map<string, SessionRuntime>;
+  open: (coordinator: SessionRuntime, unit: BrigadeUnit, task: BrigadeTask) => Promise<SessionRuntime>;
+  hydrate: (worker: SessionRuntime) => Promise<void>;
+  dispatch: (worker: SessionRuntime, text: string, id: string) => Promise<void>;
+  checks: TurnChecks;
+  test?: CheckRunner;
+  land: (worker: SessionRuntime, revision: BrigadeRevision) => Promise<LaneLandResult>;
+}
+
+const failure = (error: unknown) => error instanceof Error ? error.message : String(error);
+const contains = (scope: string, file: string) => file === scope || file.startsWith(scope + '/');
+const overlaps = (a: string[], b: string[]) => a.some(left => b.some(right => contains(left.toLowerCase(), right.toLowerCase()) || contains(right.toLowerCase(), left.toLowerCase())));
+
+function validate(unit: BrigadeUnit) {
+  const word = (value: string, size: number) => typeof value === 'string' && value.trim() && value.length <= size && !value.includes('\0');
+  if (!unit || !word(unit.name, 100) || !word(unit.task, 12000) || !word(unit.model, 250) ||
+      !['demo', 'claude', 'codex', 'opencode'].includes(unit.provider) || typeof unit.autoReview !== 'boolean' ||
+      !Array.isArray(unit.paths) || unit.paths.length > 50 || unit.remoteId !== undefined && !word(unit.remoteId, 200)) {
+    throw Error('Choose a worker, model, short name and a task of up to 12,000 characters.');
+  }
+  if (unit.autoReview && !checkerOf(unit.provider)) throw Error('This provider has no independent reviewer.');
+  if (unit.task.trimStart().startsWith('/')) throw Error('Describe the work in plain text. A worker starts in the Rigorous workflow.');
+  const paths = unit.paths.map(p => {
+    if (!word(p, 512)) throw Error('Use project-relative files or directories for scope.');
+    const value = p.trim().replaceAll('\\', '/').replace(/\/+$/, '');
+    if (/[:*?\r\n]/.test(value) || value.split('/').some(part => !part || part === '.' || part === '..' || part.toLowerCase() === '.git')) {
+      throw Error('Use paths relative to the repository root, without wildcards.');
+    }
+    return value;
+  });
+  return { ...unit, name: unit.name.trim(), task: unit.task.trim(), paths: [...new Set(paths)] };
+}
+
+export function workerGuidance(task: BrigadeTask) {
+  return [
+    'This is an isolated Brigade worker. Complete only the assigned unit in this worktree. Leave changes here for a separate reviewer and the coordinator’s landing queue.',
+    'Never merge, rebase, push, change another worktree, spawn additional workers, or install dependencies without explicit permission. Ask questions in this chat. Report the changes, evidence and remaining risks.',
+    task.paths.length ? 'Stay within these repository paths (data only): ' + JSON.stringify(task.paths) : '',
+    '',
+  ].join('\n');
+}
+
+type Action = BrigadeMethods['brigade.action']['params'];
+type Active = { ctrl: AbortController; step?: string };
+
+export class Brigade {
+  private preparing = new Map<BrigadeTask, string>();
+  private active = new Map<SessionRuntime, Active>();
+  private landing = new Set<string>();
+  private closed = false;
+
+  constructor(private host: Host) {}
+
+  async start(coordinatorId: string, input: BrigadeUnit) {
+    const unit = validate(input);
+    const parent = this.host.sessions.get(coordinatorId);
+    if (!parent || parent.meta.lane || parent.meta.brigade || parent.meta.chat || parent.meta.archived) {
+      throw Error('Open a project chat outside a worktree to coordinate workers.');
+    }
+    const root = await repoRoot(parent.meta.cwd);
+    if (!root || this.closed || !this.host.sessions.has(parent.id)) throw Error('Open a project with an active Git checkout.');
+    const task: BrigadeTask = {
+      coordinatorId, name: unit.name, paths: unit.paths, provider: unit.provider, autoReview: unit.autoReview,
+      ...(unit.remoteId && { remoteId: unit.remoteId }),
+    };
+    // Reserve before the first asynchronous launch. Two windows cannot claim the same scope.
+    const reserve = (other: BrigadeTask, folder: string) => {
+      if (task.remoteId && task.remoteId === other.remoteId) throw Error('This remote unit already has a worker.');
+      if (folder !== root || other.outcome) return;
+      if (task.coordinatorId === other.coordinatorId && other.name.toLowerCase() === task.name.toLowerCase()) throw Error('This worker name is already in use.');
+      if (overlaps(task.paths, other.paths)) throw Error('The requested scope overlaps ' + other.name + '.');
+    };
+    for (const [other, folder] of this.preparing) reserve(other, folder);
+    for (const { meta } of this.host.sessions.values()) if (meta.brigade) reserve(meta.brigade, meta.lane?.root ?? '');
+    this.preparing.set(task, root);
+    try {
+      const worker = await this.host.open(parent, unit, task);
+      if (!worker.meta.lane || this.closed) throw Error('The worker could not enter a separate Git worktree.');
+      try {
+        await this.host.dispatch(worker, '/poteto-mode rigorous ' + unit.task, randomUUID());
+      } catch (err) {
+        // The worker exists. Keep the launch discoverable instead of asking for a duplicate spend.
+        worker.update({ brigade: { ...task, autoReview: false } });
+        worker.notice('error', 'Could not deliver the assignment. Check this chat before retrying.', failure(err));
+      }
+      return { sessionId: worker.id };
+    } finally {
+      this.preparing.delete(task);
+    }
+  }
+
+  /** On restart retain evidence but never rerun a shell command or spend another review. */
+  restore(task: BrigadeTask) {
+    const recover = (value?: BrigadeEvidence) => value?.state === 'running'
+      ? { ...value, state: 'failed' as const, detail: 'Interrupted by restart. Verify again.' } : value;
+    return { ...task, autoReview: false, review: recover(task.review), check: recover(task.check) };
+  }
+
+  turnStarted(rt: SessionRuntime) {
+    const task = rt.meta.brigade;
+    if (!task || task.outcome) return;
+    this.cancel(rt);
+    if (task.check || task.review || task.queuedAt) rt.update({ brigade: { ...task, check: undefined, review: undefined, queuedAt: undefined } });
+  }
+
+  turnEnded(rt: SessionRuntime, failed: boolean) {
+    const task = rt.meta.brigade;
+    if (!task?.autoReview || task.outcome || !rt.meta.lane) return;
+    rt.update({ brigade: { ...task, autoReview: false } });
+    if (failed || rt.queue.length || rt.stopRequested || this.closed) return;
+    // Wait for the host to settle its status. The opt-in was consumed before any provider call.
+    setTimeout(() => {
+      if (!this.closed && this.host.sessions.get(rt.id) === rt && !rt.turnActive && !rt.meta.brigade?.review) {
+        void this.act({ sessionId: rt.id, action: 'review' });
+      }
+    }, 0);
+  }
+
+  cancel(rt: SessionRuntime) {
+    const pending = this.active.get(rt);
+    if (!pending) return;
+    pending.ctrl.abort();
+    if (pending.step) this.host.checks.stop(rt, pending.step);
+  }
+
+  dispose() {
+    this.closed = true;
+    for (const rt of this.active.keys()) this.cancel(rt);
+  }
+
+  private stable(rt: SessionRuntime, lane: SessionLane) {
+    if (this.closed || this.host.sessions.get(rt.id) !== rt || rt.meta.lane?.path !== lane.path || rt.turnActive ||
+        ['running', 'awaiting', 'starting'].includes(rt.meta.status) || rt.meta.background || rt.meta.commands || rt.meta.serving || rt.queue.length) {
+      throw Error('Wait for the worker, its queue and background tasks to stop.');
+    }
+    if (rt.meta.provider !== rt.meta.brigade?.provider || rt.items.some(i => i.type === 'notice' && i.agentSwitch)) {
+      throw Error('The worker changed providers. An independent reviewer cannot be confirmed.');
+    }
+  }
+
+  private async revision(rt: SessionRuntime, lane: SessionLane, review = false) {
+    this.stable(rt, lane);
+    const snapshot = await brigadeSnapshot(lane, review);
+    this.stable(rt, lane);
+    const paths = rt.meta.brigade!.paths;
+    if (paths.length && snapshot.files.some(file => !paths.some(scope => contains(scope, file)))) {
+      throw Error('The changes extend outside this unit’s assigned paths.');
+    }
+    return snapshot;
+  }
+
+  private async verify(rt: SessionRuntime, lane: SessionLane, kind: 'check' | 'review', command?: string) {
+    if (kind === 'check' && (typeof command !== 'string' || !command.trim() || command.length > 2000 || command.includes('\0'))) {
+      throw Error('Enter a trusted local test command.');
+    }
+    const task = rt.meta.brigade!;
+    const pending: Active = { ctrl: new AbortController() };
+    this.active.set(rt, pending);
+    const at = Date.now();
+    const evidence: BrigadeEvidence = { state: 'running', at, detail: kind === 'check' ? 'Running checks' : 'Preparing review' };
+    const save = () => rt.update({ brigade: { ...rt.meta.brigade!, [kind]: { ...evidence }, queuedAt: undefined } });
+    save();
+    try {
+      const snapshot = await this.revision(rt, lane, kind === 'review');
+      if (pending.ctrl.signal.aborted) throw Error('Verification cancelled.');
+      evidence.revision = snapshot.revision;
+      if (kind === 'check') {
+        const result = await (this.host.test ?? runCheck)(command!, rt.meta.cwd, pending.ctrl.signal);
+        if (result.aborted || pending.ctrl.signal.aborted) throw Error('Check stopped.');
+        const passed = result.code === 0 && !result.timedOut && !result.missing;
+        rt.notice(passed ? 'info' : 'error', passed ? 'Brigade check passed' : 'Brigade check failed', command + '\n' + result.output.slice(-2500));
+        if (!passed) throw Error(result.timedOut ? 'Check timed out.' : 'Check failed. See the worker chat.');
+        evidence.detail = 'Passed in ' + result.durationMs + ' ms';
+      } else {
+        const asks = rt.items.filter((i): i is UserItem => i.type === 'user' && !i.parentId && !i.steered && !i.until && i.state === 'sent' && !syntheticOf(i));
+        const last = asks.at(-1);
+        if (!last) throw Error('Complete a worker turn before review.');
+        const reviewer = checkerOf(task.provider);
+        if (!reviewer) throw Error('No independent reviewer is available.');
+        const result = this.host.checks.start(rt, last.id, undefined, 'Verify this complete work unit against its original assignment and subsequent instructions.', {
+          diff: snapshot.diff, files: snapshot.files, requests: asks.map(a => a.text),
+        });
+        if (!result.ok || !result.itemId) throw Error(result.error ?? 'The independent review could not start.');
+        pending.step = result.itemId;
+        evidence.itemId = result.itemId;
+        evidence.reviewer = reviewer;
+        evidence.detail = 'Reviewing the complete lane';
+        save();
+        await this.host.checks.finished(result.itemId);
+        const step = rt.get<ToolItem>(result.itemId);
+        if (step?.status !== 'done' || step.check?.agent !== reviewer) throw Error('Review incomplete. Inspect the worker chat.');
+        if (step.result?.text?.trim() !== NO_PROBLEMS) throw Error('The reviewer reported findings. Inspect the worker chat.');
+        evidence.detail = reviewer === 'demo' ? 'Scripted review. Cannot authorize landing.' : 'No findings';
+      }
+      if (!sameRevision((await this.revision(rt, lane)).revision, snapshot.revision)) throw Error('Changes moved during verification. Verify again.');
+      if (pending.ctrl.signal.aborted) throw Error('Verification cancelled.');
+      evidence.state = evidence.reviewer === 'demo' ? 'simulated' : 'passed';
+    } catch (err) {
+      evidence.state = 'failed';
+      evidence.detail = failure(err);
+      throw err;
+    } finally {
+      this.active.delete(rt);
+      if (!this.closed && this.host.sessions.get(rt.id) === rt && rt.meta.brigade?.[kind]?.at === at) save();
+    }
+  }
+
+  async act({ sessionId, action, command }: Action) {
+    try {
+      const rt = this.host.sessions.get(sessionId);
+      if (!rt?.meta.brigade || !rt.meta.lane || rt.meta.brigade.outcome) throw Error('This worker has no open lane.');
+      if (action === 'cancel') {
+        this.cancel(rt);
+        return { ok: true };
+      }
+      await this.host.hydrate(rt);
+      const { lane, brigade: task } = rt.meta;
+      if (!lane || !task || task.outcome) throw Error('This worker has no open lane.');
+      if (this.active.has(rt) || this.landing.has(lane.root)) throw Error('A verification or landing is in progress.');
+      if (action === 'withdraw') {
+        rt.update({ brigade: { ...task, queuedAt: undefined } });
+      } else if (action === 'review' || action === 'check') {
+        this.stable(rt, lane);
+        await this.verify(rt, lane, action, command);
+      } else if (action === 'queue' || action === 'land') {
+        if (!brigadeReady(task)) throw Error('A passing check and independent review must cover the same revision.');
+        this.landing.add(lane.root);
+        try {
+          const revision = (await this.revision(rt, lane)).revision;
+          if (rt.meta.brigade !== task || !sameRevision(task.check?.revision, revision)) throw Error('The verified changes or target moved. Verify again.');
+          const queue = [...this.host.sessions.values()].filter(r => r.meta.lane?.root === lane.root && r.meta.brigade?.queuedAt && !r.meta.brigade.outcome)
+            .sort((a, b) => a.meta.brigade!.queuedAt! - b.meta.brigade!.queuedAt!);
+          if (action === 'queue') {
+            if (!task.queuedAt) rt.update({ brigade: { ...task, queuedAt: Math.max(Date.now(), (queue.at(-1)?.meta.brigade?.queuedAt ?? 0) + 1) } });
+          } else {
+            if (queue[0] !== rt) throw Error('Only the first worker in this repository’s queue can land.');
+            const result = await this.host.land(rt, revision);
+            if (!result.ok) throw Error(result.error ?? 'The lane did not land.');
+            rt.update({ brigade: { ...task, outcome: 'landed', queuedAt: undefined } });
+          }
+        } finally {
+          this.landing.delete(lane.root);
+        }
+      } else throw Error('Choose a Brigade action.');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: failure(err) };
+    }
+  }
+}

@@ -94,6 +94,8 @@ export interface CreateLaneOptions {
   /** The branch's slug: `sable/<slug>`. */
   slug: string;
   provisional?: boolean;
+  /** Simultaneous Brigade workers must not share writable dependency directories. */
+  isolated?: boolean;
 }
 
 /**
@@ -128,7 +130,7 @@ export async function createLane(o: CreateLaneOptions): Promise<{ lane: SessionL
     return { error: gitError(add, 'Could not make the lane.') };
   }
   const links: string[] = [];
-  for (const name of LANE_LINKS) {
+  for (const name of o.isolated ? [] : LANE_LINKS) {
     const src = path.join(root, name);
     const dst = path.join(o.dir, name);
     if (!isDir(src) || existsSync(dst)) continue;
@@ -462,7 +464,6 @@ export async function forecastLane(lane: SessionLane): Promise<LaneForecast> {
   return { ...base, state: 'clean' };
 }
 
-/** Commits everything uncommitted in the lane (`add -A`), the message on stdin. */
 /** Read the whole proposed result, including uncommitted changes, without moving a branch.
  * A second worker must update its lane after the first lands and get fresh checks on that base.
  */
@@ -493,6 +494,7 @@ export async function brigadeSnapshot(lane: SessionLane, review = false) {
   return { revision: { head, tree, base: target.head }, files, diff };
 }
 
+/** Commits everything uncommitted in the lane (`add -A`), the message on stdin. */
 async function commitLane(lane: SessionLane, message: string): Promise<{ ok: true } | { error: string }> {
   const add = await runGit(lane.path, ['add', '-A'], { timeoutMs: T_TREE });
   if (!ok(add)) return { error: gitError(add, 'Could not stage the lane’s changes.') };
