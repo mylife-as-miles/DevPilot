@@ -108,7 +108,7 @@ export const matches = (text: string, words: string[]) => {
 };
 
 /** The words around the first match: a line or two, cut at word boundaries. */
-export function snippetOf(text: string, words: string[]): string {
+export function snippetOf(text: string, words: string[], max = SEARCH.snippet): string {
   const flat = plainOf(text).replace(/\s+/g, ' ').trim();
   const low = flat.toLowerCase();
   let at = Infinity;
@@ -116,13 +116,13 @@ export function snippetOf(text: string, words: string[]): string {
     const i = low.indexOf(w);
     if (i >= 0 && i < at) at = i;
   }
-  if (!Number.isFinite(at) || flat.length <= SEARCH.snippet) return flat.slice(0, SEARCH.snippet);
+  if (!Number.isFinite(at) || flat.length <= max) return flat.slice(0, max);
   let from = Math.max(0, at - 48);
   if (from > 0) {
     const sp = flat.indexOf(' ', from);
     if (sp >= 0 && sp < at) from = sp + 1;
   }
-  let to = Math.min(flat.length, from + SEARCH.snippet);
+  let to = Math.min(flat.length, from + max);
   if (to < flat.length) {
     const sp = flat.lastIndexOf(' ', to);
     if (sp > at) to = sp;
@@ -134,7 +134,7 @@ export function snippetOf(text: string, words: string[]): string {
 
 /** An item's field as it stood in the file: a string's body without its quotes, or any other value's JSON. */
 type Field = { kind: 'str' | 'raw'; raw: string; over: boolean };
-type Fields = Partial<Record<string, Field>>;
+export type Fields = Partial<Record<string, Field>>;
 
 /** How much of an item's field is kept (bytes; 0: skipped unread). */
 const ITEM_WANT = new Map<string, number>([
@@ -210,6 +210,8 @@ export class FieldScan {
     private readonly doc: boolean,
     private readonly onItem: (fields: Fields, index: number) => void,
     private readonly onOverride?: (fields: Fields) => void,
+    /** How much of an item's field is kept, for a reader that wants others than search does; `item`: what was kept of it so far. */
+    private readonly want: (field: string, item: Fields | null) => number = itemWant,
   ) {}
 
   /** Whether the object at depth `d` is one whose fields are read: a doc's root, an item. */
@@ -220,7 +222,7 @@ export class FieldScan {
   /** How much of the value of the key at depth `d` is kept. */
   private wanted(d: number): number {
     const k = this.keyOf[d] ?? '';
-    return this.doc && d === 1 ? (ROOT_WANT.has(k) ? 64 : 0) : itemWant(k);
+    return this.doc && d === 1 ? (ROOT_WANT.has(k) ? 64 : 0) : this.want(k, this.item);
   }
 
   private take(b: Buffer, s: number, e: number) {
@@ -401,7 +403,7 @@ function cutEscape(s: string): string {
   return n % 2 ? s.slice(0, -1) : s;
 }
 
-function valueOf(f: Field | undefined): unknown {
+export function valueOf(f: Field | undefined): unknown {
   if (!f) return undefined;
   try {
     if (f.kind === 'str') return JSON.parse(`"${f.over ? cutEscape(f.raw) : f.raw}"`);

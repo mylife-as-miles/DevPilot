@@ -133,6 +133,11 @@ export class ProjectChecks {
 
   /** The project's folder upward from a real path (see the header). */
   private async up(real: string): Promise<string> {
+    return (await this.marked(real)) ?? real;
+  }
+
+  /** The nearest folder from here up that carries a project's mark; none is looked for in the home folder or above it. */
+  private async marked(real: string): Promise<string | null> {
     const home = await this.userHome;
     for (let at = real, i = 0; i < 64; i++) {
       const parent = path.dirname(at);
@@ -140,12 +145,34 @@ export class ProjectChecks {
       if ((await there(path.join(at, CHECKS_FILE))) || (await there(path.join(at, '.git')))) return at;
       at = parent;
     }
-    return real;
+    return null;
   }
 
   /** The project's folder a chat in `cwd` works in, without reading its checks. */
   async rootOf(cwd: string): Promise<string> {
     return (await this.locate(cwd)).root;
+  }
+
+  /**
+   * The project a chat's folder belongs to, also where that folder is gone: then only by the mark of one
+   * above it. Without that nothing says whose it was: two projects that were deleted would meet in the
+   * folder both stood in.
+   */
+  async projectOf(folder: string): Promise<string | null> {
+    for (let at = path.resolve(folder), gone = false; ; gone = true) {
+      try {
+        const real = await realpath(at);
+        return gone ? await this.marked(real) : await this.rootOf(real);
+      } catch (err) {
+        if (!['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? '') || path.dirname(at) === at) return null;
+        at = path.dirname(at);
+      }
+    }
+  }
+
+  /** Whether a folder is the person's home or one above it: no project, and what is written there holds everywhere. */
+  async isHome(root: string): Promise<boolean> {
+    return within(root, await this.userHome);
   }
 
   private async locate(cwd: string): Promise<Place> {
@@ -702,7 +729,8 @@ export function projectChecksOf(app: App): ProjectChecks {
   return s;
 }
 
-export function registerProjectChecks(app: App) {
+export function registerProjectChecks(app: App, opts: { userHome?: string } = {}) {
+  if (!services.has(app)) services.set(app, new ProjectChecks(app, opts));
   const checks = () => projectChecksOf(app);
   app.register('checks.list', ({ cwd }) => checks().list(cwd));
   app.register('checks.test', ({ cwd, check }) => checks().test(cwd, check));

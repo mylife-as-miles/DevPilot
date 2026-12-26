@@ -1,3 +1,5 @@
+import { asksForPast } from '@shared/recall';
+
 /**
  * The rules a widget frame lives by, kept pure so they can be tested: when a widget may send a
  * message as the user, how many messages it may post, and how its height may change.
@@ -30,7 +32,7 @@ export interface PromptContext {
   lastSentAt: number;
 }
 
-export type PromptRefusal = 'disabled' | 'empty' | 'too-long' | 'no-gesture' | 'busy' | 'prompt-open' | 'too-soon';
+export type PromptRefusal = 'disabled' | 'empty' | 'too-long' | 'permission' | 'no-gesture' | 'busy' | 'prompt-open' | 'too-soon';
 export type PromptVerdict = { ok: true; text: string } | { ok: false; reason: PromptRefusal };
 
 /** Control characters other than tab and newline are dropped; blank runs are tidied. */
@@ -46,6 +48,8 @@ export function judgePrompt(c: PromptContext): PromptVerdict {
   const text = cleanPromptText(c.text);
   if (!text) return { ok: false, reason: 'empty' };
   if (text.length > PROMPT_MAX) return { ok: false, reason: 'too-long' };
+  // These words allow an agent to read the project's earlier chats: only the person may say them.
+  if (asksForPast(text)) return { ok: false, reason: 'permission' };
   // Only right after the user acted inside this very frame.
   if (!c.frameFocused || !c.userActive) return { ok: false, reason: 'no-gesture' };
   if (c.promptOpen) return { ok: false, reason: 'prompt-open' };

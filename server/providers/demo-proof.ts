@@ -133,7 +133,7 @@ const RUN = 'npm test -- list';
 
 export const proof: Scenario = async ({ s, prompt, own }) => {
   const failed = /\bfail/i.test(prompt);
-  const words: Record<OwnToolName, string> = { show_proof: 'Proof', record_proof: 'Record the Browser tab', propose_check: 'Propose a check', propose_brief: 'Propose a brief' };
+  const words: Record<OwnToolName, string> = { show_proof: 'Proof', record_proof: 'Record the Browser tab', propose_check: 'Propose a check', propose_brief: 'Propose a brief', recall_chats: 'Look through earlier chats', propose_skill: 'Propose a skill' };
   /** One of Devpilot's own tools, through the path a real agent's call takes. */
   const call = async (name: OwnToolName, input: Record<string, unknown>) => {
     const id = await s.tool({ name: ownToolId({ name }), kind: name === 'show_proof' ? 'proof' : 'browser', title: input.action === 'stop' ? 'Stop recording' : words[name], detail: {}, input });

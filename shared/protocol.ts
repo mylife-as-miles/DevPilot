@@ -18,6 +18,8 @@ import type {
 import type { HandoverManifest, HandoverOverview, HandoverPolicy, HandoverTaskEdit } from './handover';
 import type { FailureDetail, FailureEdit, FailureMatch, FailureOverview, FailurePolicy, FailureQuery } from './failures';
 import type { BriefCard } from './brief';
+import type { PastChat } from './recall';
+import type { SkillCard } from './skill';
 import type { CheckProposal, ChecksReport, ChecksState, CheckTrial, ProjectCheck } from './project-checks';
 import type { Proof, ProofFrame } from './proof';
 import type { GatewayAuthStyle, GatewayBalance, GatewayBilling, GatewayInfo, GatewayKind, GatewayProtocol, GatewayState } from './gateway';
@@ -1038,7 +1040,7 @@ export type ToolKind =
   | 'device'
   /** Files the agent hands the person (Claude Code's SendUserFile): shown as file cards in the conversation (`detail.files`). */
   | 'share'
-  /** A check for the project (`propose_check`) or a brief for a task (`propose_brief`), shown as a card the person decides on (`ToolItem.proposal`, `ToolItem.brief`). */
+  /** A check for the project (`propose_check`), a brief for a task (`propose_brief`) or a skill (`propose_skill`), shown as a card the person decides on (`ToolItem.proposal`, `ToolItem.brief`, `ToolItem.skill`). */
   | 'proposal'
   /** What the agent shows for its work (`show_proof`), as a card (`ToolItem.proof`). */
   | 'proof'
@@ -1280,6 +1282,10 @@ export interface ToolItem extends BaseItem {
   proposal?: CheckProposal;
   /** A `propose_brief` call that went through: the task written down, and whether the person started it (the bridge owns it). */
   brief?: BriefCard;
+  /** A `propose_skill` call that went through: the skill, and whether the person added it (the bridge owns it). */
+  skill?: SkillCard;
+  /** A `recall_chats` call: the earlier chats its answer told from. */
+  past?: PastChat[];
   /** A `show_proof` call that went through: the claims, each with what the bridge itself recorded for it. */
   proof?: Proof;
   /**
@@ -3168,6 +3174,8 @@ export interface RpcMethods {
   'checks.decide': { params: { sessionId: string; itemId: string; accept: boolean; check?: ProjectCheck }; result: { ok: boolean; error?: string } };
   /** Answers a proposed brief (`ToolItem.brief`): starts it here or in a new chat (`sessionId` in the answer), or `null` for not now. */
   'brief.decide': { params: { sessionId: string; itemId: string; start: 'here' | 'new' | null }; result: { ok: boolean; error?: string; sessionId?: string } };
+  /** Answers a proposed skill (`ToolItem.skill`): adding it writes the files its card names. */
+  'skill.decide': { params: { sessionId: string; itemId: string; accept: boolean }; result: { ok: boolean; error?: string } };
   /** Runs the checks over the chat's last turn again and sends what they find, with its rounds counted anew ("Send again" where they gave up). */
   'checks.run': { params: { sessionId: string }; result: { ok: boolean; error?: string } };
   /** A picture of a proof, as a data URL; null when it is gone. */

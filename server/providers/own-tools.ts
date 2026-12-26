@@ -3,18 +3,20 @@ import type { AppSettings, SessionMeta, ToolDetail, ToolKind } from '../../share
 import { BRIEF_TOOL_SPEC } from './brief-tool';
 import { CHECK_TOOL_SPEC } from './check-tool';
 import { PROOF_TOOLS } from './proof-tool';
+import { RECALL_TOOLS } from './recall-tool';
 import { WIDGET_SERVER } from './widget-tool';
 
 /**
  * Devpilot's own tools whose call becomes a card in the conversation: `propose_check` (a check for
  * the project, for the person to decide on), `show_proof` and `record_proof` (what the agent shows
- * for its work), `propose_brief` (a task written down, for the person to start). One registry, so a
+ * for its work), `propose_brief` (a task written down, for the person to start), `propose_skill` (a way
+ * of working, for the person to add), and `recall_chats` (the project's earlier chats). One registry, so a
  * tool is described once and both agents get it the same way: Claude Code from the in-process MCP
  * server (`claude-widget.ts`), Codex as a dynamic tool (`codex.ts`). A call runs through `ProviderContext.ownTool`, whose handlers the services register
  * on the app (`App.handleOwnTool`). OpenCode gets none of Devpilot's tools.
  */
 
-export type OwnToolName = 'propose_check' | 'show_proof' | 'record_proof' | 'propose_brief';
+export type OwnToolName = 'propose_check' | 'show_proof' | 'record_proof' | 'propose_brief' | 'recall_chats' | 'propose_skill';
 
 export interface OwnTool {
   name: OwnToolName;
@@ -33,9 +35,9 @@ export interface OwnTool {
 
 /** Where Codex keeps those that wait behind its tool search: it takes a deferred tool only inside a namespace. */
 export const OWN_NAMESPACE = 'devpilot';
-export const OWN_NAMESPACE_DESCRIPTION = 'Devpilot: record the page as proof (record_proof), write a brief for a task when the user asks for one (propose_brief).';
+export const OWN_NAMESPACE_DESCRIPTION = 'Devpilot: record the page as proof (record_proof), write a brief for a task when the user asks for one (propose_brief), look through earlier chats (recall_chats), propose a skill (propose_skill).';
 
-export const OWN_TOOLS: readonly OwnTool[] = [CHECK_TOOL_SPEC, ...PROOF_TOOLS, BRIEF_TOOL_SPEC];
+export const OWN_TOOLS: readonly OwnTool[] = [CHECK_TOOL_SPEC, ...PROOF_TOOLS, BRIEF_TOOL_SPEC, ...RECALL_TOOLS];
 
 /** The tool's full name inside Claude Code. */
 export const ownToolId = (tool: Pick<OwnTool, 'name'>) => `mcp__${WIDGET_SERVER}__${tool.name}`;

@@ -235,11 +235,11 @@ describe("Devpilot's own tools a Codex thread has", () => {
     expect(hasOwnTool(h.rt.meta, 'show_proof')).toBe(true);
     await h.send('first');
     await until(() => h.rt.turnActive, 'the turn');
-    expect(h.rt.meta.ownTools).toEqual({ thread: 'th1', names: ['propose_check', 'show_proof', 'record_proof', 'propose_brief'] });
+    expect(h.rt.meta.ownTools).toEqual({ thread: 'th1', names: ['propose_check', 'show_proof', 'record_proof', 'propose_brief', 'recall_chats', 'propose_skill'] });
     // What the agent looks for only when asked waits in a namespace: Codex takes a deferred tool in no other place.
     const sent = h.calls.find((c) => c.method === 'thread/start')!.params.dynamicTools as { type: string; name: string; tools?: { name: string; deferLoading?: boolean }[] }[];
-    expect(sent.filter((t) => ['propose_check', 'show_proof', 'record_proof', 'propose_brief'].includes(t.name)).map((t) => t.name)).toEqual(['propose_check', 'show_proof']);
-    expect(sent.find((t) => t.name === 'devpilot')?.tools?.map((t) => [t.name, t.deferLoading])).toEqual([['record_proof', true], ['propose_brief', true]]);
+    expect(sent.filter((t) => ['propose_check', 'show_proof', 'record_proof', 'propose_brief', 'recall_chats', 'propose_skill'].includes(t.name)).map((t) => t.name)).toEqual(['propose_check', 'show_proof']);
+    expect(sent.find((t) => t.name === 'devpilot')?.tools?.map((t) => [t.name, t.deferLoading])).toEqual([['record_proof', true], ['propose_brief', true], ['recall_chats', true], ['propose_skill', true]]);
     expect([hasOwnTool(h.rt.meta, 'show_proof'), hasOwnTool({ ...h.rt.meta, providerSessionId: 'th0' }, 'show_proof'), hasOwnTool({ provider: 'codex', providerSessionId: 'th1' }, 'show_proof'), hasOwnTool({ provider: 'claude', providerSessionId: 'x' }, 'show_proof')]).toEqual([true, false, false, true]);
   });
 });

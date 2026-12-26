@@ -37,13 +37,13 @@ describe("Devpilot's own tools: one registry for both agents", () => {
 
   it("goes to a chat's own agent, never to a sub-agent, a read-only check or the Customize chat", () => {
     const names = (meta?: Parameters<typeof ownToolsFor>[1], settings = DEFAULT_SETTINGS) => ownToolsFor(settings, meta).map((t) => t.name);
-    expect(names({ id: 'chat' })).toEqual(['propose_check', 'show_proof', 'record_proof', 'propose_brief']);
+    expect(names({ id: 'chat' })).toEqual(['propose_check', 'show_proof', 'record_proof', 'propose_brief', 'recall_chats', 'propose_skill']);
     expect(names(undefined)).toEqual([]);
     expect(names({ id: 'sub-1' })).toEqual([]);
     expect(names({ id: 'chat', options: { readOnly: true } })).toEqual([]);
     expect(names({ id: 'chat', custom: true } as never)).toEqual([]);
     // With the checks off nobody is asked to propose one; proof stays.
-    expect(names({ id: 'chat' }, { ...DEFAULT_SETTINGS, projectChecks: false })).toEqual(['show_proof', 'record_proof', 'propose_brief']);
+    expect(names({ id: 'chat' }, { ...DEFAULT_SETTINGS, projectChecks: false })).toEqual(['show_proof', 'record_proof', 'propose_brief', 'recall_chats', 'propose_skill']);
   });
 
   it('has a closed JSON schema with every parameter described', () => {

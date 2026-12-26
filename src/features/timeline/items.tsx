@@ -7,6 +7,9 @@ import { Sweep } from '@/components/Sweep';
 import { cachedHeight } from '@/features/genui/near';
 import { BriefCard } from '@/features/brief/BriefCard';
 import { briefHeight } from '@/features/brief/words';
+import { RecallStep } from '@/features/recall/RecallStep';
+import { SkillCard } from '@/features/recall/SkillCard';
+import { skillHeight } from '@/features/recall/words';
 import { ProposalCard } from '@/features/checks/ProposalCard';
 import { ProjectChecksRow } from '@/features/checks/ProjectChecksRow';
 import { WidgetBlock } from '@/features/genui/WidgetBlock';
@@ -133,6 +136,7 @@ export function estimate(item: TimelineItem | undefined): number {
       if (item.proof) return proofHeight(item.proof);
       if (item.proposal) return 180;
       if (item.brief) return briefHeight(item.brief);
+      if (item.skill) return skillHeight(item.skill);
       if (item.kind === 'share') return 20 + Math.ceil((item.detail.files?.length || 1) / 3) * 200 + (item.detail.caption ? 36 : 0);
       return item.kind === 'agent' || item.kind === 'plan' ? 72 : 28;
     case undefined:
@@ -231,7 +235,7 @@ export const ItemRow = memo(function ItemRow({ id, nested = false, answer = fals
     case 'tool':
       // Generative UI: the call is the widget itself, not a step; files handed over are their cards.
       // A check the agent proposes and what it shows as proof are cards; a refused call is a step.
-      body = item.proposal ? <ProposalCard item={item} sessionId={sessionId} /> : item.brief ? <BriefCard item={item} sessionId={sessionId} /> : item.proof ? <ProofCard item={item} sessionId={sessionId} /> : item.kind === 'widget' ? <WidgetBlock item={item} sessionId={sessionId} /> : item.kind === 'share' ? <FileShare item={item} /> : <ToolView item={item} />;
+      body = item.proposal ? <ProposalCard item={item} sessionId={sessionId} /> : item.brief ? <BriefCard item={item} sessionId={sessionId} /> : item.skill ? <SkillCard item={item} sessionId={sessionId} /> : item.past ? <RecallStep item={item} past={item.past} /> : item.proof ? <ProofCard item={item} sessionId={sessionId} /> : item.kind === 'widget' ? <WidgetBlock item={item} sessionId={sessionId} /> : item.kind === 'share' ? <FileShare item={item} /> : <ToolView item={item} />;
       break;
     case 'notice':
       body = item.until?.project ? <ProjectChecksRow report={item.until.project} end={item.until.end} sessionId={sessionId} /> : item.until ? <UntilEnd item={item} /> : <Notice item={item} />;

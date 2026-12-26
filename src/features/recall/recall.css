@@ -1,0 +1,37 @@
+/* Earlier chats and proposed skills (RecallStep.tsx, SkillCard.tsx): the frame and the keys are those of
+   a proposed check (checks.css), the facts those of a brief (brief.css). */
+
+.rcl-chats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rcl-chats li {
+  display: flex;
+  min-width: 0;
+}
+
+.rcl-chat,
+.rcl-gone {
+  overflow: hidden;
+  font-size: var(--t-small);
+  line-height: 20px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rcl-gone {
+  color: var(--text-3);
+}
+
+/* The whole of it, over two lines if need be: two of them differ in their first folder alone. */
+.rcl-path {
+  color: var(--text-2);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}

@@ -24,7 +24,7 @@ Find your task in the table and read that file before you change anything there,
 | Accounts, sign-in, limits, usage, moving a chat | [accounts](docs/agents/accounts.md) |
 | Claude Code, Codex or OpenCode in particular; models, effort, the prompt Devpilot adds | [providers](docs/agents/providers.md) |
 | API gateways, keys, the relay, the balancer, the ChatGPT plan | [gateways](docs/agents/gateways.md) |
-| Project checks, proof cards, task briefs, Devpilot's own tools | [checks](docs/agents/checks.md) |
+| Project checks, proof cards, task briefs, looking back (`/recall`, `/learn`), proposed skills, Devpilot's own tools | [checks](docs/agents/checks.md) |
 | Lanes, race, until, Spare, pull requests, search, export, titles, previews, Customize | [features](docs/agents/features.md) |
 | Electron, start-up, quitting, updates, Mac builds, starting programs | [desktop](docs/agents/desktop.md) |
 | `mobile/` and pairing | [phone](docs/agents/phone.md) |

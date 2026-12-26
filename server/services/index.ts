@@ -14,6 +14,8 @@ import { registerPhone } from './phone';
 import { registerExport } from './export';
 import { registerProfile } from './profile';
 import { registerBriefs } from './briefs';
+import { registerRecall } from './recall';
+import { registerSkills } from './skills';
 import { registerProjectChecks } from './project-checks';
 import { registerProofs } from './proofs';
 import { registerPrompts } from './prompts';
@@ -56,7 +58,9 @@ export function registerServices(app: App, opts: ServiceOptions = {}) {
   registerPulls(app);
   registerSeen(app);
   registerGateway(app);
-  registerProjectChecks(app);
+  registerProjectChecks(app, { userHome: opts.userHome });
   registerBriefs(app);
+  registerRecall(app);
+  registerSkills(app);
   registerProofs(app);
 }

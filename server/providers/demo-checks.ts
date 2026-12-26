@@ -4,7 +4,7 @@ import path from 'node:path';
 import { CHECKS_FILE, type ProjectCheck } from '../../shared/project-checks';
 import { proof } from './demo-proof';
 import type { Scenario } from './demo-scenarios';
-import { ownToolId } from './own-tools';
+import { ownToolByName, ownToolId } from './own-tools';
 
 /**
  * The Demo agent and the project's checks. "workaround" sets up a tiny project with a check against
@@ -183,5 +183,61 @@ export const briefWork: Scenario = async ({ s }) => {
   await s.think('The brief names one file and one place in it.');
   await change(s, src, src.fixed, 'Focus right away');
   await s.say('The quick search takes the focus in the same step that shows it.');
+  s.finish();
+};
+
+/** The ids and titles in an answer of `recall_chats`. */
+const chatsIn = (text: string) => [...text.matchAll(/^([\da-f-]{8,}) "(.+?)", /gm)].map((m) => ({ id: m[1], title: m[2] }));
+
+/** Calls `recall_chats` or `propose_skill` as a step, as a real agent's call goes. */
+async function callOwn(s: Parameters<Scenario>[0]['s'], call: Parameters<Scenario>[0]['own'], name: 'recall_chats' | 'propose_skill', input: Record<string, unknown>) {
+  const look = ownToolByName(name)!.describe(input);
+  const id = await s.tool({ name: ownToolId({ name }), ...look, input });
+  s.start(id);
+  const r = (await call?.(name, input, id)) ?? { ok: false, text: 'Devpilot has no such tool here.' };
+  s.complete(id, { text: r.text, ...(r.ok ? {} : { isError: true }) }, r.ok ? 'done' : 'error');
+  return r;
+}
+
+/** `/recall <topic>`: searches the project's earlier chats and reads the closest. */
+export const recallPast: Scenario = async ({ s, prompt, own: call }) => {
+  const topic = prompt.slice(prompt.lastIndexOf('It is about: ') + 'It is about: '.length).trim();
+  await s.think('Earlier chats first: what was said there about this.');
+  const found = await callOwn(s, call, 'recall_chats', { words: topic });
+  const [best] = found.ok ? chatsIn(found.text) : [];
+  if (!best) {
+    await s.say(found.ok ? 'Nothing in the earlier chats of this project speaks of that.' : found.text);
+    return s.finish();
+  }
+  const read = await callOwn(s, call, 'recall_chats', { chat: best.id });
+  const said = [...read.text.matchAll(/^User[^:\n]*: (.+)$/gm)].map((m) => m[1]).slice(-2);
+  await s.say(`The closest is **${best.title}**. ${said.length ? `You wrote there:\n\n${said.map((x) => `- ${x.slice(0, 200)}`).join('\n')}` : ''}`);
+  s.finish();
+};
+
+/** `/learn`: what the person said after their first messages, and a skill for it. */
+export const learnPast: Scenario = async ({ s, own: call }) => {
+  await s.think('What was corrected more than once, in which chats.');
+  const past = await callOwn(s, call, 'recall_chats', { corrections: true });
+  const chats = past.ok ? chatsIn(past.text) : [];
+  if (chats.length < 2) {
+    await s.say(past.ok ? 'Nothing repeats yet: it takes the same correction in at least two chats.' : past.text);
+    return s.finish();
+  }
+  const r = await callOwn(s, call, 'propose_skill', {
+    name: 'visible-changes',
+    description: 'Use after any change a person can see in the interface, before saying that it is done.',
+    instructions: [
+      '1. Open the page that changed at 1280 px and at 760 px.',
+      '2. Take a picture of each and look at it: cut text, uneven gaps, a control without a hover state.',
+      '3. Fix what you find and look again.',
+      '4. Show the last pictures as proof, and name what you did not look at.',
+      '',
+      'Do not say that it "should look right": either you looked, or you say that you did not.',
+    ].join('\n'),
+    why: 'A visible change was called done without anybody looking at it.',
+    from: chats.slice(0, 2).map((c) => c.id),
+  });
+  await s.say(r.ok ? 'One thing repeats: a visible change is called done before anybody looked. No program can decide that, so it is a skill and not a check.' : `I could not propose the skill: ${r.text}`);
   s.finish();
 };

@@ -16,7 +16,7 @@ import { BROWSER_TOOLS, browserLineUrl, stripBrowserLine, type BrowserOp } from 
 import { demoPortal } from './demo-portal';
 import { signInShips } from '../services/sign-ins';
 import { demoSite, LOOKS, siteCss, siteHtml } from './demo-site';
-import { briefPropose, briefWork, checksBreak, checksFix, checksPropose } from './demo-checks';
+import { briefPropose, briefWork, checksBreak, checksFix, checksPropose, learnPast, recallPast } from './demo-checks';
 import { proof } from './demo-proof';
 import type { OwnToolName } from './own-tools';
 import { AUTH_FIXED, AUTH_JS, SESSION_FIXED, SESSION_JS, seedUntilFixture, untilFixture } from './demo-until';
@@ -2364,6 +2364,8 @@ export const SCENARIOS = {
   checksBreak,
   briefPropose,
   briefWork,
+  recallPast,
+  learnPast,
   proof,
 } satisfies Record<string, Scenario>;
 export type ScenarioId = keyof typeof SCENARIOS;
@@ -2377,6 +2379,9 @@ const KEYWORDS: [RegExp, ScenarioId][] = [
   // A task written down (`/brief`), and the work a started brief asks for (demo-checks.ts).
   [/^Write a brief for this task\b/, 'briefPropose'],
   [/^# .+\n[\s\S]*\n## Done when\n/, 'briefWork'],
+  // Looking back (`/recall`, `/learn`, shared/recall.ts).
+  [/^Look through this project's earlier chats \(recall_chats\)/, 'recallPast'],
+  [/^Look back over this project's earlier chats \(recall_chats/, 'learnPast'],
   // Until green: Sable's message for a failing check, and the project to loop on (demo-until.ts).
   // The project's own checks (demo-checks.ts): what they found, and a turn that writes a banned pattern.
   [/^The check `Project checks` failed/, 'checksFix'],
