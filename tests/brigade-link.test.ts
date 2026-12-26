@@ -1,0 +1,211 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { BrigadeLink, brigadeLinkFromEnv } from '../server/core/brigade-link'
+import { readDesktopLink, registerRemoteBrigade } from '../server/core/remote-brigade'
+import type { App } from "../server/app"
+import type { RemoteBrigadeMethods } from "../shared/remote-brigade"
+import type { SessionMeta } from "../shared/protocol"
+import type { BrigadeUnit } from "../shared/brigade"
+
+const folders: string[] = []
+afterEach(async () => {
+  await Promise.all(folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })))
+})
+
+async function pair() {
+  const base = await mkdtemp(path.join(tmpdir(), 'brigade-test-'))
+  folders.push(base)
+  const directory = path.join(base, 'link')
+  await mkdir(directory)
+  const keyFile = path.join(base, 'local-key')
+  const secret = randomBytes(32).toString('hex')
+  await writeFile(keyFile, secret, { mode: 0o600 })
+  const config = { machine: 'Dell', peer: 'MacBook', directory, keyFile }
+  const sender = new BrigadeLink(config)
+  const receiver = () => new BrigadeLink({ ...config, machine: config.peer, peer: config.machine })
+  return { base, config, secret, sender, receiver }
+}
+const unit = {
+  role: 'Reviewer',
+  task: 'Review the updated test',
+  provider: 'codex',
+  model: 'example-model',
+}
+
+describe('Brigade link', { timeout: 20_000 }, () => {
+  it('supports receipts, exclusive approval, restart recovery and one terminal result', async () => {
+    const { sender, receiver, config, secret } = await pair()
+    const id = randomUUID()
+    const request = await sender.send({ ...unit, id })
+    expect(request.status).toBe('pending')
+    expect(await sender.send({ ...unit, id })).toEqual(request)
+    await expect(sender.send({ ...unit, id, task: 'Replacement' })).rejects.toThrow()
+    expect(await receiver().list()).toMatchObject([{ ...unit, id, status: 'pending' }])
+    expect((await sender.list())[0]?.receivedAt).toEqual(expect.any(Number))
+    await expect(sender.claim(id)).rejects.toThrow()
+    await expect(receiver().claim(id, 'An unapproved task')).rejects.toThrow()
+    await expect(receiver().update(id, 'running')).rejects.toThrow()
+    const attempts = await Promise.allSettled([receiver().claim(id), receiver().claim(id)])
+    expect(attempts.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    await expect(receiver().claim(id)).rejects.toThrow()
+    await expect(sender.update(id, 'completed')).rejects.toThrow()
+    await receiver().update(id, 'running', 'Checking')
+    await receiver().update(id, 'running', 'Reviewing')
+    expect(await sender.list()).toMatchObject([{ id, status: 'running', result: 'Reviewing' }])
+    const done = await receiver().update(id, 'completed', 'Checked independently')
+    expect(await receiver().update(id, 'completed', 'Checked independently')).toEqual(done)
+    await expect(receiver().update(id, 'failed')).rejects.toThrow()
+    expect(await new BrigadeLink(config).list()).toEqual([done])
+    for (const name of await readdir(config.directory))
+      expect(await readFile(path.join(config.directory, name), 'utf8')).not.toContain(secret)
+  })
+
+  it('distinguishes requests to stop from actual stops and handles refusal without any launch', async () => {
+    const { sender, receiver } = await pair()
+    const first = await sender.send(unit)
+    await sender.stop(first.id)
+    await expect(receiver().claim(first.id)).rejects.toThrow()
+    await receiver().update(first.id, 'stopped')
+    const second = await sender.send(unit)
+    await receiver().claim(second.id)
+    await expect(receiver().stop(second.id)).rejects.toThrow()
+    expect(await sender.stop(second.id)).toMatchObject({ stopRequested: true, status: 'running' })
+    expect(await sender.stop(second.id)).toMatchObject({ stopRequested: true, status: 'running' })
+    await receiver().update(second.id, 'stopped')
+    const third = await receiver().send(unit)
+    await sender.update(third.id, 'declined')
+    await expect(sender.claim(third.id)).rejects.toThrow()
+    expect((await receiver().list()).map((task) => task.status).sort()).toEqual([
+      'declined',
+      'stopped',
+      'stopped',
+    ])
+  })
+
+  it('ignores foreign peers and altered, oversized, renamed or unsigned records', async () => {
+    const { sender, receiver, config, base } = await pair()
+    const { id } = await sender.send(unit)
+    const file = path.join(config.directory, 'brigade-' + id + '.request.json')
+    const wire = await readFile(file, 'utf8')
+    const otherKey = path.join(base, 'other-key')
+    await writeFile(otherKey, randomBytes(32).toString('hex'))
+    expect(await new BrigadeLink({ ...config, keyFile: otherKey }).list()).toEqual([])
+    expect(await new BrigadeLink({ ...config, peer: 'PC' }).list()).toEqual([])
+    await writeFile(path.join(config.directory, 'brigade-' + randomUUID() + '.request.json'), wire)
+    for (const invalid of [
+      wire.replace(unit.task, 'Run something else'),
+      '{}',
+      'x'.repeat(70000),
+    ]) {
+      await writeFile(file, invalid)
+      expect(await receiver().list()).toEqual([])
+      await expect(receiver().claim(id)).rejects.toThrow()
+    }
+  })
+
+  it('keeps the pair and key file out of child environments, including incomplete configurations', async () => {
+    const { config } = await pair()
+    const env = {
+      BRIGADE_LINK_DIR: config.directory,
+      BRIGADE_KEY_FILE: config.keyFile,
+      BRIGADE_MACHINE: config.machine,
+      BRIGADE_PEER: config.peer,
+      PATH: '/unchanged',
+    }
+    expect(readDesktopLink(env)?.peer).toBe(config.peer)
+    expect(env).toEqual({ PATH: '/unchanged' })
+    const incomplete = { BRIGADE_KEY_FILE: config.keyFile }
+    expect(readDesktopLink(incomplete)).toBeUndefined()
+    expect(incomplete).toEqual({})
+  })
+
+  it('enables only an explicitly configured private pair and rejects unsafe inputs', async () => {
+    const { sender, config, secret } = await pair()
+    expect(brigadeLinkFromEnv({})).toBeUndefined()
+    expect(
+      brigadeLinkFromEnv({
+        BRIGADE_MACHINE: config.machine,
+        BRIGADE_PEER: config.peer,
+        BRIGADE_LINK_DIR: config.directory,
+        BRIGADE_KEY_FILE: config.keyFile,
+      })?.peer,
+    ).toBe(config.peer)
+    const inside = path.join(config.directory, 'do-not-share')
+    await writeFile(inside, randomBytes(32).toString('hex'))
+    for (const invalid of [
+      { directory: '.' },
+      { keyFile: inside },
+      { machine: '../PC' },
+      { peer: config.machine },
+    ])
+      expect(() => new BrigadeLink({ ...config, ...invalid })).toThrow()
+    await rm(inside)
+    for (const invalid of [
+      { task: ' ' },
+      { task: secret },
+      { task: 'a'.repeat(8001) },
+      { task: 'Bearer ' + randomUUID() },
+      { id: '../PC' },
+      { command: 'go' },
+      { cwd: config.directory },
+      { role: 'a\nb' },
+    ])
+      await expect(sender.send({ ...unit, ...invalid })).rejects.toThrow()
+    await expect(sender.stop('../PC')).rejects.toThrow()
+    expect(await readdir(config.directory)).toEqual([])
+  })
+
+  it.skipIf(process.platform === 'win32')('never follows inbox symlinks', async () => {
+    const { sender, receiver, config, base } = await pair()
+    const { id } = await sender.send(unit)
+    const outside = path.join(base, 'outside')
+    await writeFile(outside, 'unchanged')
+    await symlink(outside, path.join(config.directory, 'brigade-' + id + '.claim.json'))
+    await expect(receiver().claim(id)).rejects.toThrow()
+    expect(await readFile(outside, 'utf8')).toBe('unchanged')
+  })
+})
+
+it('requires explicit local approval, binds a worker once, and shares only a manually authored report', async () => {
+  const { sender, receiver } = await pair()
+  const request = await sender.send(unit)
+  type Route = RemoteBrigadeMethods['brigade.link']
+  let invoke!: (input: Route['params']) => Promise<Route['result']>
+  const started: BrigadeUnit[] = []
+  let worker: SessionMeta | undefined
+  const app = {
+    register(name: string, handler: typeof invoke) {
+      expect(name).toBe('brigade.link')
+      invoke = handler
+    },
+    runtime() { return { meta: { cwd: 'local-only' } } },
+    brigadeWorker() { return worker },
+    async startBrigade(coordinatorId: string, unit: BrigadeUnit) {
+      started.push(unit)
+      worker = { id: 'worker-local-only', status: 'running', brigade: { coordinatorId, remoteId: unit.remoteId } } as SessionMeta
+      return { sessionId: worker.id }
+    },
+  } as unknown as App
+  registerRemoteBrigade(app, receiver())
+  const coordinatorId = 'project'
+  const action = { action: 'approve' as const, id: request.id, task: request.task, coordinatorId, provider: 'demo' as const, model: 'local-model' }
+  await invoke({ action: 'list', coordinatorId })
+  await expect(invoke({ ...action, approved: false as never })).rejects.toThrow(/approve/)
+  expect(started).toHaveLength(0)
+  await invoke({ ...action, approved: true })
+  registerRemoteBrigade(app, receiver())
+  await expect(invoke({ ...action, approved: true })).rejects.toThrow()
+  expect(started).toMatchObject([{ provider: 'demo', model: 'local-model', task: unit.task, remoteId: request.id, paths: [], autoReview: false }])
+  const report = { action: 'report' as const, id: request.id, coordinatorId, status: 'completed' as const, result: 'Peer checks passed' }
+  await expect(invoke(report)).rejects.toThrow(/stop/)
+  worker!.status = 'idle'
+  await expect(invoke({ ...report, coordinatorId: 'other' })).rejects.toThrow()
+  const view = await invoke(report)
+  expect(view?.tasks[0]?.worker?.id).toBe('worker-local-only')
+  const reply = await sender.list()
+  expect(reply).toMatchObject([{ id: request.id, status: 'completed', result: report.result }])
+  expect(JSON.stringify(reply)).not.toContain('local-only')
+})

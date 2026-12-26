@@ -449,7 +449,9 @@ class DemoSession implements ProviderSession {
     this.script = s;
     // The line Sable adds about the Browser tab, and its notes for the agent, are not the user's words: they never pick a scenario.
     // A carry-on from a summary after a limit is the person's words again with Sable's trailer: carried on, not begun again.
-    const { id, rotated } = item.text.includes(RESUME_SUMMARY_TRAILER) ? { id: 'carryOn' as const, rotated: false } : pickScenario(stripWrappers(stripBrowserLine(item.text)), this.rt.meta.mode || this.mode, this.rotation);
+    // A workflow's investigation and review instructions contain scenario keywords too.
+    const task = item.workflowMode ? this.rt.get<UserItem>(item.id)?.text ?? item.text : item.text;
+    const { id, rotated } = item.text.includes(RESUME_SUMMARY_TRAILER) ? { id: 'carryOn' as const, rotated: false } : pickScenario(stripWrappers(stripBrowserLine(task)), this.rt.meta.mode || this.mode, this.rotation);
     if (rotated) this.rotation++;
     let error: string | undefined;
     // An account at its cap refuses the turn the way a real agent does: the limit is reported, nothing runs.
@@ -475,7 +477,7 @@ class DemoSession implements ProviderSession {
       if (id !== 'command') s.step();
       const trackWork = this.ctx.trackWork;
       const ownTool = this.ctx.ownTool;
-      const result = await SCENARIOS[id]({ s, prompt: item.text, item, model, ...(trackWork ? { track: (args: unknown, stepId?: string) => trackWork(this.rt, args, stepId) } : {}), ...(ownTool ? { own: (name: OwnToolName, input: unknown, stepId?: string) => ownTool(this.rt, name, input, stepId) } : {}) });
+      const result = await SCENARIOS[id]({ s, prompt: task, item, model, ...(trackWork ? { track: (args: unknown, stepId?: string) => trackWork(this.rt, args, stepId) } : {}), ...(ownTool ? { own: (name: OwnToolName, input: unknown, stepId?: string) => ownTool(this.rt, name, input, stepId) } : {}) });
       if (result && 'error' in result) error = result.error;
     } catch (err) {
       if (this.current !== ctrl || err instanceof Aborted) {

@@ -1076,6 +1076,26 @@
   --chip-bg: var(--fill-4);
 }
 
+.cm-workflow {
+  flex-shrink: 0;
+  padding: 0 6px;
+}
+
+.cm-workflow[data-selected] {
+  --chip-bg: var(--fill-2);
+  --chip-ring: var(--press-up);
+}
+
+.cm-workflow[data-selected] svg {
+  color: var(--text);
+}
+
+.workflow-focus {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+
 .cm-mode svg,
 .cm-mode:hover svg {
   color: var(--text-2);

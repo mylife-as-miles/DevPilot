@@ -1,8 +1,10 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ChangeEvent, type KeyboardEvent, type RefObject } from 'react';
 import { isRemote, mayCall } from '@/lib/remote';
+import { Brigade } from '@/features/brigade/Brigade';
 import { createPortal } from 'react-dom';
 import { DropdownMenu as RM } from 'radix-ui';
 import type { Attachment, QueuedMessage } from '@shared/protocol';
+import { parseWorkflow, queuedWorkflowError, workflowDraft, workflowError } from '@shared/workflows';
 import { syntheticLine, syntheticOf, userItemText } from '@shared/synthetic';
 import { beginHandoff, bindHandoff, cancelHandoff, claimHandoff, takeHomeDraft } from '@/features/home/handoff';
 import { Icon } from '@/icons';
@@ -28,7 +30,8 @@ import { keepDrafts, keepRecovery } from './drafts';
 import { carryOver, leaveField, putBack, shownUltra, ultraAnswered, type UltraPick } from './restore';
 import { holdSend, holdTake, queueDraft, takingDraft, waitForTake, submissionId, moveSend, sendBack, sendDone } from './pending';
 import { watchWidth } from './width-watch';
-import { HomeChips, ModeMenu, openComposerMenu, useHomeSignedOut, useMenuPlace } from './Controls';
+import { prepareReview, WorkflowReview, type ReviewRequest } from './WorkflowReview';
+import { HomeChips, ModeMenu, WorkflowMenu, openComposerMenu, useHomeSignedOut, useMenuPlace } from './Controls';
 import { CoveSkin } from './Cove';
 import { PROVIDER_NAME } from '@/art/Logo';
 import { ModelEffort, type PhraseHandle } from './Phrase';
@@ -284,6 +287,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
   const pendingCaret = useRef<number | null>(null);
   const listId = useId();
 
+  const [brigadeGoal, setBrigadeGoal] = useState<string>();
   const [caret, setCaret] = useState(0);
   // Whether the field has focus matters only to an open typeahead: kept in a ref, and a render is
   // asked for only when there is a trigger to show or hide (focus moving on mount or on a send
@@ -318,6 +322,8 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
   });
   const shell = variant === 'session' && text.startsWith('!');
   const trimmed = text.trim();
+  const workflow = parseWorkflow(trimmed);
+  const [review, setReview] = useState<(ReviewRequest & { source: string })>();
   const canSend = shell ? text.slice(1).trim().length > 0 : trimmed.length > 0 || attachments.length > 0;
   // The project's checks after a turn: their Stop is the chat's own.
   const checking = useStore((s) => variant === 'session' && !!sessionId && !!s.sessions[sessionId]?.checking);
@@ -547,6 +553,8 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
       openModel: () => phrase.current?.open('model'),
       setModel: (name: string) => modelCommand(name, choice),
       openMode: () => openComposerMenu('mode'),
+      openWorkflow: () => openComposerMenu('workflow'),
+      openBrigade: setBrigadeGoal,
       openEffort: () => phrase.current?.open('level'),
       // A paid speed (Claude's fast mode) is asked for in the model and effort panel the first time in a session.
       toggleSpeed: speeds.length
@@ -719,9 +727,19 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
       clear();
       return;
     }
-    if (!canSend) return;
+    if (!canSend || review) return;
+    if (workflow) {
+      if (!workflow.task && !workflow.explicit) return void openComposerMenu('workflow');
+      const issue = workflowError(workflow.task);
+      if (issue) return void toast(issue, 'error');
+      if (workflow.mode === 'review') {
+        const request = prepareReview(sessionId, workflow.task, attachments.length);
+        if (request) setReview({ ...request, source: text });
+        return;
+      }
+    }
     const m = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(trimmed);
-    if (m && !attachments.length) {
+    if (!workflow && m && !attachments.length) {
       const cmd = appCommandsFor(sessionId).find((c) => c.name === m[1]);
       if (cmd) {
         const typed = { text, attachments: EMPTY };
@@ -746,7 +764,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
     }
     const draft = { text, attachments, recovery: useStore.getState().drafts[key]?.recovery };
     // A command picked by its short name goes out under the full one the agent knows it by.
-    const body = expandCommand(trimmed, caps);
+    const body = workflow ? trimmed : expandCommand(trimmed, caps);
     const id = submissionId(key, draft);
     const out = draft.recovery?.retry?.id === id && draft.recovery.payload ? draft.recovery.payload : parcel(body, attachments);
     // The words leave the field for where they land: the conversation, or the queue tray while a
@@ -870,6 +888,10 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
         return;
       }
       if (before.text.trim() || before.attachments.length) {
+        // Validate before recording a pending swap. A rejected edit has no recovery receipt.
+        const request = parseWorkflow(before.text);
+        const issue = request && queuedWorkflowError(request);
+        if (issue) return void useStore.getState().toast(issue, 'error');
         const recovery = { ...queueDraft(q).recovery!, swap: parcel(before.text.trim(), before.attachments),
           preview: { text: before.text, files: before.attachments.map(a => a.id) } };
         setDraft(key, { ...before, recovery });
@@ -932,7 +954,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
       }
       // (A check Sable sent back in the person's place has no words of theirs: nothing to recall.)
       const words = userItemText(it);
-      if (words.trim()) out.push(words);
+      if (words.trim()) out.push(it.workflowMode ? workflowDraft(it.workflowMode, words) : words);
     }
     return out;
   };
@@ -1063,6 +1085,13 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
         phrase.current.toggle();
       }}
     >
+      {review && (
+        <WorkflowReview request={review} onClose={started => {
+          setReview(undefined);
+          const current = useStore.getState().drafts[key];
+          if (started && current?.text === review.source && !current.attachments.length) clear();
+        }} />
+      )}
       {menuOpen && (
         <SuggestMenu
           id={listId}
@@ -1167,6 +1196,9 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
               <>
                 <AttachMenu images={images} side={popSide} onAdd={pickFiles} onMention={mentionStable} />
                 <ModeMenu choice={choice} side={popSide} onClosed={focus} />
+                <WorkflowMenu value={workflow?.explicit ?? (workflow?.task ? workflow.mode : 'standard')} side={popSide}
+                  onPick={mode => setText(workflowDraft(mode, text))} onClosed={focus} />
+                {sessionId && !isRemote() && <Brigade sessionId={sessionId} goal={brigadeGoal} onChange={setBrigadeGoal} />}
               </>
             )}
           </div>
