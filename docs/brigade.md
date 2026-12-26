@@ -8,6 +8,8 @@ In the desktop app, start in a project chat on a named branch in a trusted Git r
 
 To get help dividing a project, type `/brigade Add session expiry without changing the API` in the coordinator chat. **Plan units** prepares a planning prompt. Review the draft before sending it to the current agent. The draft asks for planning only. Your agent’s current permissions and usage settings still apply.
 
+![Coordinator project goal before drafting a planning request](brigade-plan.png)
+
 After the reply, reopen **Plan units**. Up to four valid suggestions from the latest completed answer appear as editable units. Choose **Edit unit**, inspect the scope and assignment, choose a model and start one worker if you approve. Malformed plans, conflicting paths and requests with extra permissions, shell command fields or model settings are ignored. A suggestion never triggers a provider or tool call by itself.
 
 Create one **New unit** per independent assignment. For example, one worker can change the session store and its tests while another updates the API documentation. Enter a name, an acceptance criterion and an agent and model available on this computer. **Start worker** authorizes that provider turn. Provider charges and account limits apply.
