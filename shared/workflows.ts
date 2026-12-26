@@ -1,0 +1,42 @@
+/** Per-message Pstack workflows. The draft/queue carries a selector, never a provider prompt. */
+export const WORKFLOWS = {
+  standard: 'Standard',
+  rigorous: 'Rigorous',
+  autonomous: 'Autonomous',
+  optimization: 'Optimization',
+  review: 'Independent Review',
+} as const;
+
+export type Workflow = keyof typeof WORKFLOWS;
+export type AgentWorkflow = Exclude<Workflow, 'standard' | 'review'>;
+export const WORKFLOW_COMMAND = 'poteto-mode';
+export const WORKFLOW_USAGE = 'Use /poteto-mode [standard|rigorous|autonomous|optimization|review] <task>';
+export const REVIEW_FOCUS_LIMIT = 3000;
+
+function route(task: string): Workflow {
+  if (/^(?:(?:please|independently)\s+)*(?:review|audit|double[- ]check|verify independently|check independently|independent review)\b/i.test(task)) return 'review';
+  if (/\b(?:optimi[sz](?:e|ing|ation)|benchmarks?|hill[- ]?climb(?:ing)?|latency|throughput|profil(?:e|ing)|performance|minimi[sz]e|maximi[sz]e|speed up|reduce (?:memory|runtime|cost))\b/i.test(task)) return 'optimization';
+  if (/\b(?:autonomous(?:ly)?|unattended|end[- ]to[- ]end|until (?:the )?(?:tests?|checks?|build|it) (?:pass(?:es)?|succeed(?:s)?|works?))\b/i.test(task)) return 'autonomous';
+  return 'rigorous';
+}
+
+export function parseWorkflow(text: string) {
+  const prefix = /^\s*\/(?:pstack:)?poteto-mode(?:\s+|$)/i.exec(text);
+  if (!prefix) return;
+  const rest = text.slice(prefix[0].length);
+  const token = /^\S+/.exec(rest)?.[0].toLowerCase();
+  const explicit = token && Object.hasOwn(WORKFLOWS, token) ? token as Workflow : undefined;
+  const task = explicit ? rest.slice(explicit.length).trimStart() : rest;
+  return { mode: explicit ?? route(task), task, explicit };
+}
+
+/** Keep the entire draft, including newlines and the caret's trailing space, when switching. */
+export function workflowDraft(mode: Workflow, text: string) {
+  const task = parseWorkflow(text)?.task ?? text;
+  return mode === 'standard' ? task : `/${WORKFLOW_COMMAND} ${mode} ${task}`;
+}
+
+export function workflowError(task: string) {
+  if (!task.trim()) return WORKFLOW_USAGE;
+  if (/^\/[^\s/]+(?:\s|$)/.test(task.trimStart())) return 'Choose a workflow for a task, or run the slash command on its own.';
+}

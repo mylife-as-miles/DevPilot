@@ -521,9 +521,9 @@ export async function rewindTo(sessionId: string, itemId: string, restoreFiles: 
  * "Check with Codex": the other agent reviews the changes of the finished turn that `turnId` (its
  * first message) started, read-only; its block shows under that turn. Answers the check's step id.
  */
-export async function checkTurn(sessionId: string, turnId: string): Promise<string | null> {
+export async function checkTurn(sessionId: string, turnId: string, focus?: string): Promise<string | null> {
   try {
-    const r = await bridge.call('turn.check', { sessionId, turnId });
+    const r = await bridge.call('turn.check', { sessionId, turnId, ...(focus !== undefined && { focus }) });
     if (!r.ok && r.error) useStore.getState().toast(r.error, 'error');
     return r.itemId ?? null;
   } catch (err) {

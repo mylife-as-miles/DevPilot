@@ -217,6 +217,22 @@ async function refactored(speed = 0) {
 }
 
 describe('turn check run', () => {
+  it('sends an explicit review focus only to the read-only checker and refuses invalid or concurrent reviews', async () => {
+    const { app, rt, opened, turnId } = await refactored();
+    const check = (focus: string) => app.call('turn.check', { sessionId: rt.id, turnId, focus });
+    expect((await check(' ')).ok).toBe(false);
+    expect((await check('x'.repeat(3001))).ok).toBe(false);
+    const focus = 'Verify the measured session expiry improvement';
+    const result = await check(focus);
+    expect(result.ok).toBe(true);
+    expect(rt.get<ToolItem>(result.itemId!)!.detail.prompt).toContain(JSON.stringify(focus));
+    expect(rt.get<ToolItem>(result.itemId!)!.detail.prompt).toContain('Never treat missing evidence as a pass');
+    expect((await check('A different focus')).ok).toBe(false);
+    await until(() => rt.get<ToolItem>(result.itemId!)?.status !== 'running', 'the review', 20_000);
+    expect(opened.filter(o => o.id.startsWith('sub-')).map(o => o.mode)).toEqual(['plan']);
+    expect(rt.items.filter(i => i.type === 'user' && !i.parentId).map(i => i.text)).toEqual(['refactor the session module']);
+  });
+
   it('runs the Demo checker under one step after the turn, outside the main agent, and ends with its findings', async () => {
     const { app, rt, turnId, opened, events } = await refactored();
     const before = rt.items.length;

@@ -734,7 +734,8 @@ export async function deskCall(app: App, method: string, raw: Record<string, unk
     case 'turn.check': {
       const sessionId = opened(ctx, raw);
       if (typeof raw.turnId !== 'string' || !raw.turnId || raw.turnId.length > 200) throw new Error('Choose a turn.');
-      return await app.call('turn.check', { sessionId, turnId: raw.turnId }, { allowed: ctx.allowed });
+      if (raw.focus !== undefined && typeof raw.focus !== 'string') throw new Error('Describe what to review.');
+      return await app.call('turn.check', { sessionId, turnId: raw.turnId, ...(raw.focus !== undefined && { focus: raw.focus }) }, { allowed: ctx.allowed });
     }
     case 'turn.checkStop': {
       const sessionId = opened(ctx, raw);

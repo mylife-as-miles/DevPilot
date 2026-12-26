@@ -1,4 +1,5 @@
 import type { UserItem } from '@shared/protocol';
+import { workflowDraft } from '@shared/workflows';
 import { keepRecovery } from '../composer/drafts';
 import { holdSend, sendBack, sendDone } from '../composer/pending';
 import { rewindTo, sendMessage, wholeMessage } from '@/state/actions';
@@ -33,6 +34,7 @@ export async function repeatMessage(sessionId: string, item: UserItem, text: str
       !sameOpenedRow(sessionId, item, whole))) return moved();
     // The row came cut: what goes out again is the whole message's words, read as the row's were.
     if (item.more && (text === item.text || text === userItemText(item))) text = userItemText(whole);
+    if (whole.workflow) text = workflowDraft(whole.workflow, text);
     const rewind = mode === 'footer' ? undefined : { itemId: item.id, expectedEnd, expectedLast: confirmedOlder ? undefined : whole };
     const draft = { text, attachments: whole.attachments ?? [], recovery: { rewind } };
     const pending = holdSend(sessionId, draft, false);
