@@ -321,7 +321,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
   const shell = variant === 'session' && text.startsWith('!');
   const trimmed = text.trim();
   const workflow = parseWorkflow(trimmed);
-  const [review, setReview] = useState<ReviewRequest>();
+  const [review, setReview] = useState<(ReviewRequest & { source: string })>();
   const canSend = shell ? text.slice(1).trim().length > 0 : trimmed.length > 0 || attachments.length > 0;
   const showStop = variant === 'session' && busy && !canSend;
   const ghost = !text && suggestion && !attachments.length ? suggestion : null;
@@ -728,7 +728,8 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
       const issue = workflowError(workflow.task);
       if (issue) return void toast(issue, 'error');
       if (workflow.mode === 'review') {
-        setReview(prepareReview(sessionId, workflow.task, attachments.length));
+        const request = prepareReview(sessionId, workflow.task, attachments.length);
+        if (request) setReview({ ...request, source: text });
         return;
       }
     }
@@ -1082,7 +1083,8 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
       {review && (
         <WorkflowReview request={review} onClose={started => {
           setReview(undefined);
-          if (started && useStore.getState().drafts[key]?.text === text) clear();
+          const current = useStore.getState().drafts[key];
+          if (started && current?.text === review.source && !current.attachments.length) clear();
         }} />
       )}
       {menuOpen && (

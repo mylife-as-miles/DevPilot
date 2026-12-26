@@ -121,6 +121,15 @@ These workflows adapt [Pstack](https://github.com/cursor/plugins/tree/main/pstac
 
 The bridge supplies instructions for one turn. The agent performs the experiments and reports measurements. DevPilot does not enforce the experiment count inside a model response, run a benchmark by itself, change permissions or start a second agent automatically. For a separate, enforced test loop, explicitly send a trusted check such as `/until --rounds 3 pnpm test` in the chat. That runs the command locally and can spend agent credits on follow-up turns. Stop it with `/until off`.
 
+<details>
+<summary>See the workflow menu and review confirmation in Demo</summary>
+
+![Workflow menu in the DevPilot composer](docs/workflows.png)
+
+![Confirmation before a read-only Demo review](docs/review-confirm.png)
+
+</details>
+
 ## Everything else
 
 Review comments on diffs: comment on lines in the Changes tab or an edit step, then send all of them to the agent as one review.
