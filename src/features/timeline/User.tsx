@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { UserItem } from '@shared/protocol';
+import { WORKFLOWS } from '@shared/workflows';
 import { userItemText } from '@shared/synthetic';
 import { CopyButton } from '@/components/CopyButton';
 import { ImageView } from '@/components/ImageView';
@@ -254,6 +255,7 @@ export const UserMessage = memo(function UserMessage({ item, landingId = item.id
         </div>
       )}
       <div className="user-card">
+        {item.workflowMode && <span className="user-mark"><Icon name="stack" size={11} />{WORKFLOWS[item.workflowMode]}</span>}
         {item.phoneSender?.kind === 'web' ? (
           // Sent from a browser through web access: always said, steered or not (who acted on this computer).
           <WebOrigin deviceId={item.phoneSender.deviceId} />

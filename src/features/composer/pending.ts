@@ -1,3 +1,4 @@
+import { parseWorkflow } from '@shared/workflows';
 import type { QueuedMessage } from '@shared/protocol';
 import type { FieldDraft } from './restore';
 
@@ -134,7 +135,7 @@ export function sendBack(p: PendingSend, now: FieldDraft | undefined, into: stri
   drop(p);
   const cur = now?.text ?? '';
   if (now && (cur || now.attachments.length || now.recovery?.queueId) &&
-      (p.uncertain || p.draft.recovery?.rewind || now.recovery?.queueId || now.recovery?.rewind || !p.fromField && now.recovery)) {
+      (parseWorkflow(cur) || parseWorkflow(p.draft.text) || p.uncertain || p.draft.recovery?.rewind || now.recovery?.queueId || now.recovery?.rewind || !p.fromField && now.recovery)) {
     p.key = into;
     deferred.push(p);
     changed();

@@ -2,6 +2,7 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState, type RefObject } 
 import { mayCall, useDangerModes } from '@/lib/remote';
 import { DropdownMenu as RM } from 'radix-ui';
 import { useShallow } from 'zustand/react/shallow';
+import { WORKFLOWS, type Workflow } from '@shared/workflows';
 import type { ModelInfo, ProviderId } from '@shared/protocol';
 import { isSignedIn } from '@/features/connect/plan';
 import { ProviderMark, PROVIDER_NAME } from '@/art/Logo';
@@ -39,7 +40,7 @@ const MENU_W = 208;
  * a first send from home with no folder opens the folder menu (Composer.tsx `submit`).
  */
 export const MENU_EVENT = 'sable:composer-menu';
-type MenuName = 'mode' | 'folder';
+type MenuName = 'mode' | 'folder' | 'workflow';
 export const openComposerMenu = (which: MenuName) => window.dispatchEvent(new CustomEvent(MENU_EVENT, { detail: which }));
 
 /** Open state kept inside the control, so opening a menu re-renders the menu and nothing else. */
@@ -118,6 +119,43 @@ interface MenuProps {
   choice: Choice;
   side: 'top' | 'bottom';
   onClosed: () => void;
+}
+
+const workflowIcons = { standard: 'stack', rigorous: 'list', autonomous: 'path', optimization: 'gauge', review: 'file-search' } as const;
+const workflows = Object.keys(WORKFLOWS) as Workflow[];
+
+/** A per-message workflow is independent of the provider's permission mode. */
+export function WorkflowMenu({ value, side, onPick, onClosed }: Omit<MenuProps, 'choice'> & { value: Workflow; onPick: (mode: Workflow) => void }) {
+  const [open, setOpen] = useMenuOpen('workflow');
+  const guard = useReleaseGuard(open);
+  const chip = useRef<HTMLButtonElement>(null);
+  const place = useMenuPlace(chip, open, side, workflows.length * ROW_H + MENU_PAD);
+  const label = `Workflow: ${WORKFLOWS[value]}`;
+  return (
+    <RM.Root open={open} onOpenChange={setOpen} modal={false}>
+      <Tip label={label} side="top">
+        <RM.Trigger asChild>
+          <Chip ref={chip} className="tb-chip cm-workflow" anchor="left" aria-label={label} data-selected={value !== 'standard' || undefined}
+            parts={[{ k: value, node: <Icon name={workflowIcons[value]} size={16} /> }]} />
+        </RM.Trigger>
+      </Tip>
+      <RM.Portal>
+        <RM.Content className="pop cm-pop mm-pop" data-spot side={place.side} align="start" sideOffset={place.sideOffset}
+          alignOffset={place.alignOffset} avoidCollisions={false} collisionPadding={10} style={{ width: MENU_W }} {...FOCUS_CURRENT}
+          onCloseAutoFocus={event => { event.preventDefault(); onClosed(); }}>
+          <RM.RadioGroup value={value} onValueChange={id => onPick(id as Workflow)} aria-label="Workflow for this message">
+            {workflows.map(id => (
+              <RM.RadioItem key={id} value={id} className="menu-item mm-row" data-current={id === value || undefined} {...guard}>
+                <Icon name={workflowIcons[id]} size={15} className="mm-lead" />
+                <span className="mm-name truncate">{WORKFLOWS[id]}</span>
+                <span className="mm-check">{id === value && <Icon name="check" size={14} />}</span>
+              </RM.RadioItem>
+            ))}
+          </RM.RadioGroup>
+        </RM.Content>
+      </RM.Portal>
+    </RM.Root>
+  );
 }
 
 // ───────────────────────── mode ─────────────────────────

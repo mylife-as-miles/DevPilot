@@ -550,16 +550,21 @@ describe('queueing', () => {
     expect(h.texts().at(-1)!.text).toMatch(/^Hi,/);
   });
 
-  it('sends queued messages in order, one per turn end', async () => {
-    const h = await setup();
+  it.each(['', '/poteto-mode autonomous '])('sends queued messages in order, one per turn end (%s)', async prefix => {
+    // At speed zero the first turn can finish during a queue save. Hold it until both rows land.
+    const h = await setup('default');
     await h.send(REFACTOR);
-    await h.send('hi');
+    await until(() => h.permissions().length === 1, 'permission');
+    await h.send(prefix + 'hi');
     await h.send('hi again');
-    expect(h.rt.queue.map((q) => q.text)).toEqual(['hi', 'hi again']);
+    expect(h.rt.queue.map((q) => q.text)).toEqual([prefix + 'hi', 'hi again']);
+    h.autoApprove();
+    await h.respond(h.permissions()[0].id, 'allow');
 
     await until(() => h.turns().length === 3, 'three turns', 8000);
     await h.idle();
     expect(users(h).map((u) => u.text)).toEqual([REFACTOR, 'hi', 'hi again']);
+    expect(users(h).map((u) => u.workflowMode)).toEqual([undefined, prefix ? 'autonomous' : undefined, undefined]);
     // Each queued message enters the timeline only after the previous turn closed.
     const turnIds = h.turns().map((t) => t.id);
     const at = (id: string) => addedAt(h, (e) => e.type === 'item.added' && e.item.id === id);

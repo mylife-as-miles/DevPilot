@@ -11,6 +11,7 @@
 
 import type { MemoryDetail, MemoryInput, MemoryMatch, MemoryPolicy, MemorySearch, MemoryStatus } from './intelligence';
 import type { CodeFileResult, CodeSearchResult } from './codebase';
+import type { AgentWorkflow } from './workflows';
 import type {
   CodeContextDelivery, CodeExplore, CodeFileInspectionResult, CodeHistoryWindow, CodeImpactResult, CodeIndexPolicy,
   CodeMemoryFreshness, CodeMode, CodeProductionStatus, CodeSymbolInspection,
@@ -942,6 +943,8 @@ export interface SteerDestination {
 }
 
 export interface UserItem extends BaseItem {
+  /** Per-turn guidance selected by the author. The task stays in text. */
+  workflowMode?: AgentWorkflow;
   /** A native RPC may have received this input. A restart without a receipt requires a decision. */
   awaitingNativeReceipt?: true;
   /** Held before dispatch by the account's credit policy. The limit card owns its continuation. */
@@ -3076,7 +3079,7 @@ export interface RpcMethods {
    * "Check with Codex" (`TurnCheck`): the other agent reviews the changes of the finished turn that
    * `turnId` (its first message) started, read-only, as a step placed after it. Answers the step's id, or why not.
    */
-  'turn.check': { params: { sessionId: string; turnId: string }; result: { ok: boolean; itemId?: string; error?: string } };
+  'turn.check': { params: { sessionId: string; turnId: string; focus?: string }; result: { ok: boolean; itemId?: string; error?: string } };
   /** Stops a running turn check (`itemId`: its step). */
   'turn.checkStop': { params: { sessionId: string; itemId: string }; result: { ok: boolean } };
   /** Lanes (`SessionLane`). `forecast` dry-merges the lane into the folder's branch; `land` commits what is uncommitted (with `message`), brings the lane's commits onto that branch and ends the lane; `discard` ends it and drops its work; `create` moves the session into a new lane now. */

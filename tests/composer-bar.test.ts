@@ -50,10 +50,10 @@ describe('a menu the bar opens stands by its own chip', () => {
 
   it('is what every menu of the bar uses, and their rows nest in the menu’s corner', () => {
     const controls = read('src/features/composer/Controls.tsx');
-    // The mode menu; the model and effort panel is Phrase.tsx's.
-    expect(controls.match(/sideOffset=\{place\.sideOffset\}/g)?.length).toBe(1);
+    // Permission and workflow menus. The model and effort panel is in Phrase.tsx.
+    expect(controls.match(/sideOffset=\{place\.sideOffset\}/g)?.length).toBe(2);
     expect(controls).not.toMatch(/panePlace|usePanePlace|closest<HTMLElement>\('\.cmp-card'\)/);
-    // The side comes from the placement on all four menus, and Radix never flips it (a flipped mode
+    // The side comes from the placement on each menu, and Radix never flips it (a flipped mode
     // menu kept the row order of the side it left).
     for (const file of ['Controls.tsx', 'Phrase.tsx', 'Composer.tsx']) {
       const src = read(`src/features/composer/${file}`);

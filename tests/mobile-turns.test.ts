@@ -218,7 +218,9 @@ describe('a review message on the phone', async () => {
     ] }] as Parameters<typeof transcript>[0]);
     expect(items[1]).toMatchObject({ type: 'tool' });
     expect(changesHeading(items[0])).toBe('This turn');
-    expect(changesHeading({ ...items[0], type: 'user', text: 'My own heading' })).toBe('My own heading');
+    const user = { id: 'task', ts: 1, type: 'user', state: 'sent', text: 'My own heading' } as const;
+    expect(changesHeading(user)).toBe('My own heading');
+    expect(changesHeading({ ...user, workflowMode: 'rigorous' })).toBe('My own heading');
   });
 
   it('leaves every other message alone', () => {

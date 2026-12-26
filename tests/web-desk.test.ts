@@ -92,6 +92,12 @@ describe('what a browser receives', () => {
     expect(hello.remote.files).toBe('shared');
   });
 
+  it('preserves per-message workflow selection for a paired browser without the submission fingerprint', () => {
+    const card = { id: 'w', ts: 1, type: 'user', text: 'Inspect checkout.ts', state: 'sent', workflowMode: 'rigorous' } as const;
+    expect(deskItem({ ...card, submitPrint: 'private' })).toEqual(card);
+    expect(deskPatch('user', { workflowMode: 'optimization', submitPrint: 'private' })).toEqual({ workflowMode: 'optimization' });
+  });
+
   it('an item without sender, account, native delivery or process fields', () => {
     const user = deskItem({ id: 'u', ts: 1, type: 'user', text: 'hi', phoneSender: { kind: 'web', deviceId: 'dev', generation: 1 }, issuedUuid: 'x', providerId: 'p', issuedTo: { provider: 'claude', cwd: 'D:/w' } } as unknown as TimelineItem);
     expect(user).toEqual({ id: 'u', ts: 1, type: 'user', text: 'hi' });
