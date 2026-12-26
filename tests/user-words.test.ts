@@ -70,8 +70,9 @@ describe('a person’s own message keeps every word', () => {
     expect(read('src/features/timeline/Again.tsx')).toMatch(/const text = userItemText\(item\);/);
     // A cut row sends the whole message's words again, read the same way.
     expect(read('src/features/timeline/repeat-message.ts')).toMatch(/text === userItemText\(item\)\)\) text = userItemText\(whole\);/);
-    // The composer's history recalls the same words, and nothing for a card with none of the person's.
-    expect(read('src/features/composer/Composer.tsx')).toMatch(/const words = userItemText\(it\);\s*if \(words\.trim\(\)\) out\.push\(words\);/);
+    // The composer's history recalls the same words, under the workflow they were sent with, and nothing
+    // for a card with none of the person's.
+    expect(read('src/features/composer/Composer.tsx')).toMatch(/const words = userItemText\(it\);\s*if \(words\.trim\(\)\) out\.push\(it\.workflowMode \? workflowDraft\(it\.workflowMode, words\) : words\);/);
   });
 
   it('the card that stands in from the press is the person’s own too, so its words never change when the row takes over', () => {

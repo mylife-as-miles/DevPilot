@@ -517,6 +517,7 @@ export class App {
     stopped: (rt) => {
       if (this.disposed || this.sessions.get(rt.id) !== rt || rt.turnActive) return;
       this.until.turnHeld(rt);
+      this.brigade.turnEnded(rt, true);
       if (this.personStops.get(rt) === this.stopsOf(rt)) this.drainAfterStop(rt);
       this.dueSoon(rt);
     },
@@ -6312,6 +6313,7 @@ export class App {
   private afterRest(rt: SessionRuntime): void {
     // "After this turn": the person's pick goes before anything Sable decides by itself.
     if (rt.meta.switchDue) return void this.dueSoon(rt);
+    this.brigade.atRest(rt);
     // Nothing more to do: a chat a limit moved away goes back once that account takes work again.
     void this.returnAfterLimit(rt).catch((err) => this.log('return after a limit failed', (err as Error).message));
   }

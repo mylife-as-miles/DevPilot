@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,6 +9,7 @@ import { NO_PROBLEMS, TurnChecks } from '../server/core/check';
 import { App } from '../server/app';
 import { projectScope } from '../server/intelligence/scope';
 import { DemoProvider } from '../server/providers/demo';
+import { registerServices } from '../server/services';
 
 const temps: string[] = [];
 const apps: App[] = [];
@@ -30,7 +31,7 @@ async function until(pred: () => boolean, what: string, ms = 45_000) {
 
 const TASK = 'refactor the session module';
 
-function setup() {
+function setup(services = false) {
   const home = mkdtempSync(path.join(tmpdir(), 'sable-brigade-'));
   temps.push(home);
   const repo = path.join(home, 'code', 'relay');
@@ -45,6 +46,7 @@ function setup() {
   git(repo, 'commit', '-q', '-m', 'first');
   const open = () => {
     const app = new App({ home: path.join(home, 'profile'), providers: [(ctx) => new DemoProvider(ctx, { speed: 0 })], quiet: true, userHome: home });
+    if (services) registerServices(app, { userHome: home });
     apps.push(app);
     return app;
   };
@@ -66,6 +68,38 @@ function setup() {
 }
 
 describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
+  it('waits with its one review until the project’s checks have looked and what they sent back is fixed', async () => {
+    const { app, start, coordinator } = setup(true);
+    const worker = await start(await coordinator(), { autoReview: true, task: 'Do it with a workaround' });
+    const early: string[] = [];
+    app.subscribe(() => {
+      if (worker.meta.brigade?.review && (worker.turnActive || worker.meta.checking)) early.push(worker.meta.brigade.review.detail);
+    });
+    await until(() => !!worker.meta.brigade?.review && worker.meta.brigade.review.state !== 'running', 'the review');
+    expect(early).toEqual([]);
+    expect(worker.meta.brigade).toMatchObject({ autoReview: false, review: { state: 'simulated', reviewer: 'demo' } });
+    // The round of the checks came first, and there was one review, of what it left.
+    const order = worker.items.flatMap(i => i.type === 'user' && i.until?.project ? ['sent back'] : i.type === 'tool' && i.check ? ['review ' + i.status] : []);
+    expect(order).toEqual(['sent back', 'review done']);
+    expect(readFileSync(path.join(worker.meta.cwd, 'src/palette.js'), 'utf8')).not.toContain('setTimeout');
+  });
+
+  it('verifies nothing while the project’s checks look, and a stop of theirs uses up the automatic review', async () => {
+    const { app, start, coordinator } = setup(true);
+    const worker = await start(await coordinator());
+    await until(() => worker.items.some(i => i.type === 'turn') && !worker.turnActive && worker.meta.status === 'idle' && !worker.meta.checking, 'the worker');
+    worker.update({ checking: Date.now() });
+    expect((await app.call('brigade.action', { sessionId: worker.id, action: 'check', command: 'git diff --check' })).error).toMatch(/project checks/);
+    worker.update({ checking: undefined });
+
+    const brigade = app['brigade'];
+    worker.update({ brigade: { ...worker.meta.brigade!, autoReview: true, check: undefined, review: undefined } });
+    app['checkLoop']['host'].stopped(worker);
+    brigade.atRest(worker);
+    await new Promise(r => setTimeout(r, 50));
+    expect(worker.meta.brigade).toMatchObject({ autoReview: false, review: undefined });
+  });
+
   it('runs ordinary, separately approved chats, consumes one review, and restores status without spending again', async () => {
     const { app, repo, open, start, coordinator, approvals } = setup();
     const id = await coordinator();

@@ -115,17 +115,27 @@ export class Brigade {
     if (task.check || task.review || task.queuedAt) rt.update({ brigade: { ...task, check: undefined, review: undefined, queuedAt: undefined } });
   }
 
+  /** A turn that failed, was stopped or has a message waiting behind it uses up the automatic review. Any other keeps it for `atRest`. */
   turnEnded(rt: SessionRuntime, failed: boolean) {
     const task = rt.meta.brigade;
-    if (!task?.autoReview || task.outcome || !rt.meta.lane) return;
-    rt.update({ brigade: { ...task, autoReview: false } });
-    if (failed || rt.queue.length || rt.stopRequested || this.closed) return;
-    // Wait for the host to settle its status. The opt-in was consumed before any provider call.
+    if (task?.autoReview && !task.outcome && (failed || rt.queue.length || rt.stopRequested || this.closed)) rt.update({ brigade: { ...task, autoReview: false } });
+  }
+
+  /**
+   * The worker's turn is over and nothing goes out by itself any more: the project's checks have
+   * looked, and what they sent back is answered. A review begun before that would read work about
+   * to change, and end with the turn that changes it.
+   */
+  atRest(rt: SessionRuntime) {
+    if (!rt.meta.brigade?.autoReview || rt.meta.brigade.outcome || !rt.meta.lane || this.scheduled.has(rt)) return;
+    // Wait for the host to settle its status.
     this.scheduled.set(rt, setTimeout(() => {
       this.scheduled.delete(rt);
-      if (!this.closed && this.host.sessions.get(rt.id) === rt && !rt.turnActive && !rt.stopRequested && !rt.meta.brigade?.review) {
-        void this.act({ sessionId: rt.id, action: 'review' });
-      }
+      const task = rt.meta.brigade;
+      if (!task?.autoReview || this.closed || this.host.sessions.get(rt.id) !== rt || rt.turnActive || rt.stopRequested) return;
+      // Used up before any provider call.
+      rt.update({ brigade: { ...task, autoReview: false } });
+      if (!task.review) void this.act({ sessionId: rt.id, action: 'review' });
     }, 0));
   }
 
@@ -146,8 +156,8 @@ export class Brigade {
 
   private stable(rt: SessionRuntime, lane: SessionLane) {
     if (this.closed || this.host.sessions.get(rt.id) !== rt || rt.meta.lane?.path !== lane.path || rt.turnActive ||
-        ['running', 'awaiting', 'starting'].includes(rt.meta.status) || rt.meta.background || rt.meta.commands || rt.meta.serving || rt.queue.length) {
-      throw Error('Wait for the worker, its queue and background tasks to stop.');
+        ['running', 'awaiting', 'starting'].includes(rt.meta.status) || rt.meta.checking || rt.meta.background || rt.meta.commands || rt.meta.serving || rt.queue.length) {
+      throw Error('Wait for the worker, its queue, project checks and background tasks to stop.');
     }
     if (rt.meta.provider !== rt.meta.brigade?.provider || rt.items.some(i => i.type === 'notice' && i.agentSwitch)) {
       throw Error('The worker changed providers. An independent reviewer cannot be confirmed.');

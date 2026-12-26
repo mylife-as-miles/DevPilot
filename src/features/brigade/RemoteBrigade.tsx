@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ModelInfo, ProviderId } from '@shared/protocol';
 import type { RemoteInbox, RemoteOperation, RemoteTask } from '@shared/remote-brigade';
-import { bridge } from '@/lib/bridge';
 import { useStore } from '@/state/store';
 import { openSession } from '@/state/actions';
+import { linkedComputers, workerModels } from './calls';
 
 const stack: CSSProperties = { display: 'grid', gap: 10, minWidth: 0, overflowWrap: 'anywhere' };
 const row: CSSProperties = { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' };
@@ -31,7 +31,7 @@ export function RemoteBrigade({ coordinatorId }: { coordinatorId: string }) {
       setError('');
     }
     try {
-      const next = await bridge.call('brigade.link', { ...op, coordinatorId });
+      const next = await linkedComputers(coordinatorId, op);
       if (version.current === request) setInbox(next);
       return true;
     } catch (e) {
@@ -127,8 +127,8 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
   useEffect(() => {
     if (!provider || !pending || stopRequested) return;
     let current = true;
-    void bridge.call('provider.caps', { provider, cwd })
-      .then(caps => { if (current) setModels(caps.models.filter(m => m.picker !== false)); })
+    void workerModels(provider, cwd)
+      .then(options => { if (current) setModels(options); })
       .catch(() => { if (current) setModels([]); });
     return () => { current = false; };
   }, [provider, cwd, pending, stopRequested]);
