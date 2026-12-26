@@ -26,7 +26,7 @@ export interface CommandCtx {
   setModel?: (name: string) => unknown;
   openMode: () => void;
   openWorkflow?: () => void;
-  openBrigade?: () => void;
+  openBrigade?: (goal: string) => void;
   openEffort: () => void;
   /** Switches between standard and the fastest speed the model offers; absent when it offers none. */
   toggleSpeed?: () => void;
@@ -139,7 +139,8 @@ const BUILT_IN: AppCommand[] = [
     name: 'brigade',
     description: 'Coordinate independent workers, review code and queue verified changes',
     session: true,
-    run: ({ openBrigade }) => openBrigade?.(),
+    argumentHint: '[goal]',
+    run: ({ openBrigade }, goal) => openBrigade?.(goal),
   },
   {
     name: 'race',

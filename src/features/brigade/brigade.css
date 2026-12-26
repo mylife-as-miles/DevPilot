@@ -46,6 +46,7 @@
   color: var(--red);
 }
 .bg-muted svg {
+  display: inline-block;
   vertical-align: -2px;
 }
 .bg-tabs {

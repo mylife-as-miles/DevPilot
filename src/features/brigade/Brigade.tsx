@@ -9,6 +9,9 @@ import { baseName } from '@/lib/format';
 import { openSession } from '@/state/actions';
 import { useStore } from '@/state/store';
 import { Modal, Tip } from '@/ui';
+import { lastResponse } from '@/features/timeline/turns';
+import { focusComposer } from '@/state/hooks';
+import { brigadePlan, proposedUnits, type Proposal } from './plan';
 import { RemoteBrigade } from './RemoteBrigade';
 import './brigade.css';
 
@@ -16,8 +19,8 @@ const message = (err: unknown) => err instanceof Error ? err.message : String(er
 const reviewerFor = (provider: ProviderId) => ({ claude: 'Codex', codex: 'Claude', demo: 'Demo', opencode: '' })[provider];
 const running = (m: SessionMeta) => ['awaiting', 'running', 'starting'].includes(m.status);
 
-export function Brigade({ sessionId, open, onChange }: {
-  sessionId: string; open: boolean; onChange: (open: boolean) => void;
+export function Brigade({ sessionId, goal, onChange }: {
+  sessionId: string; goal?: string; onChange: (goal?: string) => void;
 }) {
   const session = useStore(s => s.sessions[sessionId]);
   const coordinatorId = session?.brigade?.coordinatorId ?? sessionId;
@@ -25,36 +28,41 @@ export function Brigade({ sessionId, open, onChange }: {
   const supported = coordinator && !coordinator.lane && !coordinator.chat && !coordinator.archived && !coordinator.brigade;
   return <>
     {(supported || session?.brigade) && <Tip label="Brigade" side="top">
-      <button className="tb-chip bg-trigger" aria-label="Brigade" aria-haspopup="dialog" onClick={() => onChange(true)}>
+      <button className="tb-chip bg-trigger" aria-label="Brigade" aria-haspopup="dialog" onClick={() => onChange('')}>
         <Icon name="tree" size={16} />
       </button>
     </Tip>}
-    <Modal open={open} onOpenChange={onChange} width={660} title="Brigade"
+    <Modal open={goal !== undefined} onOpenChange={open => onChange(open ? '' : undefined)} width="min(660px, calc(100vw - 28px))" title="Brigade"
       description={supported ? baseName(coordinator.cwd) + ' · ' + coordinator.title : undefined}>
-      {supported ? <Board key={coordinatorId} coordinator={coordinator} sessionId={sessionId} close={() => onChange(false)} />
+      {supported ? <Board key={coordinatorId} coordinator={coordinator} sessionId={sessionId} goal={goal ?? ''} close={() => onChange()} />
         : <p>Open a project chat outside a worktree to coordinate workers.</p>}
     </Modal>
   </>;
 }
 
-function Board({ coordinator, sessionId, close }: { coordinator: SessionMeta; sessionId: string; close: () => void }) {
+function Board({ coordinator, sessionId, goal, close }: { coordinator: SessionMeta; sessionId: string; goal: string; close: () => void }) {
   const workers = useStore(useShallow(s => Object.values(s.sessions).filter(m => m.brigade?.coordinatorId === coordinator.id)));
   const queue = useStore(useShallow(s => Object.values(s.sessions).filter(m => m.lane && m.brigade?.queuedAt && !m.brigade.outcome)
     .sort((a, b) => a.brigade!.queuedAt! - b.brigade!.queuedAt!)));
-  const [tab, setTab] = useState<'workers' | 'new' | 'linked'>(workers.length ? 'workers' : 'new');
+  const [tab, setTab] = useState<'workers' | 'new' | 'plan' | 'linked'>(goal ? 'plan' : workers.length ? 'workers' : 'new');
+  const [proposal, setProposal] = useState<Proposal>();
   const enter = (id: string) => { close(); openSession(id); };
   return <div className="bg-board">
     <nav aria-label="Brigade views" className="bg-row bg-tabs">
       <button className="btn btn-sm" aria-pressed={tab === 'workers'} onClick={() => setTab('workers')}>
         Workers · {workers.length}
       </button>
-      <button className="btn btn-sm" aria-pressed={tab === 'new'} onClick={() => setTab('new')}>
+      <button className="btn btn-sm" aria-pressed={tab === 'new'} onClick={() => { setProposal(undefined); setTab('new'); }}>
         <Icon name="plus" size={13} /> New unit
       </button>
+      {coordinator.id === sessionId && <button className="btn btn-sm" aria-pressed={tab === 'plan'} onClick={() => setTab('plan')}>Plan units</button>}
       <button className="btn btn-sm" aria-pressed={tab === 'linked'} onClick={() => setTab('linked')}>Linked computers</button>
       {coordinator.id !== sessionId && <button className="btn btn-sm bg-end" onClick={() => enter(coordinator.id)}>Open coordinator</button>}
     </nav>
-    {tab === 'new' && <Launch coordinator={coordinator} started={() => setTab('workers')} />}
+    {tab === 'new' && <Launch key={proposal?.name} proposal={proposal} coordinator={coordinator} started={() => setTab('workers')} />}
+    {tab === 'plan' && (coordinator.id === sessionId
+      ? <Plan goal={goal} coordinator={coordinator} close={close} choose={p => { setProposal(p); setTab('new'); }} />
+      : <p>Open the coordinator chat to plan new units.</p>)}
     {tab === 'linked' && <RemoteBrigade coordinatorId={coordinator.id} />}
     {tab === 'workers' && <div>
       {!workers.length && <p className="bg-muted">Add a unit for each independent task. Each worker gets a separate Git worktree and chat.</p>}
@@ -65,14 +73,51 @@ function Board({ coordinator, sessionId, close }: { coordinator: SessionMeta; se
   </div>;
 }
 
-function Launch({ coordinator, started }: { coordinator: SessionMeta; started: () => void }) {
+function Plan({ goal, coordinator, close, choose }: {
+  goal: string; coordinator: SessionMeta; close: () => void; choose: (proposal: Proposal) => void;
+}) {
+  const [objective, setObjective] = useState(goal);
+  const [error, setError] = useState('');
+  const data = useStore(s => s.data[coordinator.id]);
+  const proposals = proposedUnits(data && !running(coordinator) ? lastResponse(data.items, data.roots, false) : null);
+  const draft = () => {
+    const store = useStore.getState();
+    const existing = store.drafts[coordinator.id];
+    if (existing && (existing.text || existing.attachments.length || existing.recovery)) {
+      return setError('Finish the existing coordinator draft before preparing a plan.');
+    }
+    store.setDraft(coordinator.id, { text: brigadePlan(objective) });
+    close();
+    requestAnimationFrame(() => focusComposer());
+  };
+  return <div className="bg-form">
+    {proposals.map(p => <section className="bg-worker" key={p.name}>
+      <div className="bg-row">
+        <strong>{p.name}</strong>
+        <button className="btn btn-sm bg-end" onClick={() => choose(p)}>Edit unit</button>
+      </div>
+      <div>{p.task}</div>
+      {!!p.paths.length && <div className="bg-muted">{p.paths.join(', ')}</div>}
+    </section>)}
+    <label>Project goal<textarea className="field" rows={3} maxLength={4000} value={objective}
+      placeholder="What should the team accomplish?" onChange={e => setObjective(e.target.value)} /></label>
+    <div className="bg-muted">
+      Review and send the planning prompt in the coordinator chat. Return here after the reply to edit up to four suggested units.
+      If the reply has no usable proposals, create units manually. Each launch needs your approval.
+    </div>
+    {error && <div role="alert">{error}</div>}
+    <div><button className="btn btn-primary" disabled={!objective.trim() || objective.length > 4000} onClick={draft}>Draft planning prompt</button></div>
+  </div>;
+}
+
+function Launch({ coordinator, started, proposal }: { coordinator: SessionMeta; started: () => void; proposal?: Proposal }) {
   const providers = useStore(s => s.providers);
   const [provider, setProvider] = useState(coordinator.provider);
   const [models, setModels] = useState<ModelInfo[]>();
   const [model, setModel] = useState('');
-  const [name, setName] = useState('');
-  const [task, setTask] = useState('');
-  const [paths, setPaths] = useState('');
+  const [name, setName] = useState(proposal?.name ?? '');
+  const [task, setTask] = useState(proposal?.task ?? '');
+  const [paths, setPaths] = useState(proposal?.paths.join(', ') ?? '');
   const [autoReview, setAutoReview] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -145,7 +190,8 @@ function Worker({ worker: m, enter, queue }: { worker: SessionMeta; enter: (id: 
   const position = queue.indexOf(m);
   const verifying = task.check?.state === 'running' || task.review?.state === 'running';
   const status = task.outcome || (position >= 0 ? 'Queue #' + (position + 1) : verifying ? 'Verifying' :
-    m.status === 'awaiting' ? 'Needs input' : m.status === 'idle' ? 'Ready' : m.status);
+    m.status === 'awaiting' ? 'Needs input' : m.status !== 'idle' ? m.status :
+    task.review?.state === 'failed' || task.check?.state === 'failed' ? 'Needs attention' : brigadeReady(task) ? 'Verified' : 'Idle');
   const act = async (action: BrigadeAction) => {
     setError('');
     setConfirm(undefined);
@@ -165,7 +211,7 @@ function Worker({ worker: m, enter, queue }: { worker: SessionMeta; enter: (id: 
     <div className="bg-row bg-muted">
       <span>{PROVIDER_NAME[m.provider]} · {m.model}</span>
       {m.lane && <span><Icon name="branch" size={14} /> {m.lane.branch}</span>}
-      {m.usage.costUsd !== undefined && <span>${m.usage.costUsd.toFixed(2)}</span>}
+      {m.provider !== 'demo' && m.usage.costUsd !== undefined && <span>${m.usage.costUsd.toFixed(2)}</span>}
     </div>
     {!!task.paths.length && <div className="bg-muted">Scope · {task.paths.join(', ')}</div>}
     {task.autoReview && <span className="bg-muted">First-turn review requested · {reviewer}</span>}
