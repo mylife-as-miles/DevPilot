@@ -130,6 +130,12 @@ The bridge supplies instructions for one turn. The agent performs the experiment
 
 </details>
 
+## Brigade
+
+Open a project chat in a Git checkout. Choose the tree icon beside the workflow menu or type `/brigade`. Use **Plan units** to draft suggestions in the coordinator chat, or create a named unit for each independent assignment and choose its agent and model. Each worker has a separate worktree and a normal chat for questions, approvals and follow-ups.
+
+The board tracks work, review findings and local test results across restarts. You can opt into one automatic read-only review, then queue a verified change for local landing. [Set up two computers, review a unit and manage the queue](docs/brigade.md).
+
 ## Everything else
 
 Review comments on diffs: comment on lines in the Changes tab or an edit step, then send all of them to the agent as one review.
