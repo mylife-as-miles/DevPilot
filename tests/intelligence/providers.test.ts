@@ -145,7 +145,7 @@ it.each(['', '/poteto-mode optimization '])('registers deterministic Codex tools
   const cards = app.runtime(second.id).items.filter(item => item.type === 'user');
   expect(cards).toHaveLength(1);
   expect(cards[0].text).toBe(words);
-  expect(cards[0].workflow).toBe(prefix ? 'optimization' : undefined);
+  expect(cards[0].workflowMode).toBe(prefix ? 'optimization' : undefined);
   expect(JSON.stringify(input.params.input).includes('reproducible baseline')).toBe(!!prefix);
   expect((await app.call('intelligence.status', { sessionId: second.id })).delivery?.ids).toHaveLength(1);
   const found = await provider.sessions.get('thread-2')!.onRequest('item/tool/call', { tool: 'search_project_memory', arguments: { query: 'checkout.ts' } }, 2);

@@ -376,7 +376,7 @@ const pick = <T extends object>(o: T, keys: readonly (keyof T)[]) => {
 
 const BASE = ['id', 'ts', 'parentId', 'type', 'more'] as const;
 // `heldAtLimit`: the bridge holds the message at a limit (it reads "Queued" under the card, never as sent).
-const USER = [...BASE, 'text', 'attachments', 'state', 'steered', 'steerWait', 'remote', 'until', 'authored', 'heldAtLimit'] as const;
+const USER = [...BASE, 'text', 'workflowMode', 'attachments', 'state', 'steered', 'steerWait', 'remote', 'until', 'authored', 'heldAtLimit'] as const;
 const TEXT = [...BASE, 'text', 'streaming', 'endedAt'] as const;
 // `model`: who works (the Agents tab's rows, a sub-agent's model by name); `stoppedBy`: a Stop of the person's.
 const TOOL = [...BASE, 'name', 'kind', 'title', 'status', 'detail', 'input', 'inputText', 'output', 'result', 'endedAt',

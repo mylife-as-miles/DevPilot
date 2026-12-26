@@ -40,3 +40,10 @@ export function workflowError(task: string) {
   if (!task.trim()) return WORKFLOW_USAGE;
   if (/^\/[^\s/]+(?:\s|$)/.test(task.trimStart())) return 'Choose a workflow for a task, or run the slash command on its own.';
 }
+
+/** Queued messages are delivered to the chat's agent. Only turn.check can start a review. */
+export function queuedWorkflowError(request: NonNullable<ReturnType<typeof parseWorkflow>>) {
+  return workflowError(request.task) ?? (request.mode === 'review'
+    ? 'Start Independent Review in the composer of the chat with the finished changes.'
+    : undefined);
+}

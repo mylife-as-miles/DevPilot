@@ -2343,7 +2343,7 @@ export class App {
         ts: extra?.ts,
         ...(extra?.submitPrint && { submitPrint: extra.submitPrint }),
         text: task,
-        ...(request?.mode && { workflow: request.mode }),
+        ...(request?.mode && { workflowMode: request.mode }),
         attachments: attachments?.length ? attachments : undefined,
         state: 'queued',
         ...((explicit || extra?.id) && !extra?.until && { authored: true }),
@@ -3009,7 +3009,7 @@ export class App {
     if (requireHandover && !structured) throw new NotNow('Intelligent handover is unavailable. Continue from the desktop when ready.');
     // Only a personal message gets this prefix. Keep the card, memory lookups and filenames
     // unchanged, and point native receipts at the original words after both prefixes.
-    const prefix = personal && card.text === item.text && card.workflow ? workflowInstructions(card.workflow) : '';
+    const prefix = personal && card.text === item.text && card.workflowMode ? workflowInstructions(card.workflowMode) : '';
     const promoted = this.store.promote(rt.id, item) as UserItem;
     const out = this.withHandover(rt, prefix ? { ...promoted, text: prefix + promoted.text } : promoted, structured?.text);
     if (prefix) out.personalOffset = (out.personalOffset ?? 0) + prefix.length;

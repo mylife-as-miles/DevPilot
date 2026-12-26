@@ -1218,7 +1218,7 @@ export class SessionRuntime {
       this.remove(u.id);
     }
     const returned: QueuedMessage[] = untaken.map(u => ({
-      id: u.id, text: u.workflow ? workflowDraft(u.workflow, u.text) : u.text, attachments: u.attachments, createdAt: u.ts,
+      id: u.id, text: u.workflowMode ? workflowDraft(u.workflowMode, u.text) : u.text, attachments: u.attachments, createdAt: u.ts,
       ...(u.submitPrint && { submitPrint: u.submitPrint }), ...(u.phoneSender && { phoneSender: u.phoneSender }),
       ...(u.steerOrder && { steerOrder: u.steerOrder }), ...(u.steerAttempts && { steerAttempts: u.steerAttempts }),
       ...(u.until && { until: u.until }),

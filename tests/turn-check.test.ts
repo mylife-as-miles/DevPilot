@@ -206,11 +206,11 @@ function setup(speed = 0) {
 }
 
 /** A Demo chat whose first turn refactored the session module (edits to session.ts and middleware.ts). */
-async function refactored(speed = 0) {
+async function refactored(speed = 0, workflow = '') {
   const h = setup(speed);
   const snap = await h.app.call('session.create', { provider: 'demo', cwd: path.join(h.home, 'relay-api'), mode: 'bypassPermissions' });
   const rt = h.app.runtime(snap.session.id);
-  await h.app.call('session.send', { sessionId: rt.id, text: 'refactor the session module' });
+  await h.app.call('session.send', { sessionId: rt.id, text: workflow + 'refactor the session module' });
   await until(() => rt.items.some((i) => i.type === 'turn') && !rt.turnActive, 'the turn', 20_000);
   const turnId = rt.items.find((i): i is UserItem => i.type === 'user')!.id;
   return { ...h, rt, turnId };
@@ -218,7 +218,7 @@ async function refactored(speed = 0) {
 
 describe('turn check run', () => {
   it('sends an explicit review focus only to the read-only checker and refuses invalid or concurrent reviews', async () => {
-    const { app, rt, opened, turnId } = await refactored();
+    const { app, rt, opened, turnId } = await refactored(0, '/poteto-mode rigorous ');
     const check = (focus: string) => app.call('turn.check', { sessionId: rt.id, turnId, focus });
     expect((await check(' ')).ok).toBe(false);
     expect((await check('x'.repeat(3001))).ok).toBe(false);
@@ -230,7 +230,9 @@ describe('turn check run', () => {
     expect((await check('A different focus')).ok).toBe(false);
     await until(() => rt.get<ToolItem>(result.itemId!)?.status !== 'running', 'the review', 20_000);
     expect(opened.filter(o => o.id.startsWith('sub-')).map(o => o.mode)).toEqual(['plan']);
-    expect(rt.items.filter(i => i.type === 'user' && !i.parentId).map(i => i.text)).toEqual(['refactor the session module']);
+    rt.add({ type: 'notice', variant: 'info', text: 'Switched agent', agentSwitch: { from: 'codex', to: 'claude' } });
+    expect((await check(focus)).error).toMatch(/agent changed/);
+    expect(rt.items.filter((i): i is UserItem => i.type === 'user' && !i.parentId).map(i => i.text)).toEqual(['refactor the session module']);
   });
 
   it('runs the Demo checker under one step after the turn, outside the main agent, and ends with its findings', async () => {

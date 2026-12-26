@@ -336,6 +336,9 @@ export class TurnChecks {
     }
     const slice = turnSlice(rt.items, turnId);
     if (!slice) return { ok: false, error: 'That turn is no longer in the conversation.' };
+    if (focus && rt.items.slice(rt.items.indexOf(slice.asks[0]) + 1).some(item => !item.parentId && item.type === 'notice' && item.agentSwitch)) {
+      return { ok: false, error: 'The agent changed after this turn. An independent reviewer cannot be confirmed.' };
+    }
     if (!slice.ended && this.deps.busy(rt)) return { ok: false, error: 'The turn is still running.' };
     const brief = buildBrief(rt.items, turnId, rt.meta.cwd, BRIEF_CAPS, resolve, focus);
     if (!brief?.files.length) return { ok: false, error: 'This turn changed no files.' };

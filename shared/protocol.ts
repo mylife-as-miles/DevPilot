@@ -944,7 +944,7 @@ export interface SteerDestination {
 
 export interface UserItem extends BaseItem {
   /** Per-turn guidance selected by the author. The task stays in text. */
-  workflow?: AgentWorkflow;
+  workflowMode?: AgentWorkflow;
   /** A native RPC may have received this input. A restart without a receipt requires a decision. */
   awaitingNativeReceipt?: true;
   /** Held before dispatch by the account's credit policy. The limit card owns its continuation. */

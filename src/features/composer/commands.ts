@@ -1,3 +1,4 @@
+import { WORKFLOW_COMMAND } from '@shared/workflows';
 import type { Capabilities, CommandKind, SavedPrompt } from '@shared/protocol';
 import { isRemote } from '@/lib/remote';
 import type { IconName } from '@/icons';
@@ -24,6 +25,7 @@ export interface CommandCtx {
   /** `/model <name>`: picks that model at once (another agent's switches the chat), never sent; false (or a promise of it) when there is none or the bridge refused. */
   setModel?: (name: string) => unknown;
   openMode: () => void;
+  openWorkflow?: () => void;
   openEffort: () => void;
   /** Switches between standard and the fastest speed the model offers; absent when it offers none. */
   toggleSpeed?: () => void;
@@ -85,6 +87,7 @@ const BUILT_IN: AppCommand[] = [
     description: 'Switch the fastest speed on or off',
     run: (c) => (c.toggleSpeed ? c.toggleSpeed() : useStore.getState().toast('This model has one speed')),
   },
+  { name: WORKFLOW_COMMAND, description: 'Choose a workflow for this message', argumentHint: '[mode] <task>', run: (c) => c.openWorkflow?.() },
   { name: 'mode', description: 'Choose how much the agent may do without asking', run: (c) => c.openMode() },
   { name: 'resume', description: 'Resume an earlier conversation', run: () => ui()({ historyOpen: true }) },
   { name: 'settings', description: 'Open settings', run: () => openSettings() },
@@ -172,7 +175,7 @@ syncPrompts();
 subscribePrompts(syncPrompts);
 
 /** Sable's own commands a paired browser runs (the rest open what stays on the desktop: settings, history, the terminal, lanes). */
-const IN_BROWSER = new Set(['new', 'model', 'effort', 'fast', 'mode', 'context', 'diff', 'rename', 'stop', 'copy', 'help']);
+const IN_BROWSER = new Set([WORKFLOW_COMMAND, 'new', 'model', 'effort', 'fast', 'mode', 'context', 'diff', 'rename', 'stop', 'copy', 'help']);
 /** Whether a command is offered here: all in the desktop window (src/lib/remote.ts). */
 const offered = (c: AppCommand) => !isRemote() || (!c.prompt && IN_BROWSER.has(c.name));
 

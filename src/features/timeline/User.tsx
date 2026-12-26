@@ -255,7 +255,7 @@ export const UserMessage = memo(function UserMessage({ item, landingId = item.id
         </div>
       )}
       <div className="user-card">
-        {item.workflow && <span className="user-mark"><Icon name="stack" size={11} />{WORKFLOWS[item.workflow]}</span>}
+        {item.workflowMode && <span className="user-mark"><Icon name="stack" size={11} />{WORKFLOWS[item.workflowMode]}</span>}
         {item.phoneSender?.kind === 'web' ? (
           // Sent from a browser through web access: always said, steered or not (who acted on this computer).
           <WebOrigin deviceId={item.phoneSender.deviceId} />

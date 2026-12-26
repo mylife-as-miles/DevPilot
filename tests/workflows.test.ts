@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { App } from '../server/app';
+import { phoneItem, phonePatch } from '../server/services/phone';
 import { DemoProvider } from '../server/providers/demo';
 import { agentWorkflow, workflowInstructions } from '../server/core/workflows';
 import type { UserItem } from '../shared/protocol';
-import { parseWorkflow, workflowDraft } from '../shared/workflows';
+import { parseWorkflow, queuedWorkflowError, workflowDraft } from '../shared/workflows';
 
 it.each([
   ['Fix the parser', 'rigorous'],
@@ -31,6 +32,18 @@ it('keeps multiline tasks intact when switching workflows and leaves unrelated c
   expect(agentWorkflow('/model demo')).toBeUndefined();
   expect(agentWorkflow('explain /poteto-mode')).toBeUndefined();
   expect(() => agentWorkflow('/poteto-mode optimization /until pnpm test')).toThrow(/slash command/);
+});
+
+it('refuses review or incomplete drafts before a queue edit can reserve a recovery receipt', () => {
+  expect(queuedWorkflowError(parseWorkflow('/poteto-mode rigorous')!)).toContain('<task>');
+  expect(queuedWorkflowError(parseWorkflow('/poteto-mode review check this')!)).toContain('Independent Review');
+  expect(queuedWorkflowError(parseWorkflow('/poteto-mode rigorous refactor the service')!)).toBeUndefined();
+});
+
+it('keeps workflow mode patches separate from the phone’s agent workflow run data', () => {
+  const card = { type: 'user', id: 'work', text: 'Inspect the tests', ts: 1, state: 'sent', workflowMode: 'autonomous' } as const;
+  expect(phoneItem(card)).toMatchObject(card);
+  expect(phonePatch({ workflowMode: 'optimization' })).toEqual({ workflowMode: 'optimization' });
 });
 
 it('bounds experiments, preserves permissions and requires evidence before accepting an improvement', () => {
@@ -77,9 +90,11 @@ it('keeps the task separate through dispatch, deduplication, queue return and th
     expect(received[0].text).toContain('Rigorous workflow');
     expect(received[0].text).not.toContain('poteto-mode');
     const card = rt.items.find((i): i is UserItem => i.type === 'user')!;
-    expect(card).toMatchObject({ text: task, workflow: 'rigorous' });
+    expect(card).toMatchObject({ text: task, workflowMode: 'rigorous' });
     expect(rt.meta.mode).toBe('plan');
     expect(rt.returnUntaken({ ids: new Set([card.id]) })).toBe(1);
+    expect(rt.queue[0].text).toBe(text);
+    await expect(app.call('queue.update', { sessionId: rt.id, id: rt.queue[0].id, text: '/poteto-mode review inspect' })).rejects.toThrow(/Independent Review/);
     expect(rt.queue[0].text).toBe(text);
     await app.call('queue.sendNow', { sessionId: rt.id, id: rt.queue[0].id });
     await vi.waitFor(() => expect(received).toHaveLength(2));
@@ -87,7 +102,7 @@ it('keeps the task separate through dispatch, deduplication, queue return and th
     await send('/poteto-mode standard plain');
     await send('normal');
     expect(received.slice(2).map(r => r.text)).toEqual(['plain', 'normal']);
-    expect(rt.items.filter(i => i.type === 'user').slice(-2).every(i => !Object.hasOwn(i, 'workflow'))).toBe(true);
+    expect(rt.items.filter(i => i.type === 'user').slice(-2).every(i => !Object.hasOwn(i, 'workflowMode'))).toBe(true);
   } finally {
     await app.dispose();
     await rm(home, { recursive: true, force: true });

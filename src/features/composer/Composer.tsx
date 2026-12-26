@@ -3,6 +3,7 @@ import { isRemote, mayCall } from '@/lib/remote';
 import { createPortal } from 'react-dom';
 import { DropdownMenu as RM } from 'radix-ui';
 import type { Attachment, QueuedMessage } from '@shared/protocol';
+import { parseWorkflow, queuedWorkflowError, workflowDraft, workflowError } from '@shared/workflows';
 import { syntheticLine, syntheticOf, userItemText } from '@shared/synthetic';
 import { beginHandoff, bindHandoff, cancelHandoff, claimHandoff, takeHomeDraft } from '@/features/home/handoff';
 import { Icon } from '@/icons';
@@ -28,7 +29,8 @@ import { keepDrafts, keepRecovery } from './drafts';
 import { carryOver, leaveField, putBack, shownUltra, ultraAnswered, type UltraPick } from './restore';
 import { holdSend, holdTake, queueDraft, takingDraft, waitForTake, submissionId, moveSend, sendBack, sendDone } from './pending';
 import { watchWidth } from './width-watch';
-import { HomeChips, ModeMenu, openComposerMenu, useHomeSignedOut, useMenuPlace } from './Controls';
+import { prepareReview, WorkflowReview, type ReviewRequest } from './WorkflowReview';
+import { HomeChips, ModeMenu, WorkflowMenu, openComposerMenu, useHomeSignedOut, useMenuPlace } from './Controls';
 import { CoveSkin } from './Cove';
 import { PROVIDER_NAME } from '@/art/Logo';
 import { ModelEffort, type PhraseHandle } from './Phrase';
@@ -318,6 +320,8 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
   });
   const shell = variant === 'session' && text.startsWith('!');
   const trimmed = text.trim();
+  const workflow = parseWorkflow(trimmed);
+  const [review, setReview] = useState<ReviewRequest>();
   const canSend = shell ? text.slice(1).trim().length > 0 : trimmed.length > 0 || attachments.length > 0;
   const showStop = variant === 'session' && busy && !canSend;
   const ghost = !text && suggestion && !attachments.length ? suggestion : null;
@@ -545,6 +549,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
       openModel: () => phrase.current?.open('model'),
       setModel: (name: string) => modelCommand(name, choice),
       openMode: () => openComposerMenu('mode'),
+      openWorkflow: () => openComposerMenu('workflow'),
       openEffort: () => phrase.current?.open('level'),
       // A paid speed (Claude's fast mode) is asked for in the model and effort panel the first time in a session.
       toggleSpeed: speeds.length
@@ -717,9 +722,18 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
       clear();
       return;
     }
-    if (!canSend) return;
+    if (!canSend || review) return;
+    if (workflow) {
+      if (!workflow.task && !workflow.explicit) return void openComposerMenu('workflow');
+      const issue = workflowError(workflow.task);
+      if (issue) return void toast(issue, 'error');
+      if (workflow.mode === 'review') {
+        setReview(prepareReview(sessionId, workflow.task, attachments.length));
+        return;
+      }
+    }
     const m = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(trimmed);
-    if (m && !attachments.length) {
+    if (!workflow && m && !attachments.length) {
       const cmd = appCommandsFor(sessionId).find((c) => c.name === m[1]);
       if (cmd) {
         const typed = { text, attachments: EMPTY };
@@ -744,7 +758,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
     }
     const draft = { text, attachments, recovery: useStore.getState().drafts[key]?.recovery };
     // A command picked by its short name goes out under the full one the agent knows it by.
-    const body = expandCommand(trimmed, caps);
+    const body = workflow ? trimmed : expandCommand(trimmed, caps);
     const id = submissionId(key, draft);
     const out = draft.recovery?.retry?.id === id && draft.recovery.payload ? draft.recovery.payload : parcel(body, attachments);
     // The words leave the field for where they land: the conversation, or the queue tray while a
@@ -868,6 +882,10 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
         return;
       }
       if (before.text.trim() || before.attachments.length) {
+        // Validate before recording a pending swap. A rejected edit has no recovery receipt.
+        const request = parseWorkflow(before.text);
+        const issue = request && queuedWorkflowError(request);
+        if (issue) return void useStore.getState().toast(issue, 'error');
         const recovery = { ...queueDraft(q).recovery!, swap: parcel(before.text.trim(), before.attachments),
           preview: { text: before.text, files: before.attachments.map(a => a.id) } };
         setDraft(key, { ...before, recovery });
@@ -930,7 +948,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
       }
       // (A check Sable sent back in the person's place has no words of theirs: nothing to recall.)
       const words = userItemText(it);
-      if (words.trim()) out.push(words);
+      if (words.trim()) out.push(it.workflowMode ? workflowDraft(it.workflowMode, words) : words);
     }
     return out;
   };
@@ -1061,6 +1079,12 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
         phrase.current.toggle();
       }}
     >
+      {review && (
+        <WorkflowReview request={review} onClose={started => {
+          setReview(undefined);
+          if (started && useStore.getState().drafts[key]?.text === text) clear();
+        }} />
+      )}
       {menuOpen && (
         <SuggestMenu
           id={listId}
@@ -1165,6 +1189,8 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
               <>
                 <AttachMenu images={images} side={popSide} onAdd={pickFiles} onMention={mentionStable} />
                 <ModeMenu choice={choice} side={popSide} onClosed={focus} />
+                <WorkflowMenu value={workflow?.explicit ?? (workflow?.task ? workflow.mode : 'standard')} side={popSide}
+                  onPick={mode => setText(workflowDraft(mode, text))} onClosed={focus} />
               </>
             )}
           </div>
