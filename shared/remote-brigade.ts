@@ -24,7 +24,9 @@ export type RemoteOperation =
   | { action: 'list' }
   | { action: 'send'; id: string; task: string; role?: string; provider?: string; model?: string }
   | { action: 'approve'; id: string; task: string; provider: ProviderId; model: string; approved: true }
-  | { action: 'decline' | 'stop' | 'interrupt'; id: string }
+  | { action: 'decline'; id: string }
+  | { action: 'stop'; id: string }
+  | { action: 'interrupt'; id: string }
   | { action: 'report'; id: string; status: 'running' | 'completed' | 'failed' | 'stopped'; result: string };
 
 export type RemoteInbox = { machine: string; peer: string; tasks: RemoteTask[] };

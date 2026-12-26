@@ -58,6 +58,7 @@ export class Brigade {
   private preparing = new Map<BrigadeTask, string>();
   private active = new Map<SessionRuntime, Active>();
   private landing = new Set<string>();
+  private scheduled = new Map<SessionRuntime, ReturnType<typeof setTimeout>>();
   private closed = false;
 
   constructor(private host: Host) {}
@@ -120,14 +121,17 @@ export class Brigade {
     rt.update({ brigade: { ...task, autoReview: false } });
     if (failed || rt.queue.length || rt.stopRequested || this.closed) return;
     // Wait for the host to settle its status. The opt-in was consumed before any provider call.
-    setTimeout(() => {
-      if (!this.closed && this.host.sessions.get(rt.id) === rt && !rt.turnActive && !rt.meta.brigade?.review) {
+    this.scheduled.set(rt, setTimeout(() => {
+      this.scheduled.delete(rt);
+      if (!this.closed && this.host.sessions.get(rt.id) === rt && !rt.turnActive && !rt.stopRequested && !rt.meta.brigade?.review) {
         void this.act({ sessionId: rt.id, action: 'review' });
       }
-    }, 0);
+    }, 0));
   }
 
   cancel(rt: SessionRuntime) {
+    clearTimeout(this.scheduled.get(rt));
+    this.scheduled.delete(rt);
     const pending = this.active.get(rt);
     if (!pending) return;
     pending.ctrl.abort();
@@ -136,6 +140,7 @@ export class Brigade {
 
   dispose() {
     this.closed = true;
+    for (const rt of this.scheduled.keys()) this.cancel(rt);
     for (const rt of this.active.keys()) this.cancel(rt);
   }
 
@@ -173,6 +178,8 @@ export class Brigade {
     save();
     try {
       const snapshot = await this.revision(rt, lane, kind === 'review');
+      if (await repoRoot(rt.meta.cwd) !== lane.path) throw Error('This worker has left its assigned worktree.');
+      this.stable(rt, lane);
       if (pending.ctrl.signal.aborted) throw Error('Verification cancelled.');
       evidence.revision = snapshot.revision;
       if (kind === 'check') {
@@ -212,7 +219,7 @@ export class Brigade {
       throw err;
     } finally {
       this.active.delete(rt);
-      if (!this.closed && this.host.sessions.get(rt.id) === rt && rt.meta.brigade?.[kind]?.at === at) save();
+      if (!this.closed && this.host.sessions.get(rt.id) === rt && !rt.meta.brigade?.outcome && rt.meta.brigade?.[kind]?.at === at) save();
     }
   }
 

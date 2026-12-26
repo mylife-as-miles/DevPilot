@@ -1969,7 +1969,7 @@ export class App {
         this.intelligence.handover.settle(r, opts?.backgroundLimit ? 'limit' : r.stopRequested ? 'interrupted' : error ? 'failed' : 'turn');
       }
       this.afterTurn(r, error, opts?.hold, opts?.backgroundLimit);
-      if (r.meta.brigade) this.brigade.turnEnded(r, !!(error || opts?.hold || opts?.backgroundLimit));
+      if (r.meta.brigade && !this.compacting.has(r.id)) this.brigade.turnEnded(r, !!(error || opts?.hold || opts?.backgroundLimit));
     };
     // Background work met a plan limit with no turn running: the chat's limit, decided once (limit-policy.ts).
     rt.onBackgroundLimit = (r, hit) => this.limitInBackground(r, hit);

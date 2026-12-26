@@ -89,19 +89,22 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     expect((await app.call('brigade.action', { sessionId: a.id, action: 'queue' })).ok).toBe(false);
     await expect(app.call('session.close', { sessionId: id, remove: true })).rejects.toThrow(/active workers/);
 
+    b.update({ brigade: { ...b.meta.brigade!, autoReview: true, review: { state: 'running', at: Date.now(), detail: 'Checking' } } });
     await app.dispose();
     apps.splice(apps.indexOf(app), 1);
     const restored = open();
     expect(restored.runtime(a.id).meta.brigade).toMatchObject({
       coordinatorId: id, autoReview: false, check: { state: 'passed' }, review: { reviewer: 'demo' },
     });
-    expect(restored.runtime(b.id).meta.brigade?.name).toBe('Middleware');
+    expect(restored.runtime(b.id).meta.brigade).toMatchObject({
+      name: 'Middleware', autoReview: false, review: { state: 'failed', detail: expect.stringContaining('restart') },
+    });
     await restored.call('session.send', { sessionId: a.id, text: 'Explain the work' });
     await until(() => !restored.runtime(a.id).meta.brigade?.check, 'new turn to invalidate evidence');
   });
 
   it('reserves non-overlapping paths before dispatch and refuses unsafe or unavailable units', async () => {
-    const { start, coordinator } = setup();
+    const { app, start, coordinator } = setup();
     const id = await coordinator();
     await expect(start(id, { paths: ['../src'] })).rejects.toThrow(/relative/);
     await expect(start(id, { task: '/clear' })).rejects.toThrow(/plain text/);
@@ -116,6 +119,9 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     const worker = contenders.find(r => r.status === 'fulfilled')!.value;
     await until(() => worker.items.some(i => i.type === 'turn'), 'the worker');
     await expect(start(worker.id)).rejects.toThrow(/project chat/);
+    writeFileSync(path.join(worker.meta.cwd, 'outside.txt'), 'Outside scope');
+    const result = await app.call('brigade.action', { action: 'check', command: 'git diff --check', sessionId: worker.id });
+    expect(result.error).toMatch(/outside/);
   });
 
   it('requires a clean cross-family verdict over every file, exact test evidence and FIFO order', async () => {

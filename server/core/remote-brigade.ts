@@ -3,13 +3,27 @@ import type { SessionMeta } from '../../shared/protocol';
 import type { App } from '../app';
 import { brigadeLinkFromEnv } from './brigade-link';
 
+// Load the optional link before agents, terminals or check runners inherit process.env.
+// Capture once per desktop process, even if the bridge is rebuilt during recovery.
+export function readDesktopLink(env: NodeJS.ProcessEnv) {
+  try {
+    return brigadeLinkFromEnv(env);
+  } finally {
+    delete env.BRIGADE_MACHINE;
+    delete env.BRIGADE_PEER;
+    delete env.BRIGADE_LINK_DIR;
+    delete env.BRIGADE_KEY_FILE;
+  }
+}
+const desktopLink = readDesktopLink(process.env);
+
 function busy(worker?: SessionMeta) {
   return worker && (['running', 'starting', 'awaiting'].includes(worker.status) ||
     worker.brigade?.check?.state === 'running' || worker.brigade?.review?.state === 'running');
 }
 
 /** A remote request carries no authority to choose a project, spend a local turn or run a command. */
-export function registerRemoteBrigade(app: App, link = brigadeLinkFromEnv()) {
+export function registerRemoteBrigade(app: App, link = desktopLink) {
   app.register('brigade.link', async (request): Promise<RemoteInbox | null> => {
     if (!link) {
       if (request.action === 'list') return null;

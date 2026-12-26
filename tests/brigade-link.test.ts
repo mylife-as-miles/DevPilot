@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BrigadeLink, brigadeLinkFromEnv } from '../server/core/brigade-link'
-import { registerRemoteBrigade } from "../server/core/remote-brigade"
+import { readDesktopLink, registerRemoteBrigade } from '../server/core/remote-brigade'
 import type { App } from "../server/app"
 import type { RemoteBrigadeMethods } from "../shared/remote-brigade"
 import type { SessionMeta } from "../shared/protocol"
@@ -104,6 +104,22 @@ describe('Brigade link', { timeout: 20_000 }, () => {
       expect(await receiver().list()).toEqual([])
       await expect(receiver().claim(id)).rejects.toThrow()
     }
+  })
+
+  it('keeps the pair and key file out of child environments, including incomplete configurations', async () => {
+    const { config } = await pair()
+    const env = {
+      BRIGADE_LINK_DIR: config.directory,
+      BRIGADE_KEY_FILE: config.keyFile,
+      BRIGADE_MACHINE: config.machine,
+      BRIGADE_PEER: config.peer,
+      PATH: '/unchanged',
+    }
+    expect(readDesktopLink(env)?.peer).toBe(config.peer)
+    expect(env).toEqual({ PATH: '/unchanged' })
+    const incomplete = { BRIGADE_KEY_FILE: config.keyFile }
+    expect(readDesktopLink(incomplete)).toBeUndefined()
+    expect(incomplete).toEqual({})
   })
 
   it('enables only an explicitly configured private pair and rejects unsafe inputs', async () => {
