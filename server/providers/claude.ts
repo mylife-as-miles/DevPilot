@@ -66,6 +66,7 @@ import { UNTIL_INPUT_END, nativePersonalPrompt, nativePersonalWords, endsWithSte
 import { widgetServer } from './claude-widget';
 import { BROWSER_HINT, BROWSER_TOOL_IDS, browserTabEnabled, cleanToolInput, streamsInput } from './browser-tool';
 import { DEVICE_HINT, DEVICE_TOOL_IDS, deviceEnabled } from './device-tool';
+import { THINKING_PROMPT } from './thinking';
 import { WIDGET_FENCE_HINT, WIDGET_SERVER, WIDGET_TOOL_ID, widgetsEnabled } from './widget-tool';
 import { agentOfTool, agentToolId, callModel, delegateOrder, type AgentCall } from './agent-tool';
 import { KNOWLEDGE_TOOLS, knowledgeToolId } from './knowledge-tool';
@@ -725,12 +726,12 @@ export class ClaudeProvider implements Provider {
   }
 
   /**
-   * What Sable appends to Claude Code's own prompt: the short-answers instruction and, with
-   * generative UI on, one line that reminds the model the widget tool exists (a tool description
+   * What Sable appends to Claude Code's own prompt: the short-answers instruction, how to think
+   * when planning or deciding (`thinking.ts`) and, with generative UI on, one line that reminds the model the widget tool exists (a tool description
    * alone is rarely enough for a model to reach for an optional tool unprompted).
    */
   appendix(meta?: Pick<SessionMeta, 'options' | 'custom'> & { id?: string; providerSessionId?: string }): string {
-    return [this.concise() ? CONCISE_REPLIES_PROMPT : '', this.widgets() ? WIDGET_FENCE_HINT : '', meta && browserTabEnabled(meta) ? BROWSER_HINT : '', meta && deviceEnabled(meta) ? DEVICE_HINT : '', this.profileText(meta), this.customText(meta), chatReplyInstruction(this.ctx.settings?.(), meta)].filter(Boolean).join('\n\n');
+    return [this.concise() ? CONCISE_REPLIES_PROMPT : '', THINKING_PROMPT, this.widgets() ? WIDGET_FENCE_HINT : '', meta && browserTabEnabled(meta) ? BROWSER_HINT : '', meta && deviceEnabled(meta) ? DEVICE_HINT : '', this.profileText(meta), this.customText(meta), chatReplyInstruction(this.ctx.settings?.(), meta)].filter(Boolean).join('\n\n');
   }
 
   /** The Customize chat's brief: only for that chat (`SessionMeta.custom`). */

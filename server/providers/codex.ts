@@ -44,6 +44,7 @@ import { pinnedProfile } from '../core/pinned-prompt';
 import { codexPlan } from './plans';
 import { windowForModel } from '../../shared/limit-windows';
 import { chatReplyInstruction, CONCISE_REPLIES_PROMPT, STEER_FIRST_BLOCK } from '../../shared/protocol';
+import { THINKING_PROMPT } from './thinking';
 import { WIDGET_DESCRIPTION, WIDGET_FENCE_HINT, WIDGET_INPUT_SCHEMA, WIDGET_TOOL, dynamicToolAnswer, widgetsEnabled } from './widget-tool';
 import { BROWSER_CORE, BROWSER_DESCRIPTIONS, BROWSER_HINT, BROWSER_INPUT_SCHEMAS, BROWSER_OPS, BROWSER_TOOLS, browserDynamicAnswer, browserOp, browserTabEnabled, SABLE_BROWSER_NAMESPACE } from './browser-tool';
 import { DEVICE_CORE, DEVICE_DESCRIPTIONS, DEVICE_HINT, DEVICE_INPUT_SCHEMAS, DEVICE_NAMESPACE, DEVICE_NAMESPACE_DESCRIPTION, DEVICE_OPS, DEVICE_TOOLS, deviceDynamicAnswer, deviceEnabled, deviceOp } from './device-tool';
@@ -938,14 +939,13 @@ export class CodexProvider implements Provider {
 
   /**
    * Developer instructions for a thread: what the user configured for this folder
-   * (developer_instructions in config.toml) followed by the short-answers instruction and the
-   * generative UI hint when those settings are on. Undefined means "send nothing" (Codex then uses
-   * the config as it is).
+   * (developer_instructions in config.toml) followed by the short-answers instruction, how to think
+   * when planning or deciding (`thinking.ts`) and the generative UI hint, the first and the last while
+   * their settings are on.
    */
-  async developerInstructions(cwd: string, meta?: Pick<SessionMeta, 'options' | 'custom'> & { id?: string; providerSessionId?: string }): Promise<string | undefined> {
+  async developerInstructions(cwd: string, meta?: Pick<SessionMeta, 'options' | 'custom'> & { id?: string; providerSessionId?: string }): Promise<string> {
     const settings = this.ctx.settings?.();
-    const ours = [settings?.conciseReplies === false ? '' : CONCISE_REPLIES_PROMPT, widgetsEnabled(settings) ? WIDGET_FENCE_HINT : '', meta && browserTabEnabled(meta) ? BROWSER_HINT : '', meta && deviceEnabled(meta) ? DEVICE_HINT : '', this.profileText(meta), this.customText(meta), chatReplyInstruction(settings, meta)].filter(Boolean).join('\n\n');
-    if (!ours) return undefined;
+    const ours = [settings?.conciseReplies === false ? '' : CONCISE_REPLIES_PROMPT, THINKING_PROMPT, widgetsEnabled(settings) ? WIDGET_FENCE_HINT : '', meta && browserTabEnabled(meta) ? BROWSER_HINT : '', meta && deviceEnabled(meta) ? DEVICE_HINT : '', this.profileText(meta), this.customText(meta), chatReplyInstruction(settings, meta)].filter(Boolean).join('\n\n');
     let own: string | undefined;
     try {
       const rpc = await this.client();
@@ -1536,7 +1536,7 @@ class CodexSession implements ProviderSession {
       sandbox: p.sandbox,
       model: rt.meta.model || null,
       ...(config ? { config } : {}),
-      ...(developerInstructions ? { developerInstructions } : {}),
+      developerInstructions,
     };
     this.sentParams = params;
     this.appliedConfig = JSON.stringify(config ?? null);
@@ -1560,7 +1560,7 @@ class CodexSession implements ProviderSession {
         tools = now;
         const fresh = await this.provider.developerInstructions(rt.meta.cwd, withTools(now));
         const { developerInstructions: _old, ...rest } = params;
-        params = { ...rest, ...(fresh ? { developerInstructions: fresh } : {}) };
+        params = { ...rest, developerInstructions: fresh };
         this.sentParams = params;
       }
       const dynamicTools = this.provider.dynamicTools(rt.meta);

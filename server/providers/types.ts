@@ -66,6 +66,8 @@ export interface GatewayLaunch {
 export interface ProviderContext {
   /** OpenCode: the gateways whose models it lists among its own (Settings › Gateways, "Use in OpenCode"). */
   gateways?: () => GatewayLaunch[];
+  /** Devpilot's data folder, for a file an agent reads (OpenCode's instructions). */
+  dataDir?: () => string;
   journal?: import('../core/auth-journal').AuthJournal;
   closing?: () => boolean;
   dormant?: (provider: ProviderId) => boolean;

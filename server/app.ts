@@ -1109,6 +1109,7 @@ export class App {
       // A gateway account's agent runs through its gateway (`services/gateway/`); every other account is unchanged.
       account: accountId === DEFAULT_ACCOUNT ? undefined : { id: accountId, dir, ...(gatewayId ? { gateway: gatewaysOf(this).link(gatewayId) } : {}) },
       gateways: () => gatewaysOf(this).forOpenCode(),
+      dataDir: () => this.store.dir,
       settings: () => this.store.state.settings,
       otherAgents: () => this.otherAgents(),
       profile: () => profileOf(this),

@@ -44,3 +44,11 @@ What is particular to Claude Code, Codex and OpenCode, model names and effort, t
 ## Added in 0.2.68 (the owner's five daily faults; these lines replace what older blocks say where they differ)
 
 - Effort is never "Default" for a model with levels (`shared/effort.ts`, one rule for the bridge and the window; `tests/effort-default.test.ts`): with nothing chosen it runs at High (or the highest level below High), set when the chat is created or as soon as the account's models are known (`fillEffort`, `SessionRuntime.onCaps`), older chats included; a new Codex thread no longer takes Codex's medium. The person's choice wins (the chat's, home's, remembered per model, Settings'). Delegated children still run on their CLI's own default.
+
+## Added after 0.2.72, not released yet (how agents think when they plan or decide)
+
+- Every agent gets `THINKING_PROMPT` (`server/providers/thinking.ts`): before it plans or decides it looks at the question in seven ways (first principles, inversion, second order, cross-industry, counterfactual, radical, systems). The owner wants it by itself: no command, no card, no switch. A `/think` command with a card was built first and was not what he asked for.
+- Its last sentences are part of it: the thinking changes the decision and not the reply, the ways are never named or listed there, and questioning a rule is no leave to break one. It stands in every request (about 300 tokens, cached), so a word added there has to earn its place; `tests/agent-additions.test.ts` holds the budget of all that is appended.
+- Who gets it: Claude Code (`appendix`) and Codex (`developerInstructions`, after the person's own), in every chat, delegated tasks and read-only checks included; not titles and commit messages. Claude Code's own sub-agents have prompts of their own and do not.
+- OpenCode's protocol carries no instructions, so it reads them from `<data>/opencode-instructions.md`, named in `OPENCODE_CONFIG_CONTENT` (`withInstructions`). OpenCode adds inline `instructions` to those of the person's config files (seen in 1.19.6, with its request to a local model). The person's own inline config is joined, and left alone where it cannot be read here. The file is prepared once per run: a restart after a hang waits for no disk.
+- Tests: `tests/thinking.test.ts`; the exact order of what is appended in `tests/steer.test.ts`.

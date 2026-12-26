@@ -12,6 +12,7 @@ import { draftItem } from '../server/providers/codex-map';
 import { CodexProvider } from '../server/providers/codex';
 import { DemoProvider } from '../server/providers/demo';
 import { WIDGET_DESCRIPTION, WIDGET_FENCE_HINT, WIDGET_SERVER, WIDGET_SHOWN, WIDGET_TOOL, WIDGET_TOOL_ID, dynamicToolAnswer, isWidgetTool, widgetResult } from '../server/providers/widget-tool';
+import { THINKING_PROMPT } from '../server/providers/thinking';
 
 const ctx = (settings: Partial<AppSettings>) => ({ emit: () => {}, log: () => {}, settings: () => ({ ...DEFAULT_SETTINGS, replyFirst: false, ...settings }) });
 const meta = { cwd: process.cwd(), model: '', mode: 'default' };
@@ -79,10 +80,10 @@ describe('Codex: the show_widget dynamic tool', () => {
     const rpc = { request: async () => ({ config: { developer_instructions: null } }) };
     const on = new CodexProvider(ctx({ conciseReplies: false }));
     (on as unknown as { client: () => Promise<unknown> }).client = async () => rpc;
-    expect(await on.developerInstructions('C:/proj')).toBe(WIDGET_FENCE_HINT);
+    expect(await on.developerInstructions('C:/proj')).toBe(`${THINKING_PROMPT}\n\n${WIDGET_FENCE_HINT}`);
     const off = new CodexProvider(ctx({ conciseReplies: false, generativeUi: false }));
     (off as unknown as { client: () => Promise<unknown> }).client = async () => rpc;
-    expect(await off.developerInstructions('C:/proj')).toBeUndefined();
+    expect(await off.developerInstructions('C:/proj')).toBe(THINKING_PROMPT);
   });
 
   it('recognizes the tool under either agent', () => {
