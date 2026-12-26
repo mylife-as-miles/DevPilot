@@ -14,6 +14,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathS
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FileDiff, LaneForecast, LaneLandResult, SessionLane } from '../../shared/protocol';
+import type { BrigadeRevision } from '../../shared/brigade';
 import { parseUnifiedDiff } from '../../shared/diff';
 import { capDiff, gitError, repoRoot, runGit, worktreeRecords, type GitResult } from './git';
 import { findProgram, projectFolders } from '../util/which';
@@ -462,6 +463,36 @@ export async function forecastLane(lane: SessionLane): Promise<LaneForecast> {
 }
 
 /** Commits everything uncommitted in the lane (`add -A`), the message on stdin. */
+/** Read the whole proposed result, including uncommitted changes, without moving a branch.
+ * A second worker must update its lane after the first lands and get fresh checks on that base.
+ */
+export async function brigadeSnapshot(lane: SessionLane, review = false) {
+  const problem = await laneProblem(lane);
+  if (problem) throw new Error(problem);
+  if (!lane.from) throw new Error('Brigade requires a named target branch.');
+  const target = await targetOf(lane.root, lane.from);
+  if ('error' in target) throw new Error(target.error);
+  const snap = await snapshotLane(lane.path);
+  if ('error' in snap) throw new Error(snap.error);
+  const read = async (args: string[], maxBytes = 1_000_000) => {
+    const result = await runGit(lane.path, args, { timeoutMs: T_TREE, maxBytes });
+    if (result.truncated) throw new Error('The change is too large to verify in one unit. Split the work and try again.');
+    if (!ok(result)) throw new Error(gitError(result, 'Could not read the lane revision.'));
+    return result.stdout;
+  };
+  const head = (await read(['rev-parse', snap.uncommitted ? snap.commit + '^' : snap.commit])).trim();
+  if (!ok(await runGit(lane.path, ['merge-base', '--is-ancestor', target.head, head], { timeoutMs: T_FAST }))) {
+    throw new Error('The target advanced. Update this worker branch from ' + target.name + ' and verify again.');
+  }
+  const tree = (await read(['rev-parse', snap.commit + '^{tree}'])).trim();
+  const opts = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames'];
+  const files = nul(await read([...opts, '--name-only', '-z', target.head, snap.commit]));
+  if (!files.length) throw new Error('This lane has no changes to verify.');
+  const diff = review ? await read([...opts, target.head, snap.commit], 48_000) : '';
+  if (review && (!diff.trim() || /^Binary files /m.test(diff))) throw new Error('A complete text diff is required for independent review.');
+  return { revision: { head, tree, base: target.head }, files, diff };
+}
+
 async function commitLane(lane: SessionLane, message: string): Promise<{ ok: true } | { error: string }> {
   const add = await runGit(lane.path, ['add', '-A'], { timeoutMs: T_TREE });
   if (!ok(add)) return { error: gitError(add, 'Could not stage the lane’s changes.') };
@@ -478,7 +509,7 @@ async function commitLane(lane: SessionLane, message: string): Promise<{ ok: tru
  * stops on a conflict of its own) joins them with a merge commit. The agent's commits are kept.
  * Does not end the lane (see `removeLane`).
  */
-export async function landLane(lane: SessionLane, message: string): Promise<LaneLandResult> {
+export async function landLane(lane: SessionLane, message: string, verified?: BrigadeRevision): Promise<LaneLandResult> {
   const problem = await laneProblem(lane);
   if (problem) return { ok: false, error: problem };
   if (!(await canDryMerge(lane.path))) return { ok: false, error: 'Lanes need git 2.38 or newer.' };
@@ -487,6 +518,12 @@ export async function landLane(lane: SessionLane, message: string): Promise<Lane
   // Nothing in the folder changes before the dry run says it lands: check the snapshot first.
   const snap = await snapshotLane(lane.path);
   if ('error' in snap) return { ok: false, error: snap.error };
+  const changed = { ok: false, error: 'The reviewed changes or target moved. Recheck this worker before landing.' };
+  if (verified) {
+    const tree = await runGit(lane.path, ['rev-parse', snap.commit + '^{tree}'], { timeoutMs: T_FAST });
+    const head = await runGit(lane.path, ['rev-parse', snap.uncommitted ? snap.commit + '^' : snap.commit], { timeoutMs: T_FAST });
+    if (!ok(tree) || !ok(head) || line(tree) !== verified.tree || line(head) !== verified.head || target.head !== verified.base) return changed;
+  }
   const sourceProblem = await dependencyLinkProblem(lane, snap.commit);
   if (sourceProblem) return { ok: false, error: sourceProblem };
   const pre = await dryMerge(lane.root, target.head, snap.commit);
@@ -506,6 +543,12 @@ export async function landLane(lane: SessionLane, message: string): Promise<Lane
     if ('error' in c) return { ok: false, error: c.error };
   }
   const laneHead = line(await runGit(lane.path, ['rev-parse', 'HEAD'], { timeoutMs: T_FAST }));
+  if (verified) {
+    // A commit hook may have changed the result. Only fast-forward the tree the reviewer saw.
+    const tree = await runGit(lane.path, ['rev-parse', laneHead + '^{tree}'], { timeoutMs: T_FAST });
+    const parent = await runGit(lane.path, ['rev-parse', snap.uncommitted ? laneHead + '^' : laneHead], { timeoutMs: T_FAST });
+    if (!ok(tree) || !ok(parent) || line(tree) !== verified.tree || line(parent) !== verified.head) return changed;
+  }
   if (laneHead !== snap.commit) {
     const committedProblem = await dependencyLinkProblem(lane, laneHead);
     if (committedProblem) return { ok: false, error: committedProblem };
@@ -524,6 +567,7 @@ export async function landLane(lane: SessionLane, message: string): Promise<Lane
   if (ok(await runGit(lane.root, ['merge-base', '--is-ancestor', target.head, laneHead], { timeoutMs: T_FAST }))) {
     return forward(laneHead, 'fast-forward');
   }
+  if (verified) return changed;
   // It moved: replay the lane's commits on it (in the lane), then move it forward.
   const rebase = await runGit(lane.path, ['-c', 'rebase.updateRefs=false', 'rebase', '--rebase-merges', '--no-autostash', '--quiet', target.head], { timeoutMs: T_CHECKOUT });
   if (ok(rebase)) {

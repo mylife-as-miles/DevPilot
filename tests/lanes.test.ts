@@ -4,7 +4,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, re
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createLane, forecastLane, landLane, laneDiff, laneSlug, removeLane, renameLane, snapshotLane } from '../server/services/git-lanes';
+import { brigadeSnapshot, createLane, forecastLane, landLane, laneDiff, laneSlug, removeLane, renameLane, snapshotLane } from '../server/services/git-lanes';
 import * as gitService from '../server/services/git';
 import { carryClaudeToFolder, claudeFolderKey, worktreesRoot } from '../server/core/lanes';
 import { gitWorktrees, gitStatus } from '../server/services/git';
@@ -56,6 +56,28 @@ async function lane(r: ReturnType<typeof repo>, slug = 'refactor-session', folde
 const gitTestTimeout = 120_000;
 
 describe('lanes', { timeout: gitTestTimeout }, () => {
+  it('lands exactly the reviewed tree and refuses edits or a new target after verification', async () => {
+    const r = repo();
+    const { lane: first } = await lane(r, 'worker-a');
+    const { lane: second } = await lane(r, 'second');
+    const file = path.join(first.path, 'src', 'session.js');
+    writeFileSync(file, 'const proposed = true;');
+    writeFileSync(path.join(second.path, 'other.txt'), 'independent');
+    const checked = await brigadeSnapshot(first, true);
+    const other = await brigadeSnapshot(second);
+    expect(checked.files).toEqual(['src/session.js']);
+    expect(checked.diff).toContain('+const proposed = true;');
+    writeFileSync(file, 'const unreviewed = true;');
+    expect((await landLane(first, 'Wrong tree', checked.revision)).ok).toBe(false);
+    expect(git(r.root, 'rev-parse', 'HEAD')).toBe(first.base);
+    writeFileSync(file, 'const proposed = true;');
+    expect((await landLane(first, 'Verified tree', checked.revision)).ok).toBe(true);
+    expect(git(r.root, 'rev-parse', 'HEAD^{tree}')).toBe(checked.revision.tree);
+    expect((await landLane(second, 'New base', other.revision)).ok).toBe(false);
+    await expect(brigadeSnapshot(second)).rejects.toThrow(/target advanced/);
+    expect(existsSync(path.join(r.root, 'other.txt'))).toBe(false);
+  });
+
   it('checks Git capability with the same checkout exclusions as the forecast', async () => {
     const r = repo();
     const { lane: l } = await lane(r);

@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
+import type { BrigadeRevision } from '../../shared/brigade';
 import type { FileDiff, LaneForecast, LaneLandResult, SessionLane, ToolItem } from '../../shared/protocol';
 import { repoRoot } from '../services/git';
 import { checkoutChanges, createLane, forecastLane, landLane, laneDiff, laneProblem, laneSlug, removeLane, renameLane } from '../services/git-lanes';
@@ -426,14 +427,14 @@ export class Lanes {
   }
 
   /** Lands the lane on the folder's branch and brings the session back to the folder. */
-  async land(rt: SessionRuntime, message?: string): Promise<LaneLandResult> {
+  async land(rt: SessionRuntime, message?: string, verified?: BrigadeRevision): Promise<LaneLandResult> {
     const lane = rt.meta.lane;
     if (!lane) return { ok: false, error: 'This chat does not work in a lane.' };
     if (working(rt)) return { ok: false, error: 'The agent is still working. Stop it first.' };
     return this.once(rt, async () => {
       if (!this.ours(lane) || rt.meta.lane?.path !== lane.path || working(rt) || this.host.sending?.(rt)) return { ok: false, error: 'The chat changed while waiting to land.' };
       if (this.usedByAnother(rt, lane)) return { ok: false, error: 'Another chat still uses this lane folder.' };
-      const res = await landLane(lane, message?.trim() || rt.meta.title);
+      const res = await landLane(lane, message?.trim() || rt.meta.title, verified);
       if (!res.ok) return res;
       const left = await this.leave(rt, lane);
       const detail = left.ok
