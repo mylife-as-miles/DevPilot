@@ -7,6 +7,7 @@ import type { BrigadeUnit, BrigadeAction } from '@shared/brigade';
 import { Brigade } from '../server/core/brigade';
 import { NO_PROBLEMS, TurnChecks } from '../server/core/check';
 import { App } from '../server/app';
+import { projectScope } from '../server/intelligence/scope';
 import { DemoProvider } from '../server/providers/demo';
 
 const temps: string[] = [];
@@ -84,6 +85,11 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     expect(a.items.filter(i => i.type === 'tool' && i.check)).toHaveLength(1);
     expect(a.items.find(i => i.type === 'user')).toMatchObject({ text: TASK, workflowMode: 'rigorous' });
     expect(git(repo, 'status', '--porcelain')).toBe('');
+    const parentScope = await projectScope(app.runtime(id).meta);
+    const workerScope = await projectScope(a.meta);
+    expect(workerScope?.id).toBe(parentScope?.id);
+    expect(workerScope?.worktree).not.toBe(parentScope?.worktree);
+    expect(workerScope?.branch).toBe(a.meta.lane?.branch);
     expect((await app.call('lane.land', { sessionId: a.id })).ok).toBe(false);
     expect(await app.call('brigade.action', { sessionId: a.id, action: 'check', command: 'git diff --check' })).toEqual({ ok: true });
     expect((await app.call('brigade.action', { sessionId: a.id, action: 'queue' })).ok).toBe(false);

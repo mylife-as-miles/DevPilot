@@ -187,6 +187,16 @@ describe('/spare, /until, /rename and /model hand back their outcome (finding 5)
   });
   const ctx = { sessionId: 's1', openModel() {}, openMode() {}, openEffort() {} };
 
+  it('/brigade passes a project goal to a local draft without contacting an agent', async () => {
+    const { appCommandsFor } = await import('../src/features/composer/commands');
+    expect(appCommandsFor(null).some(c => c.name === 'brigade')).toBe(false);
+    const openBrigade = vi.fn();
+    const command = appCommandsFor('s1').find(c => c.name === 'brigade')!;
+    command.run({ ...ctx, openBrigade }, 'Add session expiry');
+    expect(openBrigade).toHaveBeenCalledWith('Add session expiry');
+    expect(bridgeCalls).toEqual([]);
+  });
+
   it('a refusal answers false, so the composer puts the command back', async () => {
     const { APP_COMMANDS } = await import('../src/features/composer/commands');
     const run = (name: string, arg: string) => APP_COMMANDS.find((c) => c.name === name)!.run(ctx, arg);
