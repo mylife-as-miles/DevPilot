@@ -190,12 +190,13 @@ export class Brigade {
         if (!passed) throw Error(result.timedOut ? 'Check timed out.' : 'Check failed. See the worker chat.');
         evidence.detail = 'Passed in ' + result.durationMs + ' ms';
       } else {
-        const asks = rt.items.filter((i): i is UserItem => i.type === 'user' && !i.parentId && !i.steered && !i.until && i.state === 'sent' && !syntheticOf(i));
-        const last = asks.at(-1);
-        if (!last) throw Error('Complete a worker turn before review.');
+        const asks = rt.items.filter((i): i is UserItem => i.type === 'user' && !i.parentId && !i.until && i.state === 'sent' && !syntheticOf(i));
+        // Delivered steering updates the requirements without starting a new turn.
+        const anchor = asks.findLast(i => !i.steered);
+        if (!anchor) throw Error('Complete a worker turn before review.');
         const reviewer = checkerOf(task.provider);
         if (!reviewer) throw Error('No independent reviewer is available.');
-        const result = this.host.checks.start(rt, last.id, undefined, 'Verify this complete work unit against its original assignment and subsequent instructions.', {
+        const result = this.host.checks.start(rt, anchor.id, undefined, 'Verify this complete work unit against its original assignment and subsequent instructions.', {
           diff: snapshot.diff, files: snapshot.files, requests: asks.map(a => a.text),
         });
         if (!result.ok || !result.itemId) throw Error(result.error ?? 'The independent review could not start.');
