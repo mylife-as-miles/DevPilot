@@ -121,7 +121,7 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
   const { id, worker, stopRequested } = item;
   const pending = item.status === 'pending';
   const running = item.status === 'running';
-  const active = worker && ['running', 'starting', 'awaiting'].includes(worker.status);
+  const active = worker?.busy;
   const label = pending ? (item.receivedAt ? 'Awaiting approval' : 'Sent') : item.status;
   useEffect(() => { setApproved(false); }, [cwd, item.task, item.role, item.provider, item.model]);
   useEffect(() => {
@@ -165,7 +165,7 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
       </div>
     </>}
     {incoming && pending && stopRequested && <div><button className="btn btn-sm" disabled={busy}
-      onClick={() => void run({ action: 'report', id, status: 'stopped', result: '' })}>Confirm cancellation</button></div>}
+      onClick={() => void run({ action: 'confirmCancellation', id })}>Confirm cancellation</button></div>}
     {item.otherProject && <div style={hint}>Managed by another local coordinator.</div>}
     {worker && <div style={row}>
       <button className="btn btn-sm" onClick={() => openSession(worker.id)}>Open worker · {worker.status}</button>
@@ -178,10 +178,10 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
         value={result} disabled={busy} onChange={e => setResult(e.target.value)} />
       <div style={row}>
         <select aria-label="Result status" className="field" style={{ flex: '1 1 125px' }} value={status} onChange={e => setStatus(e.target.value as typeof status)}>
-          <option value="running" disabled={!worker}>In progress</option><option value="completed" disabled={!worker || !!active}>Completed</option>
+          <option value="running" disabled={!worker}>In progress</option><option value="completed" disabled={!worker || worker.status === 'error' || !!active}>Completed</option>
           <option value="failed" disabled={!!active}>Failed</option><option value="stopped" disabled={!!active}>Stopped</option>
         </select>
-        <button className="btn btn-sm" disabled={busy || (!worker && ['running', 'completed'].includes(status)) || (!!active && status !== 'running')}
+        <button className="btn btn-sm" disabled={busy || (!worker && ['running', 'completed'].includes(status)) || (!!active && status !== 'running') || (worker?.status === 'error' && status === 'completed')}
           onClick={async () => { if (await run({ action: 'report', id, status, result })) setResult(''); }}>Share status and report</button>
       </div>
     </>}

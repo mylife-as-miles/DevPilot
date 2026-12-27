@@ -85,6 +85,36 @@ describe('Brigade link', { timeout: 20_000 }, () => {
     ])
   })
 
+  it('confirms only a withdrawn and still unclaimed brief, even after reconnect', async () => {
+    const { sender, receiver } = await pair()
+    const { id } = await sender.send(unit)
+    await expect(receiver().confirmCancellation(id)).rejects.toThrow()
+    await sender.stop(id)
+    await expect(sender.confirmCancellation(id)).rejects.toThrow()
+    const stopped = await receiver().confirmCancellation(id)
+    expect(stopped.status).toBe('stopped')
+    expect(await receiver().confirmCancellation(id)).toEqual(stopped)
+    await expect(receiver().claim(id)).rejects.toThrow()
+    const other = await sender.send(unit)
+    await receiver().claim(other.id)
+    await sender.stop(other.id)
+    await expect(receiver().confirmCancellation(other.id)).rejects.toThrow()
+    expect(await sender.list()).toContainEqual(expect.objectContaining({ id: other.id, status: 'running' }))
+  })
+
+  it('allows a retry at capacity without making the inbox unreadable', async () => {
+    const { sender, config } = await pair()
+    const request = { ...unit, id: randomUUID() }
+    await sender.send(request)
+    // Include records that have not finished synchronizing.
+    for (let i = 1; i < 200; i++) {
+      await writeFile(path.join(config.directory, 'brigade-' + randomUUID() + '.request.json'), '')
+    }
+    expect(await sender.send(request)).toMatchObject(request)
+    await expect(sender.send(unit)).rejects.toThrow(/archive/i)
+    expect(await sender.list()).toMatchObject([request])
+  })
+
   it('ignores foreign peers and altered, oversized, renamed or unsigned records', async () => {
     const { sender, receiver, config, base } = await pair()
     const { id } = await sender.send(unit)
@@ -176,12 +206,13 @@ it('requires explicit local approval, binds a worker once, and shares only a man
   let invoke!: (input: Route['params']) => Promise<Route['result']>
   const started: BrigadeUnit[] = []
   let worker: SessionMeta | undefined
+  const queue: string[] = []
   const app = {
     register(name: string, handler: typeof invoke) {
       expect(name).toBe('brigade.link')
       invoke = handler
     },
-    runtime() { return { meta: { cwd: 'local-only' } } },
+    runtime() { return { meta: { cwd: 'local-only' }, queue } },
     brigadeWorker() { return worker },
     async startBrigade(coordinatorId: string, unit: BrigadeUnit) {
       started.push(unit)
@@ -202,6 +233,14 @@ it('requires explicit local approval, binds a worker once, and shares only a man
   const report = { action: 'report' as const, id: request.id, coordinatorId, status: 'completed' as const, result: 'Peer checks passed' }
   await expect(invoke(report)).rejects.toThrow(/stop/)
   worker!.status = 'idle'
+  queue.push('correction')
+  await expect(invoke(report)).rejects.toThrow(/stop/)
+  queue.pop()
+  for (const key of ['background', 'commands', 'serving'] as const) {
+    worker![key] = 1
+    await expect(invoke(report)).rejects.toThrow(/stop/)
+    worker![key] = 0
+  }
   await expect(invoke({ ...report, coordinatorId: 'other' })).rejects.toThrow()
   const view = await invoke(report)
   expect(view?.tasks[0]?.worker?.id).toBe('worker-local-only')

@@ -17,8 +17,11 @@ export function readDesktopLink(env: NodeJS.ProcessEnv) {
 }
 const desktopLink = readDesktopLink(process.env);
 
-function busy(worker?: SessionMeta) {
-  return worker && (['running', 'starting', 'awaiting'].includes(worker.status) ||
+/** An idle provider can still have queued corrections, background work or checks. */
+function busy(app: App, worker: SessionMeta): boolean {
+  const runtime = app.runtime(worker.id);
+  return !!(runtime.turnActive || runtime.queue.length || worker.background || worker.commands || worker.serving ||
+    ['running', 'starting', 'awaiting'].includes(worker.status) ||
     worker.brigade?.check?.state === 'running' || worker.brigade?.review?.state === 'running');
 }
 
@@ -38,7 +41,7 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
         const worker = task.to === link.machine ? app.brigadeWorker(task.id) : undefined;
         if (!worker) return task;
         return worker.brigade?.coordinatorId === coordinatorId
-          ? { ...task, worker: { id: worker.id, status: worker.status } } : { ...task, otherProject: true };
+          ? { ...task, worker: { id: worker.id, status: worker.status, busy: busy(app, worker) } } : { ...task, otherProject: true };
       }),
     });
     if (request.action === 'list') return inbox();
@@ -70,6 +73,9 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
         }
         break;
       }
+      case 'confirmCancellation':
+        await link.confirmCancellation(id);
+        break;
       case 'decline':
         await link.update(id, 'declined');
         break;
@@ -89,7 +95,7 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
         if (!['running', 'completed', 'failed', 'stopped'].includes(request.status) || typeof request.result !== 'string') {
           throw Error('Choose a valid status and write a report.');
         }
-        if (request.status !== 'running' && busy(worker)) throw Error('Wait for local work and verification to stop.');
+        if (request.status !== 'running' && worker && busy(app, worker)) throw Error('Wait for local work and verification to stop.');
         if (!worker && !['stopped', 'failed'].includes(request.status)) throw Error('No local worker was found.');
         if (request.status === 'completed' && worker?.status === 'error') throw Error('Resolve the worker error before marking this complete.');
         await link.update(id, request.status, request.result.trim() || undefined);

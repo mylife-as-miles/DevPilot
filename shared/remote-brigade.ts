@@ -16,7 +16,7 @@ export interface RemoteTask {
   result?: string;
   stopRequested: boolean;
   /** Only the receiving desktop sees the local worker or its status. */
-  worker?: { id: string; status: SessionStatus };
+  worker?: { id: string; status: SessionStatus; busy: boolean };
   otherProject?: boolean;
 }
 
@@ -25,6 +25,7 @@ export type RemoteOperation =
   | { action: 'send'; id: string; task: string; role?: string; provider?: string; model?: string }
   | { action: 'approve'; id: string; task: string; provider: ProviderId; model: string; approved: true }
   | { action: 'decline'; id: string }
+  | { action: 'confirmCancellation'; id: string }
   | { action: 'stop'; id: string }
   | { action: 'interrupt'; id: string }
   | { action: 'report'; id: string; status: 'running' | 'completed' | 'failed' | 'stopped'; result: string };
