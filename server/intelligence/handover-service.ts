@@ -459,21 +459,26 @@ export class IntelligentHandover {
     let code: HandoverCode | undefined;
     const access = await this.memoryAccess(scope).catch(() => ({ enabled: false, generation: undefined }));
     if (policy.graph && enrich) {
+      // Keep links from this lookup if the supplemental search exhausts the shared budget.
+      let linked: HandoverMemory[] = [];
       const decision = async (guard: Guard) => {
         if (!access.enabled) return [];
         const limit = 6;
         const found = await this.query<HandoverMemory[]>(scope, { type: 'handover.memory', sessionId: rt.id, checkpointId: checkpoint.id,
           limit }, () => { check(); guard(); });
-        if (found.length >= limit) return found;
+        check();
         guard();
+        if (found.length >= limit) return found;
+        linked = found;
         const rows = await this.memorySearch(rt, task.objective.text, paths).catch(() => []);
+        guard();
         return [...found, ...rows.filter(row => row.verification !== 'disputed' && !found.some(m => m.id === row.id))
           .map(({ id, kind, title, content, verification, updatedAt }) => ({ id, kind, title, content, verification, updatedAt, path: 'search' as const }))].slice(0, limit);
       };
       const [memories, structure] = await Promise.all([bounded(200, decision), paths.length ? bounded(codeMs, async () => this.codeContext(rt, paths)) : undefined]);
       check();
-      if (memories) memory = memories.filter(row => revisions.get(row.id) !== row.updatedAt).map(row => ({ ...row, content: row.content.slice(0, 700) }));
-      else omitted.push('memory lookup unavailable');
+      memory = (memories ?? linked).filter(row => revisions.get(row.id) !== row.updatedAt).map(row => ({ ...row, content: row.content.slice(0, 700) }));
+      if (!memories) omitted.push(linked.length ? 'supplemental memory search unavailable' : 'memory lookup unavailable');
       if (structure && scope.commitSha === structure.commit) {
         code = structure.generation === previous?.manifest?.generation
           ? { ...structure, files: structure.files.filter(file => !previous?.manifest?.files.includes(file.path)) }
