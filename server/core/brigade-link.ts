@@ -31,6 +31,9 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/
 const RECORD = /^brigade-([a-f0-9-]{36})\.request\.json$/
 const MAX_BYTES = 65536
 const MAX_ITEMS = 200
+// Two replicas can each fill the inbox before they synchronize. Keep the combined
+// records readable for receipts and retries while refusing any new requests.
+const MAX_SYNCED_ITEMS = MAX_ITEMS * 2
 
 class LinkError extends Error {}
 function check(condition: unknown, message = 'Invalid Brigade link record.'): asserts condition {
@@ -274,7 +277,7 @@ export class BrigadeLink {
       const id = RECORD.exec(file.name)?.[1]
       if (id && file.isFile()) ids.push(id)
       check(
-        ++scanned <= MAX_ITEMS * 8 && ids.length <= MAX_ITEMS,
+        ++scanned <= MAX_SYNCED_ITEMS * 8 && ids.length <= MAX_SYNCED_ITEMS,
         'Archive older Brigade records to free inbox space.',
       )
     }
@@ -285,7 +288,7 @@ export class BrigadeLink {
     return this.#safe(async () => {
       validateRequest(input)
       const { task, role, provider, model, id = randomUUID() } = input
-      // Refuse an extra record before it would prevent either computer from listing the inbox.
+      // Only a retry of an existing request can proceed at capacity.
       const ids = await this.#requestIds()
       check(
         ids.length < MAX_ITEMS || ids.includes(id),

@@ -113,6 +113,11 @@ describe('Brigade link', { timeout: 20_000 }, () => {
     expect(await sender.send(request)).toMatchObject(request)
     await expect(sender.send(unit)).rejects.toThrow(/archive/i)
     expect(await sender.list()).toMatchObject([request])
+    // Both sides can publish the last request before the private share synchronizes.
+    await writeFile(path.join(config.directory, 'brigade-' + randomUUID() + '.request.json'), '')
+    expect(await sender.list()).toMatchObject([request])
+    expect(await sender.send(request)).toMatchObject(request)
+    await expect(sender.send(unit)).rejects.toThrow(/archive/i)
   })
 
   it('ignores foreign peers and altered, oversized, renamed or unsigned records', async () => {
