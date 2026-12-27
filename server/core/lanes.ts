@@ -370,6 +370,7 @@ export class Lanes {
   /** A lane for the session now, on request (the conversation goes along). */
   async create(rt: SessionRuntime): Promise<{ ok: boolean; error?: string; lane?: SessionLane }> {
     if (rt.meta.lane) return { ok: false, error: 'This chat already works in a lane.' };
+    if (rt.meta.brigade) return { ok: false, error: 'Start a new worker in Brigade to get a new lane.' };
     if (rt.meta.chat) return { ok: false, error: 'A chat without a folder has nothing to share.' };
     const res = await this.once(rt, async () => {
       if (rt.meta.lane) return { error: 'This chat already works in a lane.' };
@@ -455,7 +456,9 @@ export class Lanes {
       if ((rt.meta.lane ?? rt.meta.retainedLanes?.at(-1))?.path !== lane.path || working(rt) || this.host.sending?.(rt)) return { ok: false, error: 'The chat changed while waiting to discard.' };
       const left = await this.leave(rt, lane, { force: true });
       if (!left.ok) return left;
-      if (rt.meta.brigade) rt.update({ brigade: { ...rt.meta.brigade, outcome: 'discarded', queuedAt: undefined, autoReview: false } });
+      if (rt.meta.brigade && !rt.meta.brigade.outcome) {
+        rt.update({ brigade: { ...rt.meta.brigade, outcome: 'discarded', queuedAt: undefined, autoReview: false } });
+      }
       rt.notice('info', `Discarded lane ${lane.branch}`);
       return { ok: true };
     });

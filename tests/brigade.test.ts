@@ -271,11 +271,30 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     expect(b.meta.brigade?.queuedAt).toBe(slot);
     expect(b.meta.brigade?.review?.state).toBe('passed');
     rmSync(path.join(repo, 'terminal.txt'));
+    writeFileSync(path.join(repo, '.git', 'info', 'exclude'), 'private-file\n');
+    writeFileSync(path.join(b.meta.cwd, 'private-file'), 'local build artifact');
     expect(await act(b.id, 'land')).toEqual({ ok: true });
     expect(b.meta.brigade?.outcome).toBe('landed');
     expect(a.meta.brigade?.queuedAt).toBeUndefined();
     expect(a.meta.brigade?.review?.state).toBe('failed');
     expect(a.meta.brigade?.check?.state).toBe('failed');
     expect((await act(a.id, 'queue')).ok).toBe(false);
+    expect(await app.call('lane.discard', { sessionId: a.id })).toEqual({ ok: true });
+    expect(a.meta.brigade?.outcome).toBe('discarded');
+    for (const worker of [a, b]) {
+      expect(await app.call('lane.create', { sessionId: worker.id })).toMatchObject({ ok: false, error: expect.stringContaining('Brigade') });
+      expect(worker.meta.lane).toBeFalsy();
+      expect(worker.meta.cwd).toBe(repo);
+    }
+    // Removing ignored files retained after landing does not undo a worker's successful outcome.
+    expect(await app.call('lane.discard', { sessionId: b.id })).toEqual({ ok: true });
+    expect(b.meta.brigade?.outcome).toBe('landed');
+
+    // The original coordinator can be removed before a landed task has shared its final report.
+    b.update({ brigade: { ...b.meta.brigade!, remoteId: 'landed-task' } });
+    const replacement = app.runtime(await coordinator());
+    expect(app.canManageBrigadeWorker(replacement.meta, b.meta)).toBe(false);
+    await app.call('session.close', { sessionId: id, remove: true });
+    expect(app.canManageBrigadeWorker(replacement.meta, b.meta)).toBe(true);
   });
 });
