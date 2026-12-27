@@ -108,7 +108,7 @@ export function RemoteBrigade({ coordinatorId }: { coordinatorId: string }) {
   </div>;
 }
 
-function RemoteRow({ item, incoming, cwd, busy, run }: {
+export function RemoteRow({ item, incoming, cwd, busy, run }: {
   item: RemoteTask; incoming: boolean; cwd?: string; busy: boolean; run: Run;
 }) {
   const providers = useStore(s => s.providers);
