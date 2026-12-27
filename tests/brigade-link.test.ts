@@ -240,11 +240,16 @@ it('requires explicit local approval, binds a worker once, and shares only a man
   await expect(invoke(report)).rejects.toThrow(/stop/)
   worker!.status = 'idle'
   saved.push('correction')
-  await invoke({ action: 'list', coordinatorId })
+  worker!.queuePaused = 'restart'
+  const cold = await invoke({ action: 'list', coordinatorId })
+  expect(cold?.tasks[0]?.worker).toMatchObject({ busy: false, queued: true })
   expect(queue).toEqual([])
-  await expect(invoke(report)).rejects.toThrow(/stop/)
+  await expect(invoke(report)).rejects.toThrow(/queued/)
   expect(queue).toEqual(['correction'])
-  await expect(invoke(report)).rejects.toThrow(/stop/)
+  delete worker!.queuePaused
+  const loaded = await invoke({ action: 'list', coordinatorId })
+  expect(loaded?.tasks[0]?.worker).toMatchObject({ busy: false, queued: true })
+  await expect(invoke(report)).rejects.toThrow(/queued/)
   queue.pop()
   for (const key of ['background', 'commands', 'serving'] as const) {
     worker![key] = 1

@@ -17,10 +17,10 @@ export function readDesktopLink(env: NodeJS.ProcessEnv) {
 }
 const desktopLink = readDesktopLink(process.env);
 
-/** An idle provider can still have queued corrections, background work or checks. */
+/** Interrupting a turn does not clear a held queue. Show the two states separately. */
 function busy(app: App, worker: SessionMeta): boolean {
   const runtime = app.runtime(worker.id);
-  return !!(runtime.turnActive || runtime.queue.length || worker.background || worker.commands || worker.serving ||
+  return !!(runtime.turnActive || worker.background || worker.commands || worker.serving ||
     ['running', 'starting', 'awaiting'].includes(worker.status) ||
     worker.brigade?.check?.state === 'running' || worker.brigade?.review?.state === 'running');
 }
@@ -43,8 +43,9 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
         if (task.to === link.machine && starting.has(task.id)) return { ...task, starting: true };
         const worker = task.to === link.machine ? app.brigadeWorker(task.id) : undefined;
         if (!worker) return task;
-        return app.canManageBrigadeWorker(parent, worker)
-          ? { ...task, worker: { id: worker.id, status: worker.status, busy: busy(app, worker) } } : { ...task, otherProject: true };
+        if (!app.canManageBrigadeWorker(parent, worker)) return { ...task, otherProject: true };
+        const queued = !!worker.queuePaused || app.runtime(worker.id).queue.length > 0;
+        return { ...task, worker: { id: worker.id, status: worker.status, busy: busy(app, worker), queued } };
       }),
     });
     if (request.action === 'list') return inbox();
@@ -109,6 +110,7 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
           worker = await app.hydrateBrigadeWorker(id);
           if (worker && !app.canManageBrigadeWorker(parent, worker)) throw Error('Open this task in its original project.');
           if (worker && busy(app, worker)) throw Error('Wait for local work and verification to stop.');
+          if (worker && app.runtime(worker.id).queue.length) throw Error('Open the worker to send or remove queued messages first.');
         }
         if (!worker && !['stopped', 'failed'].includes(request.status)) throw Error('No local worker was found.');
         if (request.status === 'completed' && worker?.status === 'error') throw Error('Resolve the worker error before marking this complete.');

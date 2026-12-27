@@ -121,7 +121,7 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
   const { id, worker, stopRequested } = item;
   const pending = item.status === 'pending';
   const running = item.status === 'running';
-  const active = worker?.busy;
+  const active = worker?.busy || worker?.queued;
   const label = pending ? (item.receivedAt ? 'Awaiting approval' : 'Sent') : item.status;
   useEffect(() => { setApproved(false); }, [cwd, item.task, item.role, item.provider, item.model]);
   useEffect(() => {
@@ -170,10 +170,11 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
     {item.otherProject && <div style={hint}>Managed by another local coordinator.</div>}
     {worker && <div style={row}>
       <button className="btn btn-sm" onClick={() => openSession(worker.id)}>Open worker · {worker.status}</button>
-      {running && active && <button className="btn btn-sm btn-danger" disabled={busy}
+      {running && worker.busy && <button className="btn btn-sm btn-danger" disabled={busy}
         onClick={() => void run({ action: 'interrupt', id })}>Stop local work</button>}
     </div>}
     {incoming && !item.starting && running && !item.otherProject && <>
+      {worker?.queued && <div style={hint}>Open the worker to send or remove queued messages before sharing a final report.</div>}
       {!worker && <div style={hint}>No local worker found. Check existing sessions before reporting an interruption.</div>}
       <textarea aria-label="Report for sender" className="field" rows={2} maxLength={4000} placeholder="Share a brief report without secrets. Chat and files stay local."
         value={result} disabled={busy} onChange={e => setResult(e.target.value)} />
