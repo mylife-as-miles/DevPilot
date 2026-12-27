@@ -60,6 +60,19 @@ afterEach(async () => {
   await Promise.all(temporary.splice(0).map(root => rm(root, { recursive: true, force: true })));
 });
 
+it('checks priority changes even when Git setup exhausts the scan budget', async () => {
+  const files = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`file-${i}.ts`, 'export const n = 1;\n']));
+  const { root, scope } = await repo(files);
+  await writeFile(path.join(root, 'file-19.ts'), 'export const n = 2;\n');
+  const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(500);
+  try {
+    const snapshot = await captureWorkspace(scope, [], ['file-19.ts']);
+    expect(snapshot.changes).toEqual([{ path: 'file-19.ts', working: 'modified', attribution: 'previously_dirty' }]);
+    expect(snapshot.completeness).toBe('partial');
+    expect(snapshot.fingerprint).toBeUndefined();
+  } finally { clock.mockRestore(); }
+});
+
 it('captures staged and working layers, exact renames, ignored files and pre-existing edits', async () => {
   const { root, scope } = await repo();
   await writeFile(path.join(root, 'legacy.ts'), 'export const legacy = 2;\n');

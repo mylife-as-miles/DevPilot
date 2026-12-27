@@ -97,8 +97,10 @@ describe('the console command line', () => {
 
   it('looks for the program before a window opens (start answers a missing one with a message box)', () => {
     const dir = temp('sable-find-');
-    writeFileSync(path.join(dir, 'tool.cmd'), '@echo off\r\n');
-    expect(findProgram(path.join(dir, 'tool.cmd'))).toBe(true);
+    // Exercise Windows' case-insensitive lookup there and match PATHEXT on case-sensitive filesystems.
+    const tool = path.join(dir, process.platform === 'win32' ? 'tool.cmd' : 'tool.CMD');
+    writeFileSync(tool, '@echo off\r\n');
+    expect(findProgram(tool)).toBe(true);
     expect(findProgram(path.join(dir, 'missing.exe'))).toBe(false);
     expect(findProgram('tool', { PATH: dir, PATHEXT: '.EXE;.CMD' })).toBe(true);
     expect(findProgram('missing', { PATH: dir, PATHEXT: '.EXE;.CMD' })).toBe(false);

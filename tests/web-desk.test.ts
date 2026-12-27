@@ -1,5 +1,6 @@
 import { restoreWebAcl } from './web-acl-fixture';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../server/app';
@@ -274,7 +275,7 @@ afterEach(async () => {
 
 /** An App with web access on a loopback home network, a Demo chat that ran once, and a pairing helper. */
 async function deskRig() {
-  const home = mkdtempSync(path.join(process.env.TEMP!, 'web-desk-'));
+  const home = mkdtempSync(path.join(tmpdir(), 'web-desk-'));
   homes.push(home);
   const app = new App({ home, userHome: home, quiet: true, providers: [ctx => new DemoProvider(ctx, { speed: 0 })] });
   apps.push(app);

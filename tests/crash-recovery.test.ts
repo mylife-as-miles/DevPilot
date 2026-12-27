@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -399,10 +399,16 @@ describe('in the app', () => {
 });
 
 describe('files this version writes, read by 0.2.46', () => {
-  /** 0.2.46's own session reader, taken from its release commit, with its imports pointed at this tree's unchanged modules. */
+  /**
+   * Sable 0.2.46's reader (MIT, Copyright (c) 2026 Leonxlnx, see LICENSE).
+   * https://github.com/Leonxlnx/sable/blob/5b51fd3b14600f0fbc428080fac5f685a8852135/server/core/session-file.ts
+   * Git blob 9691c6aa6d2d45ef9ec6a3e2f9de972432dd02c2. Keep a local copy so shallow
+   * checkouts and forks can verify compatibility without the upstream history.
+   */
   async function oldReader() {
     const root = path.resolve(__dirname, '..');
-    const source = execFileSync('git', ['show', '5b51fd3b14600f0fbc428080fac5f685a8852135:server/core/session-file.ts'], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
+    const source = readFileSync(path.join(__dirname, 'fixtures', 'sable-0.2.46', 'session-file.ts.txt'), 'utf8').replace(/\r\n/g, '\n');
+    expect(createHash('sha256').update(source).digest('hex')).toBe('8ef5930b9a60b7521f166689aba5fa594525bfa4cb8466c17e74da331e2dc843');
     const to = (rel: string) => JSON.stringify(path.join(root, rel).split(path.sep).join('/'));
     const patched = source
       .replace("from './session-json'", 'from ' + to('server/core/session-json'))

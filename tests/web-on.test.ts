@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { App } from '../server/app';
@@ -23,7 +24,7 @@ afterEach(async () => {
 });
 
 function app() {
-  const home = mkdtempSync(path.join(process.env.TEMP!, 'web-test-on-'));
+  const home = mkdtempSync(path.join(tmpdir(), 'web-test-on-'));
   homes.push(home);
   const a = new App({ home, userHome: home, quiet: true, providers: [ctx => new DemoProvider(ctx, { speed: 0 })] });
   apps.push(a);

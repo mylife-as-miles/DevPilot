@@ -2,6 +2,7 @@ import { restoreWebAcl } from './web-acl-fixture';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { gunzipSync } from 'node:zlib';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
@@ -400,7 +401,7 @@ it('keeps serving through a look it cannot read, stops and withdraws when Tailsc
 
 // ── the listener in this mode ──
 
-function fixture(f = fakeCli(), home = mkdtempSync(path.join(process.env.TEMP!, 'web-test-ts-')), lookTimes?: { fresh: number; idle: number; hold: number }, times: Partial<TailscaleTimes> = {}) {
+function fixture(f = fakeCli(), home = mkdtempSync(path.join(tmpdir(), 'web-test-ts-')), lookTimes?: { fresh: number; idle: number; hold: number }, times: Partial<TailscaleTimes> = {}) {
   homes.push(home);
   const app = new App({ home, userHome: home, quiet: true, providers: [ctx => new DemoProvider(ctx, { speed: 0 })] });
   apps.push(app);
@@ -431,8 +432,9 @@ it('says each state in Settings: not installed, not running, HTTPS off, the port
     return { s, v: webSection(s, settings, Date.now()) };
   };
   const missing = await say(fakeCli({ installed: false }));
-  expect(missing.s.tailscale).toEqual({ state: 'missing', text: TS_WORDS.missing });
-  expect(missing.v.networkHelp).toBe(TS_WORDS.missing);
+  const missingText = process.platform === 'win32' ? TS_WORDS.missing : TS_WORDS.platform;
+  expect(missing.s.tailscale).toEqual({ state: 'missing', text: missingText });
+  expect(missing.v.networkHelp).toBe(missingText);
   expect(missing.v.networks![0]).toMatchObject({ id: WEB_TAILSCALE, name: 'Tailscale', address: 'Not installed', chosen: true });
   expect(missing.v.error).toBeUndefined();
   const stopped = await say(fakeCli({ status: { ...statusOf(), BackendState: 'Stopped' } }));

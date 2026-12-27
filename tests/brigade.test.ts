@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { BrigadeUnit, BrigadeAction } from '@shared/brigade';
+import type { UserItem } from '@shared/protocol';
 import { Brigade } from '../server/core/brigade';
 import { NO_PROBLEMS, TurnChecks } from '../server/core/check';
 import { App } from '../server/app';
@@ -152,9 +153,17 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
       worker.update({ provider: 'claude', brigade: { ...worker.meta.brigade!, provider: 'claude' } });
       writeFileSync(path.join(worker.meta.cwd, 'terminal.txt'), 'terminal edit\n');
     }
+    // A correction delivered mid-turn belongs in the brief, but the follow-up starts the turn.
+    const followUp = a.add<UserItem>({ type: 'user', state: 'sent', text: 'Move expiry into the store' });
+    const correction = a.add<UserItem>({ type: 'user', state: 'queued', steered: true, text: 'Keep the public error codes' });
+    a.taken(correction.id);
+    a.add({ type: 'user', state: 'queued', steered: true, text: 'Not delivered' });
+    a.add({ type: 'user', state: 'sent', text: '<system-reminder>Automatic reminder</system-reminder>' });
+    a.add({ type: 'turn', durationMs: 5 });
     expect((await act(a.id, 'review')).error).toMatch(/findings/);
     expect(prompts[0]).toContain('terminal edit');
-    expect(prompts[0]).toContain(TASK);
+    expect(prompts[0]).toContain(JSON.stringify([TASK, followUp.text, correction.text]));
+    expect(a.items.find(i => i.type === 'tool' && i.check)).toMatchObject({ check: { turn: followUp.id } });
     expect((await act(a.id, 'check', 'fail')).ok).toBe(false);
     expect((await act(a.id, 'queue')).ok).toBe(false);
     verdict = NO_PROBLEMS;
