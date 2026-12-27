@@ -15,7 +15,7 @@ export const REVIEW_FOCUS_LIMIT = 3000;
 
 function route(task: string): Workflow {
   if (/^(?:(?:please|independently)\s+)*(?:review|audit|double[- ]check|verify independently|check independently|independent review)\b/i.test(task)) return 'review';
-  if (/\b(?:optimi[sz](?:e|ing|ation)|benchmarks?|hill[- ]?climb(?:ing)?|latency|throughput|profil(?:e|ing)|performance|minimi[sz]e|maximi[sz]e|speed up|reduce (?:memory|runtime|cost))\b/i.test(task)) return 'optimization';
+  if (/\b(?:optimi[sz](?:e|ing|ation)|benchmarks?|hill[- ]?climb(?:ing)?|latency|throughput|profil(?:e|ing)|performance|minimi[sz](?:e|ing)|maximi[sz](?:e|ing)|speed up|reduce (?:memory|runtime|cost|mass|weight|material))\b/i.test(task)) return 'optimization';
   if (/\b(?:autonomous(?:ly)?|unattended|end[- ]to[- ]end|until (?:the )?(?:tests?|checks?|build|it) (?:pass(?:es)?|succeed(?:s)?|works?))\b/i.test(task)) return 'autonomous';
   return 'rigorous';
 }

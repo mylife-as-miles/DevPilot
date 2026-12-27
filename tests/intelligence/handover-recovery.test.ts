@@ -164,6 +164,33 @@ it('keeps checkpoint identities scoped to the originating session and flags a ch
   });
 }, 30_000);
 
+it('retains current graph links when supplemental search stalls and invalidates them on removal', async () => {
+  await fixture(async ({ first, sessionId, prepare }) => {
+    await first.call('intelligence.policy', { sessionId, policy: { enabled: true, context: false } });
+    const decision = await first.call('intelligence.save', { sessionId, memory: {
+      kind: 'architectural_decision', title: memoryTitle, content: expectedContent, scope: 'project', relatedFiles: [file],
+    } });
+    const record = await prepare();
+    const search = vi.spyOn(first.intelligence, 'search').mockImplementation(() => new Promise<never>(() => {}));
+    try {
+      const offer = await first.intelligence.handover.offer(first.runtime(sessionId), record.id, 'slow-search');
+      expect(search).toHaveBeenCalled();
+      expect(offer?.text).toContain(memoryTitle);
+      expect(offer?.text).toContain('supplemental memory search unavailable');
+      expect(offer?.valid()).toBe(true);
+      await first.call('intelligence.change', { sessionId, id: decision.id, action: 'forget' });
+      expect(offer?.valid()).toBe(false);
+      offer?.release(true);
+      await state(first, sessionId, record.id, 'prepared');
+      const rebuilt = await first.call('handover.preview', { sessionId, id: record.id });
+      expect(rebuilt?.memory).toEqual([]);
+      expect(rebuilt?.omitted).toContain('memory lookup unavailable');
+    } finally {
+      search.mockRestore();
+    }
+  });
+}, 30_000);
+
 it('rebuilds a prepared payload after a linked memory was forgotten', async () => {
   await fixture(async ({ first, sessionId, prepare, received }) => {
     await first.call('intelligence.policy', { sessionId, policy: { enabled: true, context: false } });

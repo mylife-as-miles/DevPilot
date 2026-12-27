@@ -85,6 +85,41 @@ describe('Brigade link', { timeout: 20_000 }, () => {
     ])
   })
 
+  it('confirms only a withdrawn and still unclaimed brief, even after reconnect', async () => {
+    const { sender, receiver } = await pair()
+    const { id } = await sender.send(unit)
+    await expect(receiver().confirmCancellation(id)).rejects.toThrow()
+    await sender.stop(id)
+    await expect(sender.confirmCancellation(id)).rejects.toThrow()
+    const stopped = await receiver().confirmCancellation(id)
+    expect(stopped.status).toBe('stopped')
+    expect(await receiver().confirmCancellation(id)).toEqual(stopped)
+    await expect(receiver().claim(id)).rejects.toThrow()
+    const other = await sender.send(unit)
+    await receiver().claim(other.id)
+    await sender.stop(other.id)
+    await expect(receiver().confirmCancellation(other.id)).rejects.toThrow()
+    expect(await sender.list()).toContainEqual(expect.objectContaining({ id: other.id, status: 'running' }))
+  })
+
+  it('allows a retry at capacity without making the inbox unreadable', async () => {
+    const { sender, config } = await pair()
+    const request = { ...unit, id: randomUUID() }
+    await sender.send(request)
+    // Include records that have not finished synchronizing.
+    for (let i = 1; i < 200; i++) {
+      await writeFile(path.join(config.directory, 'brigade-' + randomUUID() + '.request.json'), '')
+    }
+    expect(await sender.send(request)).toMatchObject(request)
+    await expect(sender.send(unit)).rejects.toThrow(/archive/i)
+    expect(await sender.list()).toMatchObject([request])
+    // Both sides can publish the last request before the private share synchronizes.
+    await writeFile(path.join(config.directory, 'brigade-' + randomUUID() + '.request.json'), '')
+    expect(await sender.list()).toMatchObject([request])
+    expect(await sender.send(request)).toMatchObject(request)
+    await expect(sender.send(unit)).rejects.toThrow(/archive/i)
+  })
+
   it('ignores foreign peers and altered, oversized, renamed or unsigned records', async () => {
     const { sender, receiver, config, base } = await pair()
     const { id } = await sender.send(unit)
@@ -176,13 +211,20 @@ it('requires explicit local approval, binds a worker once, and shares only a man
   let invoke!: (input: Route['params']) => Promise<Route['result']>
   const started: BrigadeUnit[] = []
   let worker: SessionMeta | undefined
+  const queue: string[] = []
+  const saved: string[] = []
   const app = {
     register(name: string, handler: typeof invoke) {
       expect(name).toBe('brigade.link')
       invoke = handler
     },
-    runtime() { return { meta: { cwd: 'local-only' } } },
+    runtime(id: string) { return { meta: { id, cwd: 'local-only' }, queue } },
     brigadeWorker() { return worker },
+    canManageBrigadeWorker(parent: SessionMeta, current: SessionMeta) { return current.brigade?.coordinatorId === parent.id },
+    async hydrateBrigadeWorker() {
+      queue.push(...saved.splice(0))
+      return worker
+    },
     async startBrigade(coordinatorId: string, unit: BrigadeUnit) {
       started.push(unit)
       worker = { id: 'worker-local-only', status: 'running', brigade: { coordinatorId, remoteId: unit.remoteId } } as SessionMeta
@@ -202,10 +244,60 @@ it('requires explicit local approval, binds a worker once, and shares only a man
   const report = { action: 'report' as const, id: request.id, coordinatorId, status: 'completed' as const, result: 'Peer checks passed' }
   await expect(invoke(report)).rejects.toThrow(/stop/)
   worker!.status = 'idle'
+  saved.push('correction')
+  worker!.queuePaused = 'restart'
+  const cold = await invoke({ action: 'list', coordinatorId })
+  expect(cold?.tasks[0]?.worker).toMatchObject({ busy: false, queued: true })
+  expect(queue).toEqual([])
+  await expect(invoke(report)).rejects.toThrow(/queued/)
+  expect(queue).toEqual(['correction'])
+  delete worker!.queuePaused
+  const loaded = await invoke({ action: 'list', coordinatorId })
+  expect(loaded?.tasks[0]?.worker).toMatchObject({ busy: false, queued: true })
+  await expect(invoke(report)).rejects.toThrow(/queued/)
+  queue.pop()
+  for (const key of ['background', 'commands', 'serving'] as const) {
+    worker![key] = 1
+    await expect(invoke(report)).rejects.toThrow(/stop/)
+    worker![key] = 0
+  }
   await expect(invoke({ ...report, coordinatorId: 'other' })).rejects.toThrow()
   const view = await invoke(report)
   expect(view?.tasks[0]?.worker?.id).toBe('worker-local-only')
   const reply = await sender.list()
   expect(reply).toMatchObject([{ id: request.id, status: 'completed', result: report.result }])
   expect(JSON.stringify(reply)).not.toContain('local-only')
+})
+
+it('does not close a linked task between claiming it and opening the local worker', async () => {
+  const { sender, receiver } = await pair()
+  const { id, task } = await sender.send(unit)
+  type Route = RemoteBrigadeMethods['brigade.link']
+  let invoke!: (input: Route['params']) => Promise<Route['result']>
+  let enter!: () => void, release!: () => void
+  const entered = new Promise<void>(resolve => { enter = resolve })
+  const wait = new Promise<void>(resolve => { release = resolve })
+  const app = {
+    register(_name: string, handler: typeof invoke) { invoke = handler },
+    runtime() { return { meta: { cwd: 'local' }, queue: [] } },
+    brigadeWorker() { return undefined },
+    async startBrigade() {
+      enter()
+      await wait
+      throw Error('Local worktree unavailable')
+    },
+  } as unknown as App
+  registerRemoteBrigade(app, receiver())
+  const coordinatorId = 'local'
+  const approval = invoke({ action: 'approve', id, task, coordinatorId, provider: 'demo', model: 'local', approved: true })
+  await entered
+  try {
+    await expect(invoke({ action: 'report', id, coordinatorId, status: 'stopped', result: '' })).rejects.toThrow(/starting/)
+    expect((await invoke({ action: 'list', coordinatorId }))?.tasks[0]).toMatchObject({ status: 'running', starting: true })
+    expect((await sender.list())[0]).not.toHaveProperty('starting')
+  } finally {
+    release()
+    await expect(approval).rejects.toThrow('Local worktree unavailable')
+  }
+  expect((await sender.list())[0]?.status).toBe('failed')
 })
