@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -112,7 +113,7 @@ describe('the desk transport', () => {
 
 describe('the desk build', () => {
   it('is the desktop interface on the sealed channel: no local socket, no boot script, only the pairing kept', async () => {
-    const outDir = mkdtempSync(path.join(process.env.TEMP!, 'web-desk-build-'));
+    const outDir = mkdtempSync(path.join(tmpdir(), 'web-desk-build-'));
     try {
       await build({ configFile: path.resolve('vite.web-desk.config.ts'), configLoader: 'runner',
         build: { outDir, emptyOutDir: false, reportCompressedSize: false }, logLevel: 'silent' });

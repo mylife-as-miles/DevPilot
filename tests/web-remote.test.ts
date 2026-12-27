@@ -4,6 +4,7 @@ import { rmdirSync, unlinkSync, existsSync, linkSync, mkdirSync, mkdtempSync, re
 import http from 'node:http';
 import { connect } from 'node:net';
 import https from 'node:https';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { X509Certificate } from 'node:crypto';
 import ts from 'typescript';
@@ -34,7 +35,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 function fixture(ports: Pick<WebOptions, 'port' | 'showSave' | 'networks' | 'lookTimes' | 'watchMs' | 'interfaces' | 'connectGapMs'> = {}, existingHome?: string, extra: AppOptions['providers'] = []) {
-  const home = existingHome ?? mkdtempSync(path.join(process.env.TEMP!, 'web-test-'));
+  const home = existingHome ?? mkdtempSync(path.join(tmpdir(), 'web-test-'));
   if (!existingHome) homes.push(home);
   let release!: () => void;
   const barrier = new Promise<void>(r => release = r);
