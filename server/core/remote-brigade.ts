@@ -27,6 +27,8 @@ function busy(app: App, worker: SessionMeta): boolean {
 
 /** A remote request carries no authority to choose a project, spend a local turn or run a command. */
 export function registerRemoteBrigade(app: App, link = desktopLink) {
+  // A claim becomes visible on the link before the worktree and its chat exist.
+  const starting = new Set<string>();
   app.register('brigade.link', async (request): Promise<RemoteInbox | null> => {
     if (!link) {
       if (request.action === 'list') return null;
@@ -38,15 +40,17 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
     const inbox = async (): Promise<RemoteInbox> => ({
       machine: link.machine, peer: link.peer,
       tasks: (await link.list()).map(task => {
+        if (task.to === link.machine && starting.has(task.id)) return { ...task, starting: true };
         const worker = task.to === link.machine ? app.brigadeWorker(task.id) : undefined;
         if (!worker) return task;
-        return worker.brigade?.coordinatorId === coordinatorId
+        return app.canManageBrigadeWorker(parent, worker)
           ? { ...task, worker: { id: worker.id, status: worker.status, busy: busy(app, worker) } } : { ...task, otherProject: true };
       }),
     });
     if (request.action === 'list') return inbox();
     const { id } = request;
     if (typeof id !== 'string' || !id) throw Error('A request ID is required.');
+    if (starting.has(id)) throw Error('The local worker is still starting. Refresh the inbox.');
     switch (request.action) {
       case 'send': {
         const { task, role, provider, model } = request;
@@ -59,8 +63,11 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
           throw Error('Choose and approve a local provider and model.');
         }
         if (app.brigadeWorker(id)) throw Error('A worker already owns this request.');
-        const approved = await link.claim(id, request.task);
+        starting.add(id);
+        let claimed = false;
         try {
+          const approved = await link.claim(id, request.task);
+          claimed = true;
           await app.startBrigade(coordinatorId, {
             name: (approved.role || approved.from).slice(0, 64) + ' · ' + id.slice(0, 8),
             task: approved.task, remoteId: id, paths: [], autoReview: false,
@@ -68,8 +75,10 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
           });
         } catch (error) {
           // Never transmit local exception details, file paths, or provider output.
-          if (!app.brigadeWorker(id)) await link.update(id, 'failed');
+          if (claimed && !app.brigadeWorker(id)) await link.update(id, 'failed');
           throw error;
+        } finally {
+          starting.delete(id);
         }
         break;
       }
@@ -84,8 +93,8 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
         break;
       case 'interrupt':
       case 'report': {
-        const worker = app.brigadeWorker(id);
-        if (worker && worker.brigade?.coordinatorId !== coordinatorId) throw Error('Open this task in its original project.');
+        let worker = app.brigadeWorker(id);
+        if (worker && !app.canManageBrigadeWorker(parent, worker)) throw Error('Open this task in its original project.');
         if (request.action === 'interrupt') {
           if (!worker) throw Error('No local worker was found.');
           await app.call('brigade.action', { sessionId: worker.id, action: 'cancel' });
@@ -95,7 +104,12 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
         if (!['running', 'completed', 'failed', 'stopped'].includes(request.status) || typeof request.result !== 'string') {
           throw Error('Choose a valid status and write a report.');
         }
-        if (request.status !== 'running' && worker && busy(app, worker)) throw Error('Wait for local work and verification to stop.');
+        if (request.status !== 'running' && worker) {
+          // After restart queued corrections live on disk until this chat is opened.
+          worker = await app.hydrateBrigadeWorker(id);
+          if (worker && !app.canManageBrigadeWorker(parent, worker)) throw Error('Open this task in its original project.');
+          if (worker && busy(app, worker)) throw Error('Wait for local work and verification to stop.');
+        }
         if (!worker && !['stopped', 'failed'].includes(request.status)) throw Error('No local worker was found.');
         if (request.status === 'completed' && worker?.status === 'error') throw Error('Resolve the worker error before marking this complete.');
         await link.update(id, request.status, request.result.trim() || undefined);

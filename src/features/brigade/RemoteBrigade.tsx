@@ -143,7 +143,8 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
     {stopRequested && (pending || running) && <strong role="status">Stop requested · awaiting confirmation</strong>}
     {!incoming && (pending || running) && !stopRequested && <div><button className="btn btn-sm" disabled={busy}
       onClick={() => void run({ action: 'stop', id })}>Request stop</button></div>}
-    {incoming && pending && !stopRequested && <>
+    {item.starting && <div role="status" style={hint}>Starting local worker…</div>}
+    {incoming && !item.starting && pending && !stopRequested && <>
       <div style={hint}>Local project · {cwd}</div>
       <div style={row}>
         <select aria-label="Local provider" className="field" style={{ flex: '1 1 125px' }} value={provider}
@@ -164,7 +165,7 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
         <button className="btn btn-sm" disabled={busy} onClick={() => void run({ action: 'decline', id })}>Decline</button>
       </div>
     </>}
-    {incoming && pending && stopRequested && <div><button className="btn btn-sm" disabled={busy}
+    {incoming && !item.starting && pending && stopRequested && <div><button className="btn btn-sm" disabled={busy}
       onClick={() => void run({ action: 'confirmCancellation', id })}>Confirm cancellation</button></div>}
     {item.otherProject && <div style={hint}>Managed by another local coordinator.</div>}
     {worker && <div style={row}>
@@ -172,7 +173,7 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
       {running && active && <button className="btn btn-sm btn-danger" disabled={busy}
         onClick={() => void run({ action: 'interrupt', id })}>Stop local work</button>}
     </div>}
-    {incoming && running && !item.otherProject && <>
+    {incoming && !item.starting && running && !item.otherProject && <>
       {!worker && <div style={hint}>No local worker found. Check existing sessions before reporting an interruption.</div>}
       <textarea aria-label="Report for sender" className="field" rows={2} maxLength={4000} placeholder="Share a brief report without secrets. Chat and files stay local."
         value={result} disabled={busy} onChange={e => setResult(e.target.value)} />

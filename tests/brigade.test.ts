@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BrigadeUnit, BrigadeAction } from '@shared/brigade';
 import type { UserItem } from '@shared/protocol';
 import { Brigade } from '../server/core/brigade';
@@ -108,6 +108,50 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     });
     await restored.call('session.send', { sessionId: a.id, text: 'Explain the work' });
     await until(() => !restored.runtime(a.id).meta.brigade?.check, 'new turn to invalidate evidence');
+  });
+
+  it('checks the saved queue before sharing a final report after restart', async () => {
+    const { app, open, start, coordinator } = setup();
+    const worker = await start(await coordinator());
+    await until(() => worker.items.some(i => i.type === 'turn') && !worker.turnActive, 'worker turn');
+    const taskId = 'incoming-task';
+    worker.update({ brigade: { ...worker.meta.brigade!, remoteId: taskId }, queuePaused: 'restart' });
+    const pending = worker.enqueue('Check the migration first');
+    await app.dispose();
+    apps.splice(apps.indexOf(app), 1);
+
+    const restored = open();
+    expect(restored.brigadeWorker(taskId)?.status).toBe('idle');
+    expect(restored.runtime(worker.id).queue).toHaveLength(0);
+    const read = vi.spyOn(restored.store, 'loadSessionAsync').mockRejectedValueOnce(Error('temporarily unavailable'));
+    await expect(restored.hydrateBrigadeWorker('missing')).resolves.toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
+    await expect(restored.hydrateBrigadeWorker(taskId)).rejects.toThrow(/read from disk/);
+    await expect(restored.hydrateBrigadeWorker(taskId)).resolves.toBe(restored.brigadeWorker(taskId));
+    expect(restored.runtime(worker.id).queue).toMatchObject([{ id: pending.id }]);
+  });
+
+  it('allows another coordinator in the project to manage an orphaned incoming task after discard', async () => {
+    const { app, repo, start, coordinator } = setup();
+    const owner = app.runtime(await coordinator());
+    const replacement = app.runtime(await coordinator());
+    const foreign = (await app.call('session.create', { cwd: path.dirname(repo), provider: 'demo' })).session;
+    const worker = await start(owner.id);
+    await until(() => worker.items.some(i => i.type === 'turn') && !worker.turnActive, 'worker turn');
+    expect(app.canManageBrigadeWorker(owner.meta, worker.meta)).toBe(false);
+    worker.update({ brigade: { ...worker.meta.brigade!, remoteId: 'incoming-task' } });
+    expect(app.canManageBrigadeWorker(owner.meta, worker.meta)).toBe(true);
+    expect(app.canManageBrigadeWorker(replacement.meta, worker.meta)).toBe(false);
+    const active = { ...worker.meta };
+    expect(await app.call('lane.discard', { sessionId: worker.id })).toEqual({ ok: true });
+    expect(worker.meta.cwd).toBe(repo);
+    expect(app.canManageBrigadeWorker(replacement.meta, worker.meta)).toBe(false);
+
+    await app.call('session.close', { sessionId: owner.id, remove: true });
+    for (const state of [active, worker.meta]) {
+      expect(app.canManageBrigadeWorker(replacement.meta, state)).toBe(true);
+      expect(app.canManageBrigadeWorker(foreign, state)).toBe(false);
+    }
   });
 
   it('reserves non-overlapping paths before dispatch and refuses unsafe or unavailable units', async () => {

@@ -207,13 +207,19 @@ it('requires explicit local approval, binds a worker once, and shares only a man
   const started: BrigadeUnit[] = []
   let worker: SessionMeta | undefined
   const queue: string[] = []
+  const saved: string[] = []
   const app = {
     register(name: string, handler: typeof invoke) {
       expect(name).toBe('brigade.link')
       invoke = handler
     },
-    runtime() { return { meta: { cwd: 'local-only' }, queue } },
+    runtime(id: string) { return { meta: { id, cwd: 'local-only' }, queue } },
     brigadeWorker() { return worker },
+    canManageBrigadeWorker(parent: SessionMeta, current: SessionMeta) { return current.brigade?.coordinatorId === parent.id },
+    async hydrateBrigadeWorker() {
+      queue.push(...saved.splice(0))
+      return worker
+    },
     async startBrigade(coordinatorId: string, unit: BrigadeUnit) {
       started.push(unit)
       worker = { id: 'worker-local-only', status: 'running', brigade: { coordinatorId, remoteId: unit.remoteId } } as SessionMeta
@@ -233,7 +239,11 @@ it('requires explicit local approval, binds a worker once, and shares only a man
   const report = { action: 'report' as const, id: request.id, coordinatorId, status: 'completed' as const, result: 'Peer checks passed' }
   await expect(invoke(report)).rejects.toThrow(/stop/)
   worker!.status = 'idle'
-  queue.push('correction')
+  saved.push('correction')
+  await invoke({ action: 'list', coordinatorId })
+  expect(queue).toEqual([])
+  await expect(invoke(report)).rejects.toThrow(/stop/)
+  expect(queue).toEqual(['correction'])
   await expect(invoke(report)).rejects.toThrow(/stop/)
   queue.pop()
   for (const key of ['background', 'commands', 'serving'] as const) {
@@ -247,4 +257,37 @@ it('requires explicit local approval, binds a worker once, and shares only a man
   const reply = await sender.list()
   expect(reply).toMatchObject([{ id: request.id, status: 'completed', result: report.result }])
   expect(JSON.stringify(reply)).not.toContain('local-only')
+})
+
+it('does not close a linked task between claiming it and opening the local worker', async () => {
+  const { sender, receiver } = await pair()
+  const { id, task } = await sender.send(unit)
+  type Route = RemoteBrigadeMethods['brigade.link']
+  let invoke!: (input: Route['params']) => Promise<Route['result']>
+  let enter!: () => void, release!: () => void
+  const entered = new Promise<void>(resolve => { enter = resolve })
+  const wait = new Promise<void>(resolve => { release = resolve })
+  const app = {
+    register(_name: string, handler: typeof invoke) { invoke = handler },
+    runtime() { return { meta: { cwd: 'local' }, queue: [] } },
+    brigadeWorker() { return undefined },
+    async startBrigade() {
+      enter()
+      await wait
+      throw Error('Local worktree unavailable')
+    },
+  } as unknown as App
+  registerRemoteBrigade(app, receiver())
+  const coordinatorId = 'local'
+  const approval = invoke({ action: 'approve', id, task, coordinatorId, provider: 'demo', model: 'local', approved: true })
+  await entered
+  try {
+    await expect(invoke({ action: 'report', id, coordinatorId, status: 'stopped', result: '' })).rejects.toThrow(/starting/)
+    expect((await invoke({ action: 'list', coordinatorId }))?.tasks[0]).toMatchObject({ status: 'running', starting: true })
+    expect((await sender.list())[0]).not.toHaveProperty('starting')
+  } finally {
+    release()
+    await expect(approval).rejects.toThrow('Local worktree unavailable')
+  }
+  expect((await sender.list())[0]?.status).toBe('failed')
 })

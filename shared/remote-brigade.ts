@@ -17,6 +17,7 @@ export interface RemoteTask {
   stopRequested: boolean;
   /** Only the receiving desktop sees the local worker or its status. */
   worker?: { id: string; status: SessionStatus; busy: boolean };
+  starting?: boolean;
   otherProject?: boolean;
 }
 
