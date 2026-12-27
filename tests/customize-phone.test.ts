@@ -43,7 +43,9 @@ describe('a phone and the person’s stylesheet', () => {
     const { app, home, root, phone } = await setup();
     const custom = path.join(home, 'custom');
     mkdirSync(path.join(custom, 'deeper'), { recursive: true });
-    for (const cwd of [custom, path.join(custom, 'deeper'), home, path.join(home, 'lanes'), custom.toUpperCase()]) {
+    // Keep the differently cased path in the fixture on case-sensitive filesystems.
+    const upper = process.platform === 'win32' ? custom.toUpperCase() : path.join(home, 'CUSTOM');
+    for (const cwd of [custom, path.join(custom, 'deeper'), home, path.join(home, 'lanes'), upper]) {
       mkdirSync(cwd, { recursive: true });
       const r = await phone.call('session.create', { provider: 'demo', cwd, mode: 'bypassPermissions' });
       expect(r, cwd).toMatchObject({ ok: false, error: PHONE_DATA_REFUSED });

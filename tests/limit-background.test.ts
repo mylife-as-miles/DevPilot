@@ -1115,9 +1115,9 @@ describe('Claude Code: a background sub-agent refused at a limit', () => {
       const [card] = cards(h.rt.items);
       expect(cards(h.rt.items)).toHaveLength(1);
       expect(card.limit!.window).toBe('5-hour limit');
-      // The reset read from the words: the next 6 pm.
+      // The provider names Berlin's time zone even when the host uses a different clock.
       const at = new Date(card.limit!.resetsAt!);
-      expect(at.getHours()).toBe(18);
+      expect(at.toLocaleTimeString('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' })).toBe('18:00');
       expect(card.limit!.resetsAt!).toBeGreaterThan(Date.now());
       // The turn's line carries no error, so no "Try again".
       expect(h.rt.items.filter((i) => i.type === 'turn' && i.error)).toHaveLength(0);

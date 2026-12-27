@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WebState } from '../shared/protocol';
 import { connectedWords, countdown, fingerprintLines, webSection } from '../src/features/web/web-model';
+import { CLOCK_STYLE } from '../src/lib/clock';
 
 // Settings › Phone › Web access as a pure model (src/features/web/web-model.ts): what shows in each state.
 
@@ -93,7 +94,7 @@ describe('webSection', () => {
     ];
     const since = now - 25 * 60_000;
     const v = webSection({ ...ready, devices, clients: [{ id: 'a', label: 'iPad', since }] }, on, now);
-    const time = new Date(since).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const time = CLOCK_STYLE.hour12 ? (CLOCK_STYLE.lower ? '9:35 am' : '9:35 AM') : '09:35';
     expect(v.devices.map((d) => d.line)).toEqual([`Connected since ${time}`, 'Last seen 3h ago', 'Paired 2h ago']);
     expect(webSection({ ...off, devices }, {}, now).devices).toHaveLength(3);
   });
