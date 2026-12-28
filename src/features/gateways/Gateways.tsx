@@ -11,6 +11,7 @@ import {
   gatewayAddress,
   groupBlocked,
   helperModel,
+  keyRefused,
   modelBlocked,
   modelLabel,
   protocolFor,
@@ -295,7 +296,7 @@ function stateOf(gw: GatewayInfo): { word: string; level?: 'warn' | 'error' } {
   const p = gw.probe;
   if (!p) return { word: 'Not checked' };
   if (!p.reached) return { word: 'Not reached', level: 'error' };
-  if (p.modelsAnswer === 'auth' || Object.values(p.protocols).includes('auth')) return { word: gw.keys.length ? 'Key refused' : 'Asks for a key', level: 'error' };
+  if (keyRefused(p)) return { word: gw.keys.length ? 'Key refused' : 'Asks for a key', level: 'error' };
   if (!gw.protocols.length) return { word: 'No protocol', level: 'warn' };
   return { word: 'Connected' };
 }

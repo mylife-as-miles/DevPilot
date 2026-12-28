@@ -1,6 +1,7 @@
 import {
   GATEWAY_PROTOCOLS,
   PROTOCOL_PATHS,
+  keyRefused,
   readModels,
   withCapabilities,
   type GatewayAuthStyle,
@@ -108,7 +109,7 @@ export async function probeGateway(input: ProbeInput): Promise<GatewayProbe> {
   const answers = Object.values(protocols);
   let problem: string | undefined;
   if (!reached) problem = `Devpilot could not reach the gateway: ${failure ?? 'no answer'}.`;
-  else if (modelsAnswer === 'auth' || answers.includes('auth')) problem = input.key ? 'The gateway refused the key.' : 'The gateway asks for a key.';
+  else if (keyRefused({ protocols, modelsAnswer })) problem = input.key ? 'The gateway refused the key.' : 'The gateway asks for a key.';
   else if (!answers.includes('yes')) problem = 'The gateway answered, but speaks none of the protocols Devpilot uses (Anthropic Messages, OpenAI Responses, Chat Completions).';
   else if (!models.length) problem = 'The gateway lists no models.';
   return { at: Date.now(), reached, protocols, models, modelsAnswer, ...(problem ? { problem } : {}), ms: Date.now() - started };

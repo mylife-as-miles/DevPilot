@@ -39,7 +39,7 @@ async function until(pred: () => boolean, what: string, ms = 5000) {
 }
 
 /** A gateway that speaks everything and lists two models, one of them unable to use tools. */
-async function fakeGateway(opts: { anthropic?: boolean; responses?: boolean } = {}): Promise<string> {
+async function fakeGateway(opts: { anthropic?: boolean; responses?: boolean; only?: string } = {}): Promise<string> {
   const json = (res: ServerResponse, status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   const server: Server = createServer((req, res) => {
     req.resume();
@@ -49,6 +49,8 @@ async function fakeGateway(opts: { anthropic?: boolean; responses?: boolean } = 
         { id: 'plain-1', supported_parameters: ['temperature'] },
         { id: 'chat-2' },
       ] });
+      // A key that may use one protocol only: the others refuse it.
+      if (opts.only && req.method === 'POST' && req.url !== opts.only) return json(res, 403, { error: 'this key may not use this endpoint' });
       if (req.url === '/v1/messages' && opts.anthropic !== false) return json(res, 400, { error: 'model is required' });
       if (req.url === '/v1/responses' && opts.responses !== false) return json(res, 400, { error: 'model is required' });
       if (req.url === '/v1/chat/completions') return json(res, 400, { error: 'messages is required' });
@@ -225,6 +227,41 @@ describe('the gateway service', () => {
     expect(s.launch(gw.id, 'codex').models.map(m => m.id)).toEqual(['chat-2', 'typed-only']);
     expect(s.launch(gw.id, 'codex').helper).toBe('chat-2');
     expect(s.forOpenCode().map(x => x.id)).toEqual([gw.id]);
+  });
+
+  it('a chat that runs on gets no model once every one is turned off', async () => {
+    const { s } = service();
+    const gw = await s.add({ kind: 'litellm', url: await fakeGateway(), billing: 'metered', authStyle: 'none' });
+    const l = s.launch(gw.id, 'claude');
+    const ask = async () => {
+      const res = await fetch(`${l.base}/v1/messages`, { method: 'POST', headers: { authorization: `Bearer ${l.token}` }, body: JSON.stringify({ model: 'coder-1' }) });
+      return res.text();
+    };
+    expect(await ask()).toContain('model is required');
+    s.update(gw.id, { enabledModels: [] });
+    expect(s.launch(gw.id, 'claude').models).toEqual([]);
+    expect(await ask()).toContain('not enabled');
+    s.update(gw.id, { enabledModels: null });
+    expect(await ask()).toContain('model is required');
+  });
+
+  it('a key one protocol takes stays in use when another refuses it, and each agent is told of its own', async () => {
+    const { s } = service();
+    const gw = await s.add({ kind: 'custom', url: await fakeGateway({ only: '/v1/messages' }), billing: 'metered', key: 'sk-messages-only-1', keyAuthorized: true });
+    expect(gw.protocols).toEqual(['anthropic']);
+    expect(gw.probe!.protocols).toEqual({ anthropic: 'yes', responses: 'auth', chat: 'auth' });
+    expect(gw.probe!.problem).toBeUndefined();
+    expect(gw.keys[0].state).toBe('ok');
+    const l = s.launch(gw.id, 'claude');
+    const res = await fetch(`${l.base}/v1/messages`, { method: 'POST', headers: { authorization: `Bearer ${l.token}` }, body: JSON.stringify({ model: 'coder-1' }) });
+    expect(await res.text()).toContain('model is required');
+    expect(gatewayAuth(gw, 'claude')).toEqual({ auth: { loggedIn: true, method: GATEWAY_METHOD, plan: gw.name } });
+    expect(gatewayAuth(gw, 'codex')).toMatchObject({ auth: { loggedIn: false }, problem: `${gw.name} refused the key for OpenAI Responses.` });
+    // Refused wherever it was tried: the key itself is not good.
+    const none = await s.add({ kind: 'custom', url: await fakeGateway({ only: '/none' }), billing: 'metered', key: 'sk-nothing-at-all-1', keyAuthorized: true });
+    expect(none.keys[0].state).toBe('refused');
+    expect(none.probe!.problem).toBe('The gateway refused the key.');
+    expect(gatewayAuth(none, 'claude').auth.loggedIn).toBe(false);
   });
 
   it('keys: only confirmed ones, refused before use, kept apart by their last characters', async () => {

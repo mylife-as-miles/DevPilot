@@ -338,6 +338,15 @@ export function kindFromId(id: string): ModelKind {
   return 'chat';
 }
 
+/**
+ * Whether a probe says the key itself is no good: the models list was refused for it, or a protocol was
+ * and none took it. A key that one protocol takes and another refuses is good for the first.
+ */
+export function keyRefused(probe: Pick<GatewayProbe, 'protocols' | 'modelsAnswer'>): boolean {
+  const answers = Object.values(probe.protocols);
+  return probe.modelsAnswer === 'auth' || (answers.includes('auth') && !answers.includes('yes'));
+}
+
 /** Why an agent cannot work with a model, or nothing when it can (or nothing says it cannot). */
 export function modelBlocked(m: GatewayModel): string | undefined {
   if (m.kind === 'embedding') return 'An embedding model';
@@ -361,6 +370,15 @@ export function usableModels(gw: Pick<GatewayInfo, 'probe' | 'enabledModels'>): 
   const known = new Set(listed.map(m => m.id));
   const typed = gw.enabledModels.filter(id => !known.has(id)).map((id): GatewayModel => ({ id, kind: 'chat' }));
   return [...all.filter(m => on.has(m.id)), ...typed];
+}
+
+/**
+ * The models a request may name, or undefined for any: a gateway that lists nothing, where the person
+ * chose nothing, says itself what it serves. A choice holds as made, so all turned off allows none.
+ */
+export function allowedModels(gw: Pick<GatewayInfo, 'probe' | 'enabledModels'>): ReadonlySet<string> | undefined {
+  const offered = usableModels(gw);
+  return offered.length || gw.enabledModels ? new Set(offered.map(m => m.id)) : undefined;
 }
 
 /**

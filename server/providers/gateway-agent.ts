@@ -1,5 +1,5 @@
-import { CHATGPT_PLAN, GATEWAY_METHOD, modelLabel, type GatewayInfo, type GatewayModel } from '../../shared/gateway';
-import type { AuthState, ModelInfo } from '../../shared/protocol';
+import { AGENT_PROTOCOLS, CHATGPT_PLAN, GATEWAY_METHOD, PROTOCOL_NAMES, keyRefused, modelLabel, type GatewayInfo, type GatewayModel } from '../../shared/gateway';
+import type { AuthState, ModelInfo, ProviderId } from '../../shared/protocol';
 import type { GatewayLaunch } from './types';
 
 /**
@@ -101,7 +101,7 @@ export function gatewayModels(models: readonly GatewayModel[], group?: string): 
  * A gateway account's sign-in row: the gateway stands for the sign-in (Devpilot reads no plan of its),
  * read as an API so no plan limits are asked and no automatic move lands on it (`isApiKeyAuth`).
  */
-export function gatewayAuth(gw: GatewayInfo | undefined): { auth: AuthState; problem?: string } {
+export function gatewayAuth(gw: GatewayInfo | undefined, agent?: ProviderId): { auth: AuthState; problem?: string } {
   if (!gw) return { auth: { loggedIn: false, method: GATEWAY_METHOD }, problem: 'The gateway of this account was removed in Settings › Gateways.' };
   const auth: AuthState = { loggedIn: true, method: GATEWAY_METHOD, plan: gw.name };
   if (gw.source?.kind === 'chatgpt') {
@@ -113,7 +113,11 @@ export function gatewayAuth(gw: GatewayInfo | undefined): { auth: AuthState; pro
   const p = gw.probe;
   if (!p) return { auth, problem: 'Not checked yet: check it in Settings › Gateways.' };
   if (!p.reached) return { auth, problem: p.problem ?? 'The gateway could not be reached.' };
-  if (p.modelsAnswer === 'auth' || Object.values(p.protocols).includes('auth')) return { auth: { loggedIn: false, method: GATEWAY_METHOD, plan: gw.name }, problem: p.problem ?? 'The gateway refused the key.' };
+  const out: AuthState = { loggedIn: false, method: GATEWAY_METHOD, plan: gw.name };
+  if (keyRefused(p)) return { auth: out, problem: p.problem ?? 'The gateway refused the key.' };
+  // The key is good, but not for what this agent speaks.
+  const needs = (agent && AGENT_PROTOCOLS[agent]) ?? [];
+  if (needs.length && needs.every(x => p.protocols[x] === 'auth')) return { auth: out, problem: `${gw.name} refused the key for ${needs.map(x => PROTOCOL_NAMES[x]).join(', ')}.` };
   return { auth };
 }
 

@@ -6,9 +6,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  allowedModels,
   gatewayAddress,
   hostScope,
   keyHint,
+  keyRefused,
   groupBlocked,
   groupOf,
   mayUse,
@@ -129,12 +131,23 @@ describe('models', () => {
     expect(usableModels({ probe }).map(m => m.id)).toEqual(['a', 'b']);
     expect(usableModels({ probe, enabledModels: ['b', 'c'] }).map(m => m.id)).toEqual(['b']);
     expect(modelBlocked(probe.models[2])).toBe('Cannot use tools');
+    // What a request may name: nothing listed and nothing chosen leaves it to the gateway; all turned off allows none.
+    expect([...allowedModels({ probe })!]).toEqual(['a', 'b']);
+    expect(allowedModels({ probe: { ...probe, models: [] } })).toBeUndefined();
+    expect(allowedModels({ probe, enabledModels: [] })!.size).toBe(0);
     expect(modelBlocked(probe.models[3])).toBe('An embedding model');
   });
 });
 
 describe('keys', () => {
   const key = (id: string, more: Partial<GatewayKeyInfo> = {}): GatewayKeyInfo => ({ id, label: id, authorized: true, enabled: true, state: 'ok', ...more });
+
+  it('calls a key refused only when the models list was, or no protocol took it', () => {
+    expect(keyRefused({ modelsAnswer: 'yes', protocols: { anthropic: 'yes', responses: 'auth', chat: 'auth' } })).toBe(false);
+    expect(keyRefused({ modelsAnswer: 'yes', protocols: { anthropic: 'no', responses: 'auth' } })).toBe(true);
+    expect(keyRefused({ modelsAnswer: 'auth', protocols: { anthropic: 'yes' } })).toBe(true);
+    expect(keyRefused({ modelsAnswer: 'no', protocols: { anthropic: 'no' } })).toBe(false);
+  });
 
   it('uses only what may be used, in the person\'s order', () => {
     const keys = [key('a', { lastUsedAt: 30 }), key('b', { lastUsedAt: 10 }), key('c', { authorized: false }), key('d', { enabled: false }), key('e', { state: 'refused' }), key('f', { state: 'unread' })];

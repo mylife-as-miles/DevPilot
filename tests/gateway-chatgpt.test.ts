@@ -183,6 +183,11 @@ describe('Sign in with ChatGPT', () => {
     // A model the plan does not list is refused before it leaves.
     const other = await fetch(`${launch.base}/v1/responses`, { method: 'POST', headers: { authorization: `Bearer ${launch.token}` }, body: JSON.stringify({ model: 'internal-x', input: [] }) });
     expect(other.status).toBe(400);
+    // With every model turned off, not even one it lists.
+    s.update(gateway.id, { enabledModels: [] });
+    const off = await fetch(`${launch.base}/v1/responses`, { method: 'POST', headers: { authorization: `Bearer ${launch.token}` }, body: JSON.stringify({ model: 'gpt-6.1-sol', input: [] }) });
+    expect(off.status).toBe(400);
+    expect(fake.seen.responses).toHaveLength(1);
   });
 
   it('refreshes before the end, one refresh at a time, takes the rotated token, and renews once when OpenAI refuses one', async () => {

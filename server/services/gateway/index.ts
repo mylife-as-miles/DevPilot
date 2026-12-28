@@ -10,11 +10,13 @@ import {
   GATEWAY_PRESETS,
   GATEWAY_PROTOCOLS,
   PROTOCOL_PATHS,
+  allowedModels,
   gatewayAddress,
   groupBlocked,
   groupOf,
   helperModel,
   keyHint,
+  keyRefused,
   mayUse,
   modelLabel,
   protocolFor,
@@ -415,7 +417,7 @@ export class GatewayService {
       if (!now.protocolsChosen) now.protocols = foundProtocols(probe);
       if (key) {
         const k = now.keys.find(x => x.id === key.id);
-        if (k && probe.reached) k.state = probe.modelsAnswer === 'auth' || Object.values(probe.protocols).includes('auth') ? 'refused' : 'ok';
+        if (k && probe.reached) k.state = keyRefused(probe) ? 'refused' : 'ok';
       }
       this.save();
       return this.view(now);
@@ -609,10 +611,7 @@ export class GatewayService {
       none: model => (group
         ? `No gateway of ${gw.name} can take ${model ?? 'this request'} now: its keys are off or refused. See Settings › Gateways.`
         : `${gw.name} has no key Devpilot may use: add one, or turn one on, in Settings › Gateways.`),
-      models: () => {
-        const ids = offered().map(m => m.id);
-        return ids.length ? new Set(ids) : undefined;
-      },
+      models: () => allowedModels(this.whole(gw)),
       ...(group ? { listing: () => ({ object: 'list', data: offered().map(m => ({ id: m.id, object: 'model', type: 'model', display_name: modelLabel(m) })) }) } : {}),
       used: (route, outcome) => this.used(route, outcome),
       moved: (from, to) => {
@@ -664,10 +663,7 @@ export class GatewayService {
       none: () => 'This gateway is signed out: sign in again in Settings › Gateways.',
       renew: async () => !!(await this.chatgpt.token(gw.id, true)),
       body: (p, json) => (p === '/v1/responses' && json.store !== false ? { ...json, store: false } : undefined),
-      models: () => {
-        const offered = usableModels(gw);
-        return offered.length ? new Set(offered.map(m => m.id)) : undefined;
-      },
+      models: () => allowedModels(gw),
       used: () => this.emitSoon(),
       status: status => {
         if (status !== 429) return;

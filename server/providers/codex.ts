@@ -693,7 +693,7 @@ export class CodexProvider implements Provider {
   async info(force = false): Promise<ProviderInfo> {
     if (this.gateway) {
       await this.gateway.ready().catch(() => {});
-      const { auth, problem } = gatewayAuth(this.gateway.info());
+      const { auth, problem } = gatewayAuth(this.gateway.info(), this.id);
       return { id: this.id, name: this.name, installed: true, auth, ...(problem ? { problem } : {}) };
     }
     const fresh = !!this.lastAuth && Date.now() < this.loginInfoUntil;

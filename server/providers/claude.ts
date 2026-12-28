@@ -337,7 +337,7 @@ export class ClaudeProvider implements Provider {
   /** A gateway account's row: from the gateway, never from a sign-in (it has none). */
   private async gatewayInfo(): Promise<ProviderInfo> {
     await this.gateway!.ready().catch(() => {});
-    const { auth, problem } = gatewayAuth(this.gateway!.info());
+    const { auth, problem } = gatewayAuth(this.gateway!.info(), this.id);
     return { id: this.id, name: this.name, installed: true, auth, ...(problem ? { problem } : {}) };
   }
 
