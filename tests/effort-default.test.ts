@@ -7,6 +7,7 @@
  * agents only: Claude Code's SDK `query` and Codex's app-server are replaced; no real turns.
  */
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -58,7 +59,7 @@ async function until(pred: () => boolean, what: string, ms = 5000) {
 let dir: string;
 const cleanups: (() => Promise<void> | void)[] = [];
 beforeEach(() => {
-  dir = mkdtempSync(path.join(process.env.TEMP ?? process.env.TMP ?? '.', 'effort-default-'));
+  dir = mkdtempSync(path.join(tmpdir(), 'effort-default-'));
   vi.stubEnv('SABLE_CLAUDE_BIN', path.join(dir, 'no-claude'));
   sdk.calls.length = 0;
 });

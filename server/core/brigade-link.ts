@@ -31,6 +31,9 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/
 const RECORD = /^brigade-([a-f0-9-]{36})\.request\.json$/
 const MAX_BYTES = 65536
 const MAX_ITEMS = 200
+// Two replicas can each fill the inbox before they synchronize. Keep the combined
+// records readable for receipts and retries while refusing any new requests.
+const MAX_SYNCED_ITEMS = MAX_ITEMS * 2
 
 class LinkError extends Error {}
 function check(condition: unknown, message = 'Invalid Brigade link record.'): asserts condition {
@@ -267,10 +270,30 @@ export class BrigadeLink {
     return { tag, task }
   }
 
+  async #requestIds() {
+    const ids: string[] = []
+    let scanned = 0
+    for await (const file of await opendir(this.#directory)) {
+      const id = RECORD.exec(file.name)?.[1]
+      if (id && file.isFile()) ids.push(id)
+      check(
+        ++scanned <= MAX_SYNCED_ITEMS * 8 && ids.length <= MAX_SYNCED_ITEMS,
+        'Archive older Brigade records to free inbox space.',
+      )
+    }
+    return ids
+  }
+
   send(input: BrigadeRequest): Promise<BrigadeTask> {
     return this.#safe(async () => {
       validateRequest(input)
       const { task, role, provider, model, id = randomUUID() } = input
+      // Only a retry of an existing request can proceed at capacity.
+      const ids = await this.#requestIds()
+      check(
+        ids.length < MAX_ITEMS || ids.includes(id),
+        'Archive older Brigade records to free inbox space.',
+      )
       const entry = { id, task, role, provider, model }
       await this.#publish(id, 'request', entry)
       const current = (await this.#load(id)).task
@@ -288,16 +311,7 @@ export class BrigadeLink {
 
   list(): Promise<BrigadeTask[]> {
     return this.#safe(async () => {
-      const ids: string[] = []
-      let scanned = 0
-      for await (const file of await opendir(this.#directory)) {
-        const id = RECORD.exec(file.name)?.[1]
-        if (id && file.isFile()) ids.push(id)
-        check(
-          ++scanned <= MAX_ITEMS * 8 && ids.length <= MAX_ITEMS,
-          'Archive older Brigade records to free inbox space.',
-        )
-      }
+      const ids = await this.#requestIds()
       // Keep a bounded number of reads in flight, including on a slow network drive.
       const entries: BrigadeTask[] = []
       for (let index = 0; index < ids.length; index += 4) {
@@ -335,6 +349,24 @@ export class BrigadeLink {
         throw new LinkError('A stop arrived during approval. Do not start work.')
       }
       return current
+    })
+  }
+
+  /** A withdrawal is not proof that an already approved worker has stopped. */
+  confirmCancellation(id: string): Promise<BrigadeTask> {
+    return this.#safe(async () => {
+      const { tag, task } = await this.#load(id)
+      check(task.to === this.machine && task.stopRequested, 'No incoming withdrawal to confirm.')
+      if (task.status === 'stopped') return task
+      check(task.status === 'pending', 'Check local work before reporting a stop.')
+      // The exclusive claim also arbitrates a concurrent approval on this machine.
+      await this.#publish(id, 'claim', { status: 'stopped' }, tag)
+      const current = await this.#load(id)
+      check(
+        current.tag === tag && current.task.status === 'stopped',
+        'Request changed. Refresh the inbox.',
+      )
+      return current.task
     })
   }
 

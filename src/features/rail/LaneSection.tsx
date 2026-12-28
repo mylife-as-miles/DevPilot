@@ -27,6 +27,7 @@ export function LaneSection({ sessionId, lane, cwd }: { sessionId: string; lane:
     return m?.status === 'running' || m?.status === 'starting' || m?.status === 'awaiting' || !!m?.background || !!m?.commands;
   });
   const title = useStore((s) => s.sessions[sessionId]?.title ?? '');
+  const worker = useStore((s) => s.sessions[sessionId]?.brigade);
   const [message, setMessage] = useState(() => drafts.get(lane.path) ?? '');
   const [busy, setBusy] = useState<'land' | 'discard' | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -58,7 +59,7 @@ export function LaneSection({ sessionId, lane, cwd }: { sessionId: string; lane:
     if (error) setError(null);
   };
 
-  const canLand = f?.state === 'clean' && !working && !busy;
+  const canLand = !worker && f?.state === 'clean' && !working && !busy;
   const land = async () => {
     if (!canLand) return;
     setBusy('land');
@@ -84,6 +85,11 @@ export function LaneSection({ sessionId, lane, cwd }: { sessionId: string; lane:
 
   const target = f?.target ?? lane.from ?? 'the branch';
   const list = f?.state === 'conflicts' ? f.conflicts : f?.state === 'blocked' ? f.blocked : [];
+  const discardButton = (
+    <button type="button" className="btn btn-sm btn-ghost" disabled={working || !!busy} onClick={() => setConfirm(true)}>
+      Discard lane
+    </button>
+  );
   return (
     <section className="lane-box" aria-label={`Lane ${lane.branch}`} data-state={f?.state}>
       <div className="lane-head">
@@ -136,6 +142,13 @@ export function LaneSection({ sessionId, lane, cwd }: { sessionId: string; lane:
             Discard
           </button>
         </div>
+      ) : worker ? (
+        <div className="lane-actions">
+          <span className="lane-confirm-text">
+            {worker.outcome ? 'This Brigade worker has finished.' : 'Open Brigade with /brigade to verify and land this lane.'}
+          </span>
+          {discardButton}
+        </div>
       ) : (
         <form
           className="lane-land"
@@ -164,9 +177,7 @@ export function LaneSection({ sessionId, lane, cwd }: { sessionId: string; lane:
             />
           )}
           <div className="lane-actions">
-            <button type="button" className="btn btn-sm btn-ghost" disabled={working || !!busy} onClick={() => setConfirm(true)}>
-              Discard lane
-            </button>
+            {discardButton}
             <Tip label={working ? 'Wait for the agent to finish before landing' : f?.uncommitted ? `Commits ${plural(f.uncommitted, 'file')}, then lands on ${target}` : `Lands on ${target}`} keys="mod+enter" side="top">
               <button type="submit" className="btn btn-sm btn-primary lane-land-btn" disabled={!canLand} aria-disabled={!canLand}>
                 {busy === 'land' && <Spinner size={12} />}

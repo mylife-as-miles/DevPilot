@@ -108,7 +108,7 @@ export function RemoteBrigade({ coordinatorId }: { coordinatorId: string }) {
   </div>;
 }
 
-function RemoteRow({ item, incoming, cwd, busy, run }: {
+export function RemoteRow({ item, incoming, cwd, busy, run }: {
   item: RemoteTask; incoming: boolean; cwd?: string; busy: boolean; run: Run;
 }) {
   const providers = useStore(s => s.providers);
@@ -121,7 +121,7 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
   const { id, worker, stopRequested } = item;
   const pending = item.status === 'pending';
   const running = item.status === 'running';
-  const active = worker && ['running', 'starting', 'awaiting'].includes(worker.status);
+  const active = worker?.busy || worker?.queued;
   const label = pending ? (item.receivedAt ? 'Awaiting approval' : 'Sent') : item.status;
   useEffect(() => { setApproved(false); }, [cwd, item.task, item.role, item.provider, item.model]);
   useEffect(() => {
@@ -143,7 +143,8 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
     {stopRequested && (pending || running) && <strong role="status">Stop requested · awaiting confirmation</strong>}
     {!incoming && (pending || running) && !stopRequested && <div><button className="btn btn-sm" disabled={busy}
       onClick={() => void run({ action: 'stop', id })}>Request stop</button></div>}
-    {incoming && pending && !stopRequested && <>
+    {item.starting && <div role="status" style={hint}>Starting local worker…</div>}
+    {incoming && !item.starting && pending && !stopRequested && <>
       <div style={hint}>Local project · {cwd}</div>
       <div style={row}>
         <select aria-label="Local provider" className="field" style={{ flex: '1 1 125px' }} value={provider}
@@ -164,24 +165,25 @@ function RemoteRow({ item, incoming, cwd, busy, run }: {
         <button className="btn btn-sm" disabled={busy} onClick={() => void run({ action: 'decline', id })}>Decline</button>
       </div>
     </>}
-    {incoming && pending && stopRequested && <div><button className="btn btn-sm" disabled={busy}
-      onClick={() => void run({ action: 'report', id, status: 'stopped', result: '' })}>Confirm cancellation</button></div>}
+    {incoming && !item.starting && pending && stopRequested && <div><button className="btn btn-sm" disabled={busy}
+      onClick={() => void run({ action: 'confirmCancellation', id })}>Confirm cancellation</button></div>}
     {item.otherProject && <div style={hint}>Managed by another local coordinator.</div>}
     {worker && <div style={row}>
       <button className="btn btn-sm" onClick={() => openSession(worker.id)}>Open worker · {worker.status}</button>
-      {running && active && <button className="btn btn-sm btn-danger" disabled={busy}
+      {running && worker.busy && <button className="btn btn-sm btn-danger" disabled={busy}
         onClick={() => void run({ action: 'interrupt', id })}>Stop local work</button>}
     </div>}
-    {incoming && running && !item.otherProject && <>
+    {incoming && !item.starting && running && !item.otherProject && <>
+      {worker?.queued && <div style={hint}>Open the worker to send or remove queued messages before sharing a final report.</div>}
       {!worker && <div style={hint}>No local worker found. Check existing sessions before reporting an interruption.</div>}
       <textarea aria-label="Report for sender" className="field" rows={2} maxLength={4000} placeholder="Share a brief report without secrets. Chat and files stay local."
         value={result} disabled={busy} onChange={e => setResult(e.target.value)} />
       <div style={row}>
         <select aria-label="Result status" className="field" style={{ flex: '1 1 125px' }} value={status} onChange={e => setStatus(e.target.value as typeof status)}>
-          <option value="running" disabled={!worker}>In progress</option><option value="completed" disabled={!worker || !!active}>Completed</option>
+          <option value="running" disabled={!worker}>In progress</option><option value="completed" disabled={!worker || worker.status === 'error' || !!active}>Completed</option>
           <option value="failed" disabled={!!active}>Failed</option><option value="stopped" disabled={!!active}>Stopped</option>
         </select>
-        <button className="btn btn-sm" disabled={busy || (!worker && ['running', 'completed'].includes(status)) || (!!active && status !== 'running')}
+        <button className="btn btn-sm" disabled={busy || (!worker && ['running', 'completed'].includes(status)) || (!!active && status !== 'running') || (worker?.status === 'error' && status === 'completed')}
           onClick={async () => { if (await run({ action: 'report', id, status, result })) setResult(''); }}>Share status and report</button>
       </div>
     </>}

@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AuthState, BridgeEvent, ProviderInfo } from '@shared/protocol';
@@ -16,7 +17,7 @@ let dir: string;
 let app: App;
 let dispose: (() => Promise<void>) | undefined;
 beforeEach(() => {
-  dir = mkdtempSync(path.join(process.env.TEMP!, 'signin-test-'));
+  dir = mkdtempSync(path.join(tmpdir(), 'signin-test-'));
   vi.stubEnv('SABLE_LOGIN', 'sdk');
   sdk.mockReset();
 });

@@ -167,8 +167,8 @@ export function buildItems(opts: {
       act(`switch:${other}`, `Switch to ${PROVIDER_NAME[other]}`, 'arrow-right', () => void switchAgent(id, other), { keywords: 'continue handover switch agent move conversation' });
     // Lanes: a worktree of its own for this chat, now (its conversation goes along).
     const lane = opts.active.lane;
-    if (lane) act('lane:changes', 'Land or discard the lane', 'fork', () => setUi({ railOpen: true, railTab: 'changes' }), { keywords: `lane worktree branch merge land discard ${lane.branch}` });
-    else if (!opts.active.chat) act('lane:create', 'Move chat to a lane', 'fork', () => void createLane(id), { keywords: 'lane worktree branch isolate parallel git' });
+    if (lane) act('lane:changes', opts.active.brigade ? 'Inspect or discard the Brigade lane' : 'Land or discard the lane', 'fork', () => setUi({ railOpen: true, railTab: 'changes' }), { keywords: `lane worktree branch merge land discard ${lane.branch}` });
+    else if (!opts.active.chat && !opts.active.brigade) act('lane:create', 'Move chat to a lane', 'fork', () => void createLane(id), { keywords: 'lane worktree branch isolate parallel git' });
     if (canStop(opts.active)) {
       act('stop', 'Stop the current session', 'stop', () => void interrupt(id), { keywords: 'interrupt cancel halt', tone: 'var(--red)' });
     }

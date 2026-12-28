@@ -175,6 +175,27 @@ export class Brigade {
     return snapshot;
   }
 
+  private invalidate(rt: SessionRuntime, task: BrigadeTask, detail: string) {
+    // Never restore stale evidence if another turn or a discard took ownership during the Git read.
+    if (this.host.sessions.get(rt.id) !== rt || rt.meta.brigade !== task || task.outcome) return;
+    const expire = (e?: BrigadeEvidence) => e?.state === 'passed' ? { ...e, state: 'failed' as const, detail } : e;
+    rt.update({ brigade: { ...task, queuedAt: undefined, check: expire(task.check), review: expire(task.review) } });
+  }
+
+  private async verifiedRevision(rt: SessionRuntime, lane: SessionLane, task: BrigadeTask, expected = task.check?.revision) {
+    this.stable(rt, lane);
+    try {
+      const { revision } = await this.revision(rt, lane);
+      if (rt.meta.brigade !== task || !sameRevision(expected, revision)) {
+        throw Error('The verified changes or target moved. Verify again.');
+      }
+      return revision;
+    } catch (err) {
+      this.invalidate(rt, task, failure(err));
+      throw err;
+    }
+  }
+
   private async verify(rt: SessionRuntime, lane: SessionLane, kind: 'check' | 'review', command?: string) {
     if (kind === 'check' && (typeof command !== 'string' || !command.trim() || command.length > 2000 || command.includes('\0'))) {
       throw Error('Enter a trusted local test command.');
@@ -183,6 +204,7 @@ export class Brigade {
     const pending: Active = { ctrl: new AbortController() };
     this.active.set(rt, pending);
     const at = Date.now();
+    let checkOutput: string | undefined;
     const evidence: BrigadeEvidence = { state: 'running', at, detail: kind === 'check' ? 'Running checks' : 'Preparing review' };
     const save = () => rt.update({ brigade: { ...rt.meta.brigade!, [kind]: { ...evidence }, queuedAt: undefined } });
     save();
@@ -192,20 +214,25 @@ export class Brigade {
       this.stable(rt, lane);
       if (pending.ctrl.signal.aborted) throw Error('Verification cancelled.');
       evidence.revision = snapshot.revision;
+      const other = kind === 'check' ? task.review : task.check;
+      if (other?.state === 'passed' && !sameRevision(other.revision, snapshot.revision)) {
+        this.invalidate(rt, rt.meta.brigade!, 'The verified changes or target moved. Verify again.');
+      }
       if (kind === 'check') {
         const result = await (this.host.test ?? runCheck)(command!, rt.meta.cwd, pending.ctrl.signal);
         if (result.aborted || pending.ctrl.signal.aborted) throw Error('Check stopped.');
         const passed = result.code === 0 && !result.timedOut && !result.missing;
-        rt.notice(passed ? 'info' : 'error', passed ? 'Brigade check passed' : 'Brigade check failed', command + '\n' + result.output.slice(-2500));
+        checkOutput = command + '\n' + result.output.slice(-2500);
         if (!passed) throw Error(result.timedOut ? 'Check timed out.' : 'Check failed. See the worker chat.');
         evidence.detail = 'Passed in ' + result.durationMs + ' ms';
       } else {
-        const asks = rt.items.filter((i): i is UserItem => i.type === 'user' && !i.parentId && !i.steered && !i.until && i.state === 'sent' && !syntheticOf(i));
-        const last = asks.at(-1);
-        if (!last) throw Error('Complete a worker turn before review.');
+        const asks = rt.items.filter((i): i is UserItem => i.type === 'user' && !i.parentId && !i.until && i.state === 'sent' && !syntheticOf(i));
+        // Delivered steering updates the requirements without starting a new turn.
+        const anchor = asks.findLast(i => !i.steered);
+        if (!anchor) throw Error('Complete a worker turn before review.');
         const reviewer = checkerOf(task.provider);
         if (!reviewer) throw Error('No independent reviewer is available.');
-        const result = this.host.checks.start(rt, last.id, undefined, 'Verify this complete work unit against its original assignment and subsequent instructions.', {
+        const result = this.host.checks.start(rt, anchor.id, undefined, 'Verify this complete work unit against its original assignment and subsequent instructions.', {
           diff: snapshot.diff, files: snapshot.files, requests: asks.map(a => a.text),
         });
         if (!result.ok || !result.itemId) throw Error(result.error ?? 'The independent review could not start.');
@@ -220,7 +247,8 @@ export class Brigade {
         if (step.result?.text?.trim() !== NO_PROBLEMS) throw Error('The reviewer reported findings. Inspect the worker chat.');
         evidence.detail = reviewer === 'demo' ? 'Scripted review. Cannot authorize landing.' : 'No findings';
       }
-      if (!sameRevision((await this.revision(rt, lane)).revision, snapshot.revision)) throw Error('Changes moved during verification. Verify again.');
+      if (pending.ctrl.signal.aborted) throw Error('Verification cancelled.');
+      await this.verifiedRevision(rt, lane, rt.meta.brigade!, snapshot.revision);
       if (pending.ctrl.signal.aborted) throw Error('Verification cancelled.');
       evidence.state = evidence.reviewer === 'demo' ? 'simulated' : 'passed';
     } catch (err) {
@@ -229,7 +257,13 @@ export class Brigade {
       throw err;
     } finally {
       this.active.delete(rt);
-      if (!this.closed && this.host.sessions.get(rt.id) === rt && !rt.meta.brigade?.outcome && rt.meta.brigade?.[kind]?.at === at) save();
+      if (!this.closed && this.host.sessions.get(rt.id) === rt && !rt.meta.brigade?.outcome && rt.meta.brigade?.[kind]?.at === at) {
+        save();
+        if (checkOutput !== undefined) {
+          const passed = evidence.state === 'passed';
+          rt.notice(passed ? 'info' : 'error', passed ? 'Brigade check passed' : 'Brigade check failed', checkOutput);
+        }
+      }
     }
   }
 
@@ -241,10 +275,19 @@ export class Brigade {
         this.cancel(rt);
         return { ok: true };
       }
-      await this.host.hydrate(rt);
+      // A cold chat may still be loading when a second window stops verification or starts a turn.
+      if (this.active.has(rt) || this.landing.has(rt.meta.lane.root)) throw Error('A verification or landing is in progress.');
+      const loading = { ctrl: new AbortController() };
+      this.active.set(rt, loading);
+      try {
+        await this.host.hydrate(rt);
+        if (loading.ctrl.signal.aborted) throw Error('Worker action cancelled.');
+      } finally {
+        this.active.delete(rt);
+      }
       const { lane, brigade: task } = rt.meta;
       if (!lane || !task || task.outcome) throw Error('This worker has no open lane.');
-      if (this.active.has(rt) || this.landing.has(lane.root)) throw Error('A verification or landing is in progress.');
+      if (this.landing.has(lane.root)) throw Error('A landing is in progress.');
       if (action === 'withdraw') {
         rt.update({ brigade: { ...task, queuedAt: undefined } });
       } else if (action === 'review' || action === 'check') {
@@ -254,8 +297,7 @@ export class Brigade {
         if (!brigadeReady(task)) throw Error('A passing check and independent review must cover the same revision.');
         this.landing.add(lane.root);
         try {
-          const revision = (await this.revision(rt, lane)).revision;
-          if (rt.meta.brigade !== task || !sameRevision(task.check?.revision, revision)) throw Error('The verified changes or target moved. Verify again.');
+          const revision = await this.verifiedRevision(rt, lane, task);
           const queue = [...this.host.sessions.values()].filter(r => r.meta.lane?.root === lane.root && r.meta.brigade?.queuedAt && !r.meta.brigade.outcome)
             .sort((a, b) => a.meta.brigade!.queuedAt! - b.meta.brigade!.queuedAt!);
           if (action === 'queue') {
@@ -263,8 +305,19 @@ export class Brigade {
           } else {
             if (queue[0] !== rt) throw Error('Only the first worker in this repository’s queue can land.');
             const result = await this.host.land(rt, revision);
-            if (!result.ok) throw Error(result.error ?? 'The lane did not land.');
+            if (!result.ok) {
+              // A commit hook can move the revision. A transient checkout conflict can leave it intact.
+              await this.verifiedRevision(rt, lane, task);
+              throw Error(result.error ?? 'The lane did not land.');
+            }
             rt.update({ brigade: { ...task, outcome: 'landed', queuedAt: undefined } });
+            // The next worker on this branch needs fresh evidence against the new target.
+            for (const other of queue.slice(1)) {
+              const waiting = other.meta.brigade;
+              if (waiting?.queuedAt && other.meta.lane?.from === lane.from) {
+                this.invalidate(other, waiting, 'The target advanced. Update the worker branch and verify again.');
+              }
+            }
           }
         } finally {
           this.landing.delete(lane.root);

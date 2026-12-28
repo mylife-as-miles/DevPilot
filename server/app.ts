@@ -677,6 +677,28 @@ export class App {
     return [...this.sessions.values()].find(rt => rt.meta.brigade?.remoteId === remoteId)?.meta;
   }
 
+  /** The registry alone does not tell us whether a restored worker still has messages queued. */
+  async hydrateBrigadeWorker(taskId: string): Promise<SessionMeta | undefined> {
+    const worker = this.brigadeWorker(taskId);
+    if (!worker) return undefined;
+    await this.hydrateAsync(this.runtime(worker.id));
+    if (this.disposed) throw new NotNow('Devpilot is closing.');
+    if (this.unreadable.has(worker.id)) throw Error('This chat could not be read from disk');
+    return this.brigadeWorker(taskId);
+  }
+
+  /** A deleted coordinator may leave an incoming worker waiting for its final report. */
+  canManageBrigadeWorker(parent: SessionMeta, worker: SessionMeta): boolean {
+    const task = worker.brigade;
+    if (!task?.remoteId) return false;
+    if (task.coordinatorId === parent.id) return true;
+    if (this.sessions.has(task.coordinatorId) || this.hidden.some(meta => meta.id === task.coordinatorId)) return false;
+    // Landing or discarding a lane restores the worker to its original project folder.
+    const lane = worker.lane;
+    return path.relative(parent.cwd, lane?.root ?? worker.cwd) === '' ||
+      !!lane && path.relative(parent.cwd, lane.folder) === '';
+  }
+
   /** Limit resets used in the agent's own dialog, in a console window (server/core/reset-console.ts). */
   private resets: ResetConsoles;
   /** False where Sable cannot open a console window: the person runs the reset command in a terminal. */

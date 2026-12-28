@@ -377,6 +377,25 @@ describe('core/contain.ts', () => {
     expect(a.inside).toBe(false);
   });
 
+  it.runIf(process.platform === 'linux')("on Linux, by the handle's own path", async () => {
+    const { root, outside, file } = folders();
+    expect(CONTAIN.how).toBe('proc');
+    const a = openContainedSync(file, root);
+    fs.closeSync(a.fd);
+    expect(a.inside).toBe(true);
+    fs.symlinkSync(outside, path.join(root, 'out'));
+    const b = await openContained(path.join(root, 'out', 'a.txt'), root);
+    await b.fh.close();
+    expect(b.inside).toBe(false);
+  });
+});
+
+describe('core/contain.ts folder timestamps', () => {
+  // Only the directory walks use timestamps to detect changes and retry. Linux normally checks /proc/self/fd.
+  beforeEach(() => {
+    CONTAIN.how = 'walk';
+  });
+
   it('a write in a folder on the way during the check: looked at once more, then inside', async () => {
     const { root, file } = folders();
     let opens = 0;
@@ -441,17 +460,5 @@ describe('core/contain.ts', () => {
     await a.fh.close();
     expect(a.inside).toBe(true);
     expect(tookAsync).toBeGreaterThanOrEqual(CONTAIN.settleMs - 10);
-  });
-
-  it.runIf(process.platform === 'linux')("on Linux, by the handle's own path", async () => {
-    const { root, outside, file } = folders();
-    expect(CONTAIN.how).toBe('proc');
-    const a = openContainedSync(file, root);
-    fs.closeSync(a.fd);
-    expect(a.inside).toBe(true);
-    fs.symlinkSync(outside, path.join(root, 'out'));
-    const b = await openContained(path.join(root, 'out', 'a.txt'), root);
-    await b.fh.close();
-    expect(b.inside).toBe(false);
   });
 });

@@ -393,6 +393,15 @@ describe('Codex: turns it starts on its own, and a turn whose end never came', (
   });
 });
 
+/** Wait for the fake server to receive turn/start before injecting notifications or replying. */
+function heldTurnStart() {
+  let started!: () => void;
+  let release!: (reply: unknown) => void;
+  const requested = new Promise<void>(resolve => { started = resolve; });
+  const response = new Promise<unknown>(resolve => { release = resolve; });
+  return { requested, release, turnStart: () => { started(); return response; } };
+}
+
 /** A fake app-server whose answers a test chooses: `turn/start` may wait, `thread/turns/list` tells a turn's stored outcome. */
 async function codexWith(answer: { turnStart?: (n: number) => Promise<unknown> | unknown; turnsList?: () => unknown } = {}) {
   const home = mkdtempSync(path.join(tmpdir(), 'sable-bgturns-'));
@@ -505,9 +514,9 @@ describe("Codex: a turn ended from the thread's idle keeps what is known, and la
   });
 
   it('a late turn/completed of the turn that ended never ends the next one while it is still starting', async () => {
-    let release!: (v: unknown) => void;
+    const second = heldTurnStart();
     const h = await codexWith({
-      turnStart: (n) => (n === 1 ? { turn: { id: 'turn1' } } : new Promise((r) => (release = r))),
+      turnStart: (n) => (n === 1 ? { turn: { id: 'turn1' } } : second.turnStart()),
       turnsList: () => ({ data: [{ id: 'turn1', status: 'completed', items: [] }] }),
     });
     await h.send('first');
@@ -518,11 +527,12 @@ describe("Codex: a turn ended from the thread's idle keeps what is known, and la
     await tick(50);
     // The queued message went out; its turn/start has not answered yet (no id).
     expect(h.turnStarts()).toBe(2);
+    await second.requested;
     expect(h.rt.turnActive).toBe(true);
     h.notify('turn/completed', { threadId: 'th1', turn: { id: 'turn1', status: 'completed', items: [] } });
     await tick();
     expect(h.rt.turnActive).toBe(true);
-    release({ turn: { id: 'turn2' } });
+    second.release({ turn: { id: 'turn2' } });
     await tick();
     h.notify('turn/completed', { threadId: 'th1', turn: { id: 'turn2', status: 'completed', items: [] } });
     await tick();
@@ -532,32 +542,34 @@ describe("Codex: a turn ended from the thread's idle keeps what is known, and la
 
 describe('Codex: a fast turn that ends while turn/start is still out', () => {
   it('its idle is looked at once the start returns, and the chat goes idle', async () => {
-    let release!: (v: unknown) => void;
-    const h = await codexWith({ turnStart: () => new Promise((r) => (release = r)), turnsList: () => ({ data: [{ id: 'turn1', status: 'completed', items: [] }] }) });
-    void h.send('first');
-    await tick();
+    const first = heldTurnStart();
+    const h = await codexWith({ turnStart: first.turnStart, turnsList: () => ({ data: [{ id: 'turn1', status: 'completed', items: [] }] }) });
+    const sending = h.send('first');
+    await first.requested;
     h.notify('turn/started', { threadId: 'th1', turn: { id: 'turn1', status: 'inProgress', items: [] } });
     h.status('active');
     h.status('idle');
     // Its turn/completed never comes; the start answers after all of it.
-    release({ turn: { id: 'turn1' } });
+    first.release({ turn: { id: 'turn1' } });
     await tick(1700);
     await tick(50);
     expect({ turnActive: h.rt.turnActive, status: h.rt.meta.status, activity: h.rt.meta.activity }).toEqual(IDLE);
+    await sending;
   });
 
   it('an idle from before the turn showed itself changes nothing', async () => {
-    let release!: (v: unknown) => void;
-    const h = await codexWith({ turnStart: () => new Promise((r) => (release = r)) });
-    void h.send('first');
-    await tick();
+    const first = heldTurnStart();
+    const h = await codexWith({ turnStart: first.turnStart });
+    const sending = h.send('first');
+    await first.requested;
     // The thread's idle from before this turn began, delivered while the start is out.
     h.status('idle');
-    release({ turn: { id: 'turn1' } });
+    first.release({ turn: { id: 'turn1' } });
     await tick(1700);
     expect(h.rt.turnActive).toBe(true);
     h.notify('turn/completed', { threadId: 'th1', turn: { id: 'turn1', status: 'completed', items: [] } });
     await tick();
     expect(h.rt.turnActive).toBe(false);
+    await sending;
   });
 });

@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { STEER_FIRST_BLOCK, type TimelineItem, type UserItem } from '@shared/protocol';
 import { userItemText } from '@shared/synthetic';
+import { parseWorkflow, workflowDraft } from '@shared/workflows';
 import { UserMessage } from '@/features/timeline/User';
 
 // What a person's message shows, copies and repeats (review 0235b, finding 20): a card the person sent
@@ -70,9 +71,9 @@ describe('a person’s own message keeps every word', () => {
     expect(read('src/features/timeline/Again.tsx')).toMatch(/const text = userItemText\(item\);/);
     // A cut row sends the whole message's words again, read the same way.
     expect(read('src/features/timeline/repeat-message.ts')).toMatch(/text === userItemText\(item\)\)\) text = userItemText\(whole\);/);
-    // The composer's history recalls the same words, under the workflow they were sent with, and nothing
-    // for a card with none of the person's.
+    // History restores the selected workflow around the same words and skips empty cards.
     expect(read('src/features/composer/Composer.tsx')).toMatch(/const words = userItemText\(it\);\s*if \(words\.trim\(\)\) out\.push\(it\.workflowMode \? workflowDraft\(it\.workflowMode, words\) : words\);/);
+    expect(parseWorkflow(workflowDraft('rigorous', userItemText(personal)))).toMatchObject({ mode: 'rigorous', task: quoted });
   });
 
   it('the card that stands in from the press is the person’s own too, so its words never change when the row takes over', () => {

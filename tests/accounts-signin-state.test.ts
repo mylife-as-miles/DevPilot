@@ -5,6 +5,7 @@
  * unreadable answer would; the browser sign-in is the SDK's dialog, mocked. Nothing real is started.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -22,7 +23,7 @@ vi.mock('node:child_process', async (original) => ({ ...(await original<object>(
 let dir: string;
 const apps: App[] = [];
 beforeEach(() => {
-  dir = mkdtempSync(path.join(process.env.TEMP!, 'signin-state-'));
+  dir = mkdtempSync(path.join(tmpdir(), 'signin-state-'));
   vi.stubEnv('SABLE_LOGIN', 'sdk');
   // The desktop shell's path to the real Claude Code is never named here (nothing is started anyway).
   vi.stubEnv('SABLE_CLAUDE_BIN', path.join(dir, 'no-claude'));

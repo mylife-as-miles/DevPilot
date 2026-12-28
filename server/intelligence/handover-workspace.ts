@@ -89,7 +89,10 @@ export async function captureWorkspace(scope: ProjectScope, observed: readonly s
       const rawContent = new Map<string, string>();
       let bytes = 0;
       let complete = true;
-      for (let offset = 0; offset < Math.min(priority.length, MAX_FILES) && performance.now() < deadline;) {
+      // Git setup can consume the time budget on a busy machine. Always verify one
+      // bounded batch of priority paths before falling back to Git's unverified report.
+      for (let offset = 0; offset < Math.min(priority.length, MAX_FILES);) {
+        if (offset > 0 && performance.now() >= deadline) break;
         const remaining = MAX_BYTES - bytes;
         if (remaining < MAX_FILE_BYTES) break;
         const batch = priority.slice(offset, Math.min(offset + Math.min(BATCH, Math.floor(remaining / MAX_FILE_BYTES)), MAX_FILES));

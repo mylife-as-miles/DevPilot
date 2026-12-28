@@ -1,6 +1,7 @@
 import { restoreWebAcl } from './web-acl-fixture';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { App } from '../server/app';
@@ -27,7 +28,7 @@ const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function rig() {
-  const home = mkdtempSync(path.join(process.env.TEMP!, 'web-desk-files-'));
+  const home = mkdtempSync(path.join(tmpdir(), 'web-desk-files-'));
   homes.push(home);
   const app = new App({ home, userHome: home, quiet: true, providers: [ctx => new DemoProvider(ctx, { speed: 0 })] });
   apps.push(app);

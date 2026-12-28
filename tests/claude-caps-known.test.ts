@@ -6,6 +6,7 @@
  * row and no levels): neither in the provider, nor in the bridge's cache, nor in a chat's caps.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BridgeEvent, Capabilities } from '@shared/protocol';
@@ -19,7 +20,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({ ...(await origi
 let dir: string;
 const apps: App[] = [];
 beforeEach(() => {
-  dir = mkdtempSync(path.join(process.env.TEMP!, 'caps-known-'));
+  dir = mkdtempSync(path.join(tmpdir(), 'caps-known-'));
   vi.stubEnv('SABLE_CLAUDE_BIN', path.join(dir, 'no-claude'));
   sdk.mockReset();
 });

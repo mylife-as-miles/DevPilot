@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
 import { expect, it, vi } from 'vitest';
@@ -35,7 +36,7 @@ it('persists only the pairing, including when the phone stages an outgoing messa
 });
 
 it('builds an external-script, external-style index and confines persistent storage to the credential shim', async () => {
-  const outDir = mkdtempSync(path.join(process.env.TEMP!, 'web-build-'));
+  const outDir = mkdtempSync(path.join(tmpdir(), 'web-build-'));
   try {
     await build({ root: path.resolve('mobile'), configFile: path.resolve('mobile/vite.web.config.ts'), configLoader: 'runner',
       build: { outDir, emptyOutDir: false, reportCompressedSize: false }, logLevel: 'silent' });

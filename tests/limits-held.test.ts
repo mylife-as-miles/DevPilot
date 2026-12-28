@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DEFAULT_ACCOUNT, type AccountInfo, type BridgeEvent, type LimitsReport, type ProviderId, type RateLimit, type SessionMeta } from '@shared/protocol';
@@ -18,7 +19,7 @@ let dispose: (() => Promise<void>) | undefined;
 function start(make: (ctx: ProviderContext) => Provider) {
   vi.useFakeTimers();
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
-  dir = mkdtempSync(path.join(process.env.TEMP!, 'limits1-'));
+  dir = mkdtempSync(path.join(tmpdir(), 'limits1-'));
   app = new App({ home: dir, userHome: dir, quiet: true, providers: [make] });
   dispose = () => app.dispose();
   const events: BridgeEvent[] = [];

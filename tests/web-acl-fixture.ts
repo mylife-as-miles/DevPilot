@@ -1,10 +1,11 @@
 import { vi } from 'vitest';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 function fixtureDir(dir: string) {
-  return path.basename(dir) === 'web' && path.dirname(path.dirname(dir)) === process.env.TEMP &&
+  return path.basename(dir) === 'web' && path.dirname(path.dirname(dir)) === tmpdir() &&
     /^web-(test|cert)-[\w-]+$/.test(path.basename(path.dirname(dir)));
 }
 // Called in each fixture owner's afterEach, before it removes its private directory.

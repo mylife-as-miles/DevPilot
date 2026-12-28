@@ -4,6 +4,7 @@ import * as webRun from '../server/services/web-run';
 import { createPrivateKey, generateKeyPairSync, sign, X509Certificate, type KeyObject } from 'node:crypto';
 import { createServer, get } from 'node:https';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { issueWebLeaf, privateIPv4, webCertificates } from '../server/services/web-cert';
@@ -21,7 +22,7 @@ vi.mock('node:crypto', async original => {
   } };
 });
 const homes: string[] = [];
-function fixture() { const home = mkdtempSync(path.join(process.env.TEMP!, 'web-cert-')); homes.push(home); return home; }
+function fixture() { const home = mkdtempSync(path.join(tmpdir(), 'web-cert-')); homes.push(home); return home; }
 afterEach(() => {
   capture.keys = undefined;
   for (const dir of homes.splice(0)) { restoreWebAcl(dir); rmSync(dir, { recursive: true, force: true }); }
