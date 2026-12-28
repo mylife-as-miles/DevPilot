@@ -594,6 +594,7 @@ describe('the brief, only in the Customize chat', () => {
 
   it('says where the reference is, styles first, the file, and the rules', () => {
     expect(brief).toContain('C:/data/custom/reference/CLAUDE.md');
+    expect(brief).toContain('C:/data/custom/reference/docs/agents/design.md');
     expect(brief).toContain('C:/data/custom/styles.css');
     expect(brief).toMatch(/write only inside C:\/data\/custom/);
     // Your build does not ship in this version: the brief never mentions one.
@@ -666,6 +667,7 @@ describe('the Customize chat', () => {
     expect(again.session.id).toBe(snap.session.id);
     expect((await app.call('custom.state', {})).sessionId).toBe(snap.session.id);
     expect(existsSync(path.join(home, 'custom', 'reference', 'CLAUDE.md'))).toBe(true);
+    expect(existsSync(path.join(home, 'custom', 'reference', 'docs', 'agents', 'design.md'))).toBe(true);
     expect(existsSync(path.join(home, 'custom', 'reference', 'styles', 'styles', 'tokens.css'))).toBe(true);
     // Switched off from the palette or Settings: the setting, and a new rev for the windows.
     const before = (await app.call('custom.state', {})).styles.rev;

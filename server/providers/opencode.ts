@@ -52,6 +52,8 @@ import {
 } from './opencode-map';
 import type { Provider, ProviderContext, ProviderSession, SendOptions } from './types';
 import { VERSION } from '../version';
+import { opencodeGatewayEnv } from './gateway-agent';
+import { opencodeInstructions, withInstructions } from './thinking';
 
 /** How long a read of the plan limits is reused when nothing forces a new one. */
 const LIMITS_TTL_MS = 60_000;
@@ -91,6 +93,8 @@ export class OpenCodeProvider implements Provider {
   private probeCommands = new Map<string, Capabilities['commands']>();
   private login_?: { window: ConsoleWindow; cancelled: boolean };
 
+  private instructions?: string;
+
   constructor(readonly ctx: ProviderContext) {}
 
   configHome(): string {
@@ -104,7 +108,9 @@ export class OpenCodeProvider implements Provider {
     this.armIdle();
     if (this.acp?.alive) return this.acp;
     if (!this.starting) {
-      this.starting = AcpClient.start({ log: this.ctx.log, clientVersion: VERSION })
+      // Gateways turned on for OpenCode (Settings › Gateways): their models join its own, through the relay.
+      this.starting = this.startEnv()
+        .then((env) => AcpClient.start({ log: this.ctx.log, clientVersion: VERSION, env }))
         .then(async (acp) => {
           if (this.disposed) {
             await acp.close();
@@ -121,6 +127,16 @@ export class OpenCodeProvider implements Provider {
         });
     }
     return this.starting;
+  }
+
+  /** The gateways turned on for it, and how to think when planning or deciding (`thinking.ts`), over the person's own config. */
+  private async startEnv(): Promise<Record<string, string> | undefined> {
+    const dir = this.ctx.dataDir?.();
+    // Once per run: a process started again after a hang waits for no disk.
+    const file = (this.instructions ??= dir ? await opencodeInstructions(dir) : undefined);
+    const env = opencodeGatewayEnv(this.ctx.gateways?.() ?? []);
+    const config = file && withInstructions(file, env?.OPENCODE_CONFIG_CONTENT ?? process.env.OPENCODE_CONFIG_CONTENT);
+    return config ? { ...env, OPENCODE_CONFIG_CONTENT: config } : env;
   }
 
   /** The process stopped answering (a stopped prompt that never ends): it is stopped; each chat opens again with its next message. */
@@ -344,7 +360,7 @@ export class OpenCodeProvider implements Provider {
    * so loading its history never feeds old frames to the live chat. */
   async delegateReceipts(session: string, cwd: string, _after: string | undefined, wanted: import('../core/delegate-result').WantedReceipts, signal = AbortSignal.timeout(3000)) {
     const deadline = Date.now() + 3000;
-    const reader = await AcpClient.start({ log: this.ctx.log, clientVersion: VERSION, initTimeoutMs: 3000 });
+    const reader = await AcpClient.start({ log: this.ctx.log, clientVersion: VERSION, initTimeoutMs: 3000, env: opencodeGatewayEnv(this.ctx.gateways?.() ?? []) });
     const ids = new Set<string>();
     let words = '', message: string | undefined, sawUser = false;
     reader.onNotification = (method, p) => {

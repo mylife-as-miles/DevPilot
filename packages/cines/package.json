@@ -1,0 +1,17 @@
+{
+  "name": "@devpilot/cines",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Deterministic motion for the Devpilot website: the cines-engine film engine's clock, keyframes and seeded noise, plus scroll clocks, ordered dither and painted scenes drawn in code.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

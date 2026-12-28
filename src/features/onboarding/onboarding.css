@@ -91,13 +91,7 @@ html[data-desktop] .onb-top {
 }
 
 .onb-mark-svg {
-  display: block;
-  overflow: visible;
-}
-
-.onb-mark-svg rect {
-  transform-box: fill-box;
-  transform-origin: center;
+  display: grid;
 }
 
 /* The home screen's own mark waits while ours travels onto it. */

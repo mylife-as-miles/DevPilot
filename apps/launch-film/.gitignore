@@ -1,0 +1,6 @@
+out/
+audio/gen/
+audio/out/
+public/footage/*
+!public/footage/*.manifest.json
+!public/footage/index.json

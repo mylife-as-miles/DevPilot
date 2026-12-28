@@ -4,6 +4,7 @@ import { WORKFLOWS } from '@shared/workflows';
 import { userItemText } from '@shared/synthetic';
 import { CopyButton } from '@/components/CopyButton';
 import { ImageView } from '@/components/ImageView';
+import { MakeCheck } from '@/features/checks/MakeCheck';
 import { Icon } from '@/icons';
 import { formatBytes } from '@/lib/format';
 import { requestWhileCut } from './whole-request';
@@ -222,6 +223,7 @@ export const UserMessage = memo(function UserMessage({ item, landingId = item.id
         <div className="user-actions">
           {!queued && <Stamp ts={item.ts} prefix={item.steered ? 'Steered' : undefined} className="user-stamp" />}
           {text && <CopyButton text={text} label="Copy message" />}
+          <MakeCheck item={item} />
           <MessageAgain item={item} turnId={() => root.current?.closest<HTMLElement>('[data-turn]')?.dataset.turn ?? item.id} />
           {canRewind && idle && !queued && (
             <Popover open={open} onOpenChange={setOpen}>

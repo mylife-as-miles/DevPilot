@@ -121,6 +121,13 @@ describe('mapResult', () => {
     expect(mapResult('Read', {}, undefined, 'raw', false)).toEqual({ text: 'raw' });
   });
 
+  it('a Write that changed nothing adds no line, also when the agent sends no patch', () => {
+    const same = mapResult('Write', { file_path: '/r/a.ts', content: 'a\nb\n' }, { type: 'update', filePath: '/r/a.ts', content: 'a\nb\n', originalFile: 'a\nb\n', structuredPatch: [] }, '', false);
+    expect(same.diff).toEqual([{ path: '/r/a.ts', status: 'modified', additions: 0, deletions: 0, hunks: [] }]);
+    const late = mapResult('Write', { file_path: '/r/a.ts', content: 'a\nc\n' }, { type: 'update', filePath: '/r/a.ts', content: 'a\nc\n', originalFile: 'a\nb\n', structuredPatch: [] }, '', false);
+    expect(late.diff![0]).toMatchObject({ status: 'modified', additions: 1, deletions: 1 });
+  });
+
   it('Edit with a structuredPatch becomes a modified diff with counts', () => {
     const r = mapResult(
       'Edit',

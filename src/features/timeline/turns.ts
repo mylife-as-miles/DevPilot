@@ -1,6 +1,7 @@
 import type { TimelineItem } from '@shared/protocol';
 import { noticeLevel } from '@shared/notice';
 import { workedSpan } from '@shared/turn-span';
+import { cardShows } from '@shared/turn-live-index';
 import { isNobodysWords, syntheticOf } from '@shared/synthetic';
 import { changedSince, type ItemsRevision } from '@/state/revision';
 import { isLeadIn } from './lead-in';
@@ -36,7 +37,7 @@ import { isLeadIn } from './lead-in';
  *   k  a task list update: kept in the work, not counted as a step (the dock shows the list)
  *   i  "Interrupted"                            e  an error notice
  *   T  turn end                                 F  turn end with an error
- *   g  a widget (generative UI): never folded, shown in its place
+ *   g  a widget (generative UI), a proposed check, a proof: never folded, shown in its place
  *   f  files the agent hands over (SendUserFile): their cards, never folded, shown in their place
  *   Z  an until loop's end line, a switch of agent, a rewind's result: closes a turn left open (an
  *      interrupted one, the kept part of a rewound one), stands on its own
@@ -174,7 +175,7 @@ export function shapeOf(item: TimelineItem | undefined): string {
       return 'h';
     case 'tool':
       if (item.check) return 'x';
-      return item.kind === 'plan' ? 'p' : item.kind === 'widget' ? 'g' : item.kind === 'share' ? 'f' : item.kind === 'todo' ? 'k' : 'w';
+      return item.kind === 'plan' ? 'p' : item.kind === 'widget' || ((item.kind === 'proposal' || item.kind === 'proof') && cardShows(item)) ? 'g' : item.kind === 'share' ? 'f' : item.kind === 'todo' ? 'k' : 'w';
     case 'notice':
       // The bridge knows the turn was cut: whatever its variant, it is that turn's last line.
       if (item.early) return 'E';

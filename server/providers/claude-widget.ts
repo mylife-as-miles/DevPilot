@@ -10,6 +10,7 @@ import { KNOWLEDGE_TOOLS, type KnowledgeName, type KnowledgeResult } from './kno
 import { PROFILE_DESCRIPTION, PROFILE_FACT_DESCRIPTION, PROFILE_TOOL } from './profile-tool';
 import { TRACK_DESCRIPTION, TRACK_PARAMS, TRACK_TOOL } from './track-tool';
 import { LIMITS_DESCRIPTION, LIMITS_TOOL } from './limits-tool';
+import type { OwnTool, OwnToolName } from './own-tools';
 
 /**
  * The in-process MCP server that gives Claude Code Sable's own tools: `show_widget` while generative
@@ -34,6 +35,8 @@ export function widgetServer(
     track?: (args: unknown, stepId?: string) => { ok: boolean; text: string };
     /** usage_limits: the plan windows of the chat's account, read from what Sable holds. */
     limits?: () => Promise<{ ok: boolean; text: string }>;
+    /** Devpilot's own tools with a card of their own (own-tools.ts), and how a call runs. */
+    owned?: { tools: readonly OwnTool[]; call: (name: OwnToolName, input: unknown, itemId?: string, signal?: AbortSignal) => Promise<{ ok: boolean; text: string }> };
   } = { widgets: true },
 ): McpSdkServerConfigWithInstance {
   const tools = [];
@@ -131,6 +134,15 @@ export function widgetServer(
         { annotations: { title: 'Plan limits', readOnlyHint: true, destructiveHint: false, openWorldHint: false }, alwaysLoad: true },
       ),
     );
+  }
+  const owned = opts.owned;
+  if (owned) for (const spec of owned.tools) {
+    tools.push(tool(spec.name, spec.description, spec.shape, async (args, extra: unknown) => {
+      const request = extra as { signal?: AbortSignal; _meta?: Record<string, unknown> } | undefined;
+      const id = request?._meta?.['claudecode/toolUseId'];
+      const r = await owned.call(spec.name, args, typeof id === 'string' ? id : undefined, request?.signal);
+      return { content: [{ type: 'text' as const, text: r.text }], isError: !r.ok };
+    }, { annotations: { title: spec.title, readOnlyHint: spec.readOnly, destructiveHint: false, openWorldHint: false }, ...(spec.hint ? { searchHint: spec.hint } : { alwaysLoad: true }) }));
   }
   const session = opts.session;
   if (session) {

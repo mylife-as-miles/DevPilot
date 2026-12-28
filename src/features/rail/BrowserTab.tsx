@@ -86,7 +86,7 @@ interface DesktopApi {
   platform: string;
   debug?: boolean;
   browser?: {
-    capture(webContentsId: number, opts?: { forAgent?: boolean }): Promise<string>;
+    capture(webContentsId: number, opts?: { forAgent?: boolean; frame?: boolean }): Promise<string>;
     clearData(): Promise<void>;
     /** Missing on older shells. */
     setShown?(webContentsId: number, shown: boolean): void;
@@ -480,9 +480,10 @@ export function BrowserTab({ sessionId, active }: { sessionId: string; active: b
             hint: typeof r?.hint === 'string' ? r.hint.slice(0, 300) : undefined,
           };
         },
-        capture: async () => {
+        capture: async (frame) => {
           if (!v.ready || !desktop?.browser) throw new Error('The page is still starting.');
-          const shoot = () => within(desktop!.browser!.capture(el.getWebContentsId(), { forAgent: true }));
+          const opts = { forAgent: true, frame: frame === true };
+          const shoot = () => within(desktop!.browser!.capture(el.getWebContentsId(), opts));
           // The tab in front, on show or behind the window (which is painted, only never seen): as it is.
           if (!el.hasAttribute('data-hidden')) return shoot();
           // Not on show (the panel closed, another pane in front): a view that is not painted gives
@@ -494,7 +495,7 @@ export function BrowserTab({ sessionId, active }: { sessionId: string; active: b
           el.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;height:${r.height}px;z-index:-1;visibility:visible;opacity:0;pointer-events:none`;
           try {
             await new Promise((done) => setTimeout(done, 80));
-            return await within(desktop.browser.capture(el.getWebContentsId(), { forAgent: true }), 4_000);
+            return await within(desktop.browser.capture(el.getWebContentsId(), opts), 4_000);
           } finally {
             if (was === null) el.removeAttribute('style');
             else el.setAttribute('style', was);

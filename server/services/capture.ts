@@ -525,7 +525,8 @@ export function registerCapture(app: App, opts: { enabled?: boolean } = {}) {
     return data ? { data } : null;
   });
   // Captures of chats deleted while Sable was closed: a moment after start, off the start-up path.
-  const sweep = setTimeout(() => svc.sweep(), 30_000);
+  // Never while the list of chats could not be read: every chat would look deleted.
+  const sweep = setTimeout(() => void (app.store.registryUnavailable || svc.sweep()), 30_000);
   sweep.unref?.();
   app.onDispose(async () => {
     clearTimeout(sweep);

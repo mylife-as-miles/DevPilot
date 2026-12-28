@@ -9,6 +9,8 @@ export function planLabel(auth: AuthState | undefined): string | undefined {
   if (!auth?.loggedIn) return undefined;
   const method = (auth.method ?? '').toLowerCase().replace(/[\s_-]/g, '');
   if (method === 'apikey' || method === 'console' || method === 'api') return 'API key';
+  // A gateway account (`shared/gateway.ts`): its name is the gateway's, so the word says what it is.
+  if (method === 'apigateway') return 'Gateway';
   // An agent that runs on this computer has no subscription to name.
   if (method === 'local') return undefined;
   // OpenCode names the integration it is signed in to, or says it runs on free models.

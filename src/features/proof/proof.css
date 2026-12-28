@@ -1,0 +1,299 @@
+/* Proof in the conversation (ProofCard.tsx): a card as a plan's, its claims apart by hairlines. */
+
+.proof {
+  margin: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background-color: var(--panel);
+  container: proof / inline-size;
+}
+
+.proof-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--text-3);
+}
+
+.proof-title {
+  margin: 0;
+  font-size: var(--t-ui);
+  font-weight: var(--w-medium);
+  color: var(--text);
+}
+
+/* Amber: the person should look twice. */
+.proof-warn {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: var(--t-small);
+  line-height: 20px;
+  color: var(--amber);
+}
+
+.proof-claim {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.proof-say {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.proof-say p {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--t-body);
+  line-height: 20px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* ── pictures and recordings ── */
+
+.proof-shots {
+  --shot-h: 200px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.proof-shots[data-n='1'] {
+  --shot-h: 240px;
+}
+
+.proof-shots[data-n='2'] {
+  flex-wrap: nowrap;
+}
+
+@container proof (max-width: 480px) {
+  .proof-shots[data-n='2'] {
+    flex-wrap: wrap;
+  }
+}
+
+.proof-figure {
+  flex: 0 1 calc(var(--shot-h) * var(--ar));
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+.proof-figure[data-tall] {
+  --shot-h: 320px;
+}
+
+/* The well a picture lies in, of the picture's own shape. A very flat one stands whole in the middle of
+   it; a very tall one shows its upper part, as a page does (all of it is a click away). */
+.proof-shot,
+.image-open.proof-shot {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--ar);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background-color: var(--well-strong);
+}
+
+.proof-shot > :is(img, canvas) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.proof-figure[data-tall] .proof-shot > :is(img, canvas) {
+  object-fit: cover;
+  object-position: top;
+}
+
+.proof-shot > img {
+  animation: fade-in var(--d-2) var(--ease) both;
+}
+
+.proof-gone {
+  display: grid;
+  place-items: center;
+  padding: 0 12px;
+  font-size: var(--t-small);
+  text-align: center;
+  color: var(--text-3);
+}
+
+.proof-caption {
+  margin-top: 7px;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.proof-caption > span {
+  color: var(--text-3);
+}
+
+/* ── the player ── */
+
+.proof-player {
+  position: relative;
+  container-type: inline-size;
+}
+
+.proof-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.proof-play > span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--text);
+  background-color: var(--panel-3);
+  box-shadow: 0 0 0 1px var(--line-3);
+  transition: background-color var(--d-1) var(--ease);
+}
+
+.proof-shot:hover > .proof-play > span {
+  background-color: var(--panel-4);
+}
+
+.proof-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  /* The key's icon starts about where the picture does. */
+  margin: 6px 0 0 -6px;
+}
+
+.proof-key {
+  width: 24px;
+  height: 24px;
+}
+
+/* On the picture's corner, for the pointer over it and the keyboard; always there on a touch screen. */
+.proof-expand {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: calc(var(--r-md) - 6px);
+  color: var(--text);
+  background-color: var(--panel-3);
+  box-shadow: 0 0 0 1px var(--line-3);
+  opacity: 0;
+  transition: opacity var(--d-1) var(--ease);
+}
+
+.proof-expand:hover {
+  background-color: var(--panel-4);
+}
+
+.proof-player:hover > .proof-expand,
+.proof-expand:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .proof-expand {
+    opacity: 1;
+  }
+}
+
+.proof-scrub {
+  flex: 1;
+  min-width: 40px;
+}
+
+.proof-clock {
+  font-size: var(--t-micro);
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.proof-clock > i {
+  font-style: normal;
+}
+
+@container (max-width: 240px) {
+  .proof-clock > i,
+  .proof-clock:not([data-moved]) > :first-child,
+  .proof-clock[data-moved] > :last-child {
+    display: none;
+  }
+}
+
+/* The larger view (a dialog without its frame, as a picture's): the recording at its own size, or as
+   much of it as the window holds. */
+.dialog.proof-large {
+  width: auto;
+  max-width: calc(100 * var(--vw) - 32px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.proof-player[data-large] {
+  width: min(960px, calc((100 * var(--vh) - 140px) * var(--ar)), calc(100 * var(--vw) - 96px));
+}
+
+.proof-player[data-large] > .proof-shot {
+  border: 0;
+  border-radius: 0;
+}
+
+.proof-player[data-large] > .proof-bar {
+  height: 44px;
+  margin: 0;
+  padding: 0 14px 0 10px;
+}
+
+/* ── commands ── */
+
+.proof-commands {
+  margin-top: 6px;
+}
+
+.proof-shots + .proof-commands {
+  margin-top: 10px;
+}
+
+.proof-command .term {
+  border-radius: var(--r-md);
+}
+
+.proof-command .term-copy {
+  border-radius: max(4px, calc(var(--r-md) - 7px));
+}
+
+/* ── a drawing ── */
+
+/* In a well of the conversation's own ground, which the drawing's page is made for. */
+.proof-drawing {
+  margin: 10px 0 0;
+}
+
+.proof-drawing .gw > .gw-frame > .gw-box {
+  margin-inline: 0;
+  border-radius: var(--r-md);
+  background-color: var(--sheet);
+}
+
+.proof-drawing .gw-box::after {
+  opacity: 1;
+}

@@ -3,7 +3,8 @@ import { dropBootLight, fieldWorkerPort } from './DitherField';
 import { FIELD_EVENT, type FieldEventDetail } from './events';
 import { LAUNCH, LAUNCH_MARK_CELLS, launchColours, launchMeasure, type LaunchGeometry, type LaunchMessage, type LaunchReply } from './launch-light';
 import { shortWait } from './launch-wait';
-import { MARK_PATH, markCell } from './Logo';
+import { MarkBody } from './Logo';
+import { cellsPath, MARK_32 } from './mark-cells';
 import { bootMark, takeBootLaunch, type BootLaunch } from '@/lib/boot';
 import { useStore } from '@/state/store';
 
@@ -11,8 +12,9 @@ import { useStore } from '@/state/store';
  * The launch: one piece from the window's first frame to the home screen at rest.
  *
  * The light is drawn in the field worker (launch-light.ts) on a canvas over the whole window; this file
- * is the page's half: the mark as an element once it stands (pixel for pixel over the canvas's
- * copy), its move to the home screen, the headline and composer arriving, and the rules:
+ * is the page's half: the mark as an element once it stands (its cells pixel for pixel over the
+ * canvas's copy), its move to the home screen (the cells resolving into the vector mark on the way,
+ * so it lands on home's mark as that one stands), the headline and composer arriving, and the rules:
  *
  * - The app mounts the moment the bridge is ready, under the ink, with the composer focused: a key
  *   typed lands in it and the piece yields at once (everything opens in 150 ms); a click skips it.
@@ -21,7 +23,7 @@ import { useStore } from '@/state/store';
  * - The light starts with the page (src/boot.ts), before the app's code has loaded; the layer takes
  *   its canvas and worker over when it mounts. An app that is ready before the mark stands whole
  *   quickens the build (`LAUNCH.hurry`), so the piece never holds a ready app back.
- * - Reduced motion, or no worker: the mark on ink, then a short fade into the app.
+ * - Reduced motion, or no worker: the vector mark on ink, then a short fade into the app.
  * - When it ends nothing is left: no canvas, no listeners, no timers.
  *
  * Everything on the page side is `element.animate` on transform and opacity.
@@ -340,10 +342,11 @@ function answer(r: Run, m: LaunchReply) {
   }
 }
 
-/** The plain form: the mark fades in on ink. */
+/** The plain form: the vector mark fades in on ink. */
 function showPlain(r: Run) {
   bootMark('launch-plain');
   r.plain = true;
+  r.mark.dataset.plain = '';
   r.root.removeAttribute('data-lit');
   r.mark.style.opacity = '1';
   r.mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 80, easing: 'ease-out', fill: 'backwards' });
@@ -379,11 +382,30 @@ const TRAVEL_STEPS = 30;
 /** The mark's glide to its place, ms (the crest's own length, `LAUNCH.burst`; it was 520), and how far it draws in before it leaves. */
 const TRAVEL = 300;
 const INHALED = 0.955;
+/** On its way the mark's cells resolve into the vector mark: from this far into the glide, for this long (ms). */
+const RESOLVE_AT = 30;
+const RESOLVE = 150;
+
+/**
+ * The cells hand over to the vector while the mark glides (opacity only: the two stand on the same
+ * box, the 32 x 32 cells over the mark's 100 units), so it lands on home's mark as that one stands.
+ * `lead` ms pass before the glide, `total` is the length of the animation they belong to.
+ */
+function resolveToVector(r: Run, lead: number, total: number) {
+  // The vector (drawn over the cells) comes in on them, then the cells go from under it: one of the
+  // two is always solid, so the mark never dims on its way.
+  const a = (lead + RESOLVE_AT) / total;
+  const m = Math.min(1, (lead + RESOLVE_AT + RESOLVE / 2) / total);
+  const b = Math.min(1, (lead + RESOLVE_AT + RESOLVE) / total);
+  animate(r, r.mark.querySelector('.launch-vec'), [{ opacity: 0 }, { opacity: 0, offset: a }, { opacity: 1, offset: m }, { opacity: 1 }], { duration: total, fill: 'forwards' });
+  animate(r, r.mark.querySelector('.launch-cells'), [{ opacity: 1 }, { opacity: 1, offset: m }, { opacity: 0, offset: b }, { opacity: 0 }], { duration: total, fill: 'forwards' });
+}
 
 /**
  * The launch mark (drawn in `box`) receding onto `target`'s mark: it shrinks about one fixed point,
  * the way a camera pulls back, with the easing applied to the logarithm of its size so the shrink
- * reads evenly. `lead` ms pass before it (the inhale, when both are one animation).
+ * reads evenly. `lead` ms pass before it (the inhale, when both are one animation). Both marks fill
+ * their own box (the mark's 100 units), so the launch's box lands on the target's svg.
  */
 function travelFrames(box: DOMRect, target: Element, lead: number): Keyframe[] | null {
   const svg = target.querySelector('svg');
@@ -391,8 +413,7 @@ function travelFrames(box: DOMRect, target: Element, lead: number): Keyframe[] |
   const side = box.width;
   if (!svg || !to || !to.width || !side) return null;
   const half = side / 2;
-  const size = Number(svg.getAttribute('width')) || 36;
-  const k = (to.width * ((4 * markCell(size)) / size)) / side;
+  const k = to.width / side;
   const c1x = to.left + to.width / 2 - box.left;
   const c1y = to.top + to.height / 2 - box.top;
   const total = lead + TRAVEL;
@@ -430,7 +451,10 @@ function release(r: Run) {
   ];
   if (home) {
     const frames = travelFrames(box, home, L.inhale);
-    if (frames) animate(r, r.mark, [inhale[0], ...frames], { duration: L.inhale + TRAVEL, fill: 'forwards' });
+    if (frames) {
+      animate(r, r.mark, [inhale[0], ...frames], { duration: L.inhale + TRAVEL, fill: 'forwards' });
+      resolveToVector(r, L.inhale, L.inhale + TRAVEL);
+    }
   } else {
     r.hold?.cancel();
     r.hold = null;
@@ -442,6 +466,7 @@ function release(r: Run) {
       if (other && frames) {
         r.hold = other.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: 'both' });
         animate(r, r.mark, frames, { duration: TRAVEL, fill: 'forwards' });
+        resolveToVector(r, 0, TRAVEL);
       } else {
         // Nothing to land on (a session restored, or the welcome not there yet): the mark goes with the light.
         animate(r, r.mark, [{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'steps(3, end)', fill: 'forwards' });
@@ -672,6 +697,9 @@ function whenViewShown(fn: () => void): () => void {
   return () => cancelAnimationFrame(raf);
 }
 
+/** The robot's cells on the launch's 32 x 32 square, as the light draws them (launch-light.ts). */
+const LAUNCH_CELLS = cellsPath(MARK_32);
+
 /** The launch layer. Mount it from the first render; it calls `onDone` when nothing of it is left. */
 export function Launch({ ready, onDone }: { ready: boolean; onDone: () => void }) {
   const root = useRef<HTMLDivElement>(null);
@@ -729,8 +757,11 @@ export function Launch({ ready, onDone }: { ready: boolean; onDone: () => void }
   return (
     <div ref={root} className="launch logo-intro" role="status" aria-label="Starting Devpilot">
       <div ref={mark} className="launch-mark">
-        <svg viewBox="0 0 4 4" shapeRendering="crispEdges" aria-hidden>
-          <path d={MARK_PATH} fill="currentColor" />
+        <svg className="launch-cells" viewBox={`0 0 ${LAUNCH_MARK_CELLS} ${LAUNCH_MARK_CELLS}`} shapeRendering="crispEdges" aria-hidden>
+          <path d={LAUNCH_CELLS} fill="currentColor" />
+        </svg>
+        <svg className="launch-vec" viewBox="0 0 100 100" fill="currentColor" aria-hidden>
+          <MarkBody small={false} />
         </svg>
       </div>
       {slow && <p className="launch-note">Starting the bridge</p>}

@@ -262,7 +262,7 @@ export interface LiveCard {
   at?: number;
   /** "Checkpoint 3 · 5 steps" (empty before anything is known). */
   meta: string;
-  /** Steps in the turn (the small icon lights a cell per step). */
+  /** Steps in the turn (the small icon lights one more dither rank of the mark per step). */
   steps: number;
   /** Checkpoints closed (a filled segment each, at most SEGMENTS_MAX). */
   done: number;

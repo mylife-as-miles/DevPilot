@@ -67,11 +67,11 @@ function Meter({ cell, label }: { cell: Cell | undefined; label: string }) {
 }
 
 /** The figures of one row: two meters and the reset, in fixed columns. */
-export function Figures({ provider, accountId, model, now, unmetered }: { provider: ProviderId; accountId: string; model: { id?: string; name?: string } | undefined; now: number; unmetered?: boolean }) {
+export function Figures({ provider, accountId, model, now, unmetered, word = 'No plan limits' }: { provider: ProviderId; accountId: string; model: { id?: string; name?: string } | undefined; now: number; unmetered?: boolean; word?: string }) {
   const limits = useWindows(provider, accountId);
   const cols = useMemo(() => accountColumns(limits, model, now), [limits, model, now]);
   // Billed per token (an API key): no windows to show, one word in their place.
-  if (unmetered) return <span className="acs-figs acs-none">No plan limits</span>;
+  if (unmetered) return <span className="acs-figs acs-none">{word}</span>;
   return (
     <span className="acs-figs">
       <Meter cell={cols.five} label="5-hour" />

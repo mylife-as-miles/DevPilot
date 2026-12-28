@@ -20,7 +20,7 @@ const desktopLink = readDesktopLink(process.env);
 /** Interrupting a turn does not clear a held queue. Show the two states separately. */
 function busy(app: App, worker: SessionMeta): boolean {
   const runtime = app.runtime(worker.id);
-  return !!(runtime.turnActive || worker.background || worker.commands || worker.serving ||
+  return !!(runtime.turnActive || worker.checking || worker.background || worker.commands || worker.serving ||
     ['running', 'starting', 'awaiting'].includes(worker.status) ||
     worker.brigade?.check?.state === 'running' || worker.brigade?.review?.state === 'running');
 }

@@ -141,8 +141,8 @@ export const SEP_PX = 8;
  * above or below the phrase, so it never turns over. Its list is as long at every model; the scale
  * comes and goes with the model in use, so it counts when any of the agent's models has one.
  */
-export function panelReach(p: { list: number; scale: boolean; speeds: boolean }, max = 12): number {
-  const far = (p.scale ? SCALE_PX : 0) + (p.speeds ? ROW_PX + (p.scale ? 4 : 0) : 0);
+export function panelReach(p: { list: number; scale: boolean; speeds: boolean; plan?: boolean }, max = 12): number {
+  const far = (p.scale ? SCALE_PX : 0) + (p.speeds ? ROW_PX + (p.scale ? 4 : 0) : 0) + (p.plan ? ROW_PX + 4 : 0);
   return PAD_PX + panelRows(p.list, max) * ROW_PX + (far ? far + SEP_PX : 0);
 }
 

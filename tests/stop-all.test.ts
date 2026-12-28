@@ -12,9 +12,10 @@ import type { SessionMeta, UserItem } from '@shared/protocol';
 import { App } from '../server/app';
 import type { SessionRuntime } from '../server/core/runtime';
 import { DemoProvider } from '../server/providers/demo';
+import { canStop } from '../shared/work-label';
 import { confirmWords, KEEP_MAX, KEEP_MS, markStopped, readStopped, reconcile, resumable, resumeAllWords, stoppedWords, toStop, works, type Stopped } from '../src/features/stopall/model';
 
-type Chat = Pick<SessionMeta, 'id' | 'status' | 'background' | 'commands' | 'serving' | 'until' | 'tracked' | 'trackedTitle'>;
+type Chat = Pick<SessionMeta, 'id' | 'status' | 'background' | 'commands' | 'serving' | 'until' | 'checking' | 'tracked' | 'trackedTitle'>;
 const chat = (id: string, status: SessionMeta['status'] = 'idle', more: Partial<Chat> = {}): Chat => ({ id, status, ...more });
 const byId = (...list: Chat[]) => Object.fromEntries(list.map((c) => [c.id, c]));
 const NOW = 1_800_000_000_000;
@@ -30,9 +31,12 @@ describe('which chats it stops', () => {
       chat('agents', 'idle', { background: 2 }),
       chat('command', 'idle', { commands: 1 }),
       chat('job', 'error', { tracked: 1 }),
+      chat('checks', 'idle', { checking: NOW }),
       chat('serving', 'idle', { serving: 1 }),
     ];
-    expect(toStop(list).map((c) => c.id)).toEqual(['run', 'start', 'ask', 'agents', 'command', 'job']);
+    expect(toStop(list).map((c) => c.id)).toEqual(['run', 'start', 'ask', 'agents', 'command', 'job', 'checks']);
+    // Which of them get the chat's own Stop: the checks after a turn would begin the next one.
+    expect(list.filter(canStop).map((c) => c.id)).toEqual(['run', 'start', 'ask', 'checks']);
     expect(works(chat('serving', 'idle', { serving: 2 }))).toBe(false);
   });
 

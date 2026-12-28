@@ -44,6 +44,7 @@ import { pinnedProfile } from '../core/pinned-prompt';
 import { codexPlan } from './plans';
 import { windowForModel } from '../../shared/limit-windows';
 import { chatReplyInstruction, CONCISE_REPLIES_PROMPT, STEER_FIRST_BLOCK } from '../../shared/protocol';
+import { THINKING_PROMPT } from './thinking';
 import { WIDGET_DESCRIPTION, WIDGET_FENCE_HINT, WIDGET_INPUT_SCHEMA, WIDGET_TOOL, dynamicToolAnswer, widgetsEnabled } from './widget-tool';
 import { BROWSER_CORE, BROWSER_DESCRIPTIONS, BROWSER_HINT, BROWSER_INPUT_SCHEMAS, BROWSER_OPS, BROWSER_TOOLS, browserDynamicAnswer, browserOp, browserTabEnabled, SABLE_BROWSER_NAMESPACE } from './browser-tool';
 import { DEVICE_CORE, DEVICE_DESCRIPTIONS, DEVICE_HINT, DEVICE_INPUT_SCHEMAS, DEVICE_NAMESPACE, DEVICE_NAMESPACE_DESCRIPTION, DEVICE_OPS, DEVICE_TOOLS, deviceDynamicAnswer, deviceEnabled, deviceOp } from './device-tool';
@@ -56,10 +57,12 @@ import { KNOWLEDGE_TOOLS, knowledgeTool } from './knowledge-tool';
 import { PROFILE_DESCRIPTION, PROFILE_INPUT_SCHEMA, PROFILE_TOOL, isProfileTool, profileDynamicAnswer } from './profile-tool';
 import { TRACK_DESCRIPTION, TRACK_INPUT_SCHEMA, TRACK_TOOL, isTrackTool, trackDynamicAnswer } from './track-tool';
 import { LIMITS_DESCRIPTION, LIMITS_INPUT_SCHEMA, LIMITS_TOOL, isLimitsTool, limitsDynamicAnswer } from './limits-tool';
+import { OWN_NAMESPACE, OWN_NAMESPACE_DESCRIPTION, ownToolByName, ownToolOfCall, ownToolSchema, ownToolsFor } from './own-tools';
 import { toolReceipt, type WantedReceipts } from '../core/delegate-result';
 import { UNTIL_INPUT_END, readDelegateIds } from '../../shared/synthetic';
 import { claimStep } from '../core/sub-agent';
 import { compactScope, fileLine, withScope } from '../core/permission-scope';
+import { codexGatewayConfig, gatewayAuth, gatewayModels } from './gateway-agent';
 import {
   PRESETS,
   activityFor,
@@ -333,6 +336,24 @@ export class CodexProvider implements Provider {
     if (ctx.account?.dir) this.env = { CODEX_HOME: ctx.account.dir };
   }
 
+  /** A gateway account's gateway (`shared/gateway.ts`); undefined for every other account, whose paths below are unchanged. */
+  private get gateway() {
+    return this.ctx.account?.gateway;
+  }
+
+  /** What this account's app-server is started with: a gateway account's adds the gateway's model provider and the relay token. */
+  private launchOptions(): { env?: Record<string, string>; config?: string[]; clientName?: string } {
+    if (!this.gateway) return { env: this.env };
+    const launch = this.gateway.launch('codex');
+    const { config, env } = codexGatewayConfig(launch);
+    return { env: { ...this.env, ...env }, config, ...(launch.client ? { clientName: launch.client } : {}) };
+  }
+
+  /** A gateway was edited or read again: its models are read anew (a running app-server keeps what it started with). */
+  gatewayChanged() {
+    if (this.gateway) this.capsCache.clear();
+  }
+
   /** The CODEX_HOME this account's Codex uses: its own, the user's CODEX_HOME, or ~/.codex. */
   configHome(): string {
     return this.env?.CODEX_HOME ?? process.env.CODEX_HOME ?? path.join(homedir(), '.codex');
@@ -418,7 +439,7 @@ export class CodexProvider implements Provider {
     this.armIdle();
     if (!this.starting) {
       // Experimental API: remote control lives there (the rest of the protocol is unchanged).
-      this.starting = CodexRpc.start({ log: this.ctx.log, clientVersion: CLIENT_VERSION, env: this.env, experimental: true, spawned: this.delegateOwner ? rpc => { this.spawnedDelegate = rpc; } : undefined, folder: gateKey(this.id, this.configHome()), owner: this.rpcOwner, scope: this.scope(reason), closing: () => this.disposed || !!this.ctx.closing?.() })
+      this.starting = CodexRpc.start({ log: this.ctx.log, clientVersion: CLIENT_VERSION, ...this.launchOptions(), experimental: true, spawned: this.delegateOwner ? rpc => { this.spawnedDelegate = rpc; } : undefined, folder: gateKey(this.id, this.configHome()), owner: this.rpcOwner, scope: this.scope(reason), closing: () => this.disposed || !!this.ctx.closing?.() })
         .then(async (rpc) => {
           if (this.disposed) {
             if (this.delegateOwner) await this.stopDelegateRpc(rpc, true);
@@ -670,6 +691,11 @@ export class CodexProvider implements Provider {
   }
 
   async info(force = false): Promise<ProviderInfo> {
+    if (this.gateway) {
+      await this.gateway.ready().catch(() => {});
+      const { auth, problem } = gatewayAuth(this.gateway.info(), this.id);
+      return { id: this.id, name: this.name, installed: true, auth, ...(problem ? { problem } : {}) };
+    }
     const fresh = !!this.lastAuth && Date.now() < this.loginInfoUntil;
     if (!fresh) await authGate.beforeRead();
     const scope = this.scope('status');
@@ -720,6 +746,7 @@ export class CodexProvider implements Provider {
   }
 
   async login(): Promise<void> {
+    if (this.gateway) throw new Error('A gateway account has no sign-in of its own: its gateway holds the sign-ins and keys it serves with.');
     if (this.pendingLogin) await this.cancelLogin();
     const generation = this.loginGeneration;
     const rpc = await this.client('login');
@@ -789,6 +816,7 @@ export class CodexProvider implements Provider {
   }
 
   async logout(): Promise<void> {
+    if (this.gateway) throw new Error('A gateway account has no sign-in of its own. Remove the account, or its key in Settings › Gateways.');
     const rpc = await this.client('logout');
     await rpc.request('account/logout', undefined, 20_000);
     this.signInGeneration++;
@@ -911,14 +939,13 @@ export class CodexProvider implements Provider {
 
   /**
    * Developer instructions for a thread: what the user configured for this folder
-   * (developer_instructions in config.toml) followed by the short-answers instruction and the
-   * generative UI hint when those settings are on. Undefined means "send nothing" (Codex then uses
-   * the config as it is).
+   * (developer_instructions in config.toml) followed by the short-answers instruction, how to think
+   * when planning or deciding (`thinking.ts`) and the generative UI hint, the first and the last while
+   * their settings are on.
    */
-  async developerInstructions(cwd: string, meta?: Pick<SessionMeta, 'options' | 'custom'> & { id?: string; providerSessionId?: string }): Promise<string | undefined> {
+  async developerInstructions(cwd: string, meta?: Pick<SessionMeta, 'options' | 'custom'> & { id?: string; providerSessionId?: string }): Promise<string> {
     const settings = this.ctx.settings?.();
-    const ours = [settings?.conciseReplies === false ? '' : CONCISE_REPLIES_PROMPT, widgetsEnabled(settings) ? WIDGET_FENCE_HINT : '', meta && browserTabEnabled(meta) ? BROWSER_HINT : '', meta && deviceEnabled(meta) ? DEVICE_HINT : '', this.profileText(meta), this.customText(meta), chatReplyInstruction(settings, meta)].filter(Boolean).join('\n\n');
-    if (!ours) return undefined;
+    const ours = [settings?.conciseReplies === false ? '' : CONCISE_REPLIES_PROMPT, THINKING_PROMPT, widgetsEnabled(settings) ? WIDGET_FENCE_HINT : '', meta && browserTabEnabled(meta) ? BROWSER_HINT : '', meta && deviceEnabled(meta) ? DEVICE_HINT : '', this.profileText(meta), this.customText(meta), chatReplyInstruction(settings, meta)].filter(Boolean).join('\n\n');
     let own: string | undefined;
     try {
       const rpc = await this.client();
@@ -950,6 +977,16 @@ export class CodexProvider implements Provider {
     if (meta && !meta.id?.startsWith('sub-') && !meta.options?.readOnly && this.ctx.trackWork) tools.push({ type: 'function', name: TRACK_TOOL, description: TRACK_DESCRIPTION, inputSchema: TRACK_INPUT_SCHEMA });
     // usage_limits: the plan windows of the chat's account, so the agent can pace its work (a chat's own agent only).
     if (meta && !meta.id?.startsWith('sub-') && !meta.options?.readOnly && this.ctx.usageLimits) tools.push({ type: 'function', name: LIMITS_TOOL, description: LIMITS_DESCRIPTION, inputSchema: LIMITS_INPUT_SCHEMA });
+    // Devpilot's own tools with a card of their own: a proposed check, a proof (a chat's own agent only).
+    if (this.ctx.ownTool) {
+      const deferred: CodexFunctionTool[] = [];
+      for (const own of ownToolsFor(this.ctx.settings?.(), meta)) {
+        const fn: CodexFunctionTool = { type: 'function', name: own.name, description: own.description, inputSchema: ownToolSchema(own) };
+        if (own.hint) deferred.push({ ...fn, deferLoading: true });
+        else tools.push(fn);
+      }
+      if (deferred.length) tools.push({ type: 'namespace', name: OWN_NAMESPACE, description: OWN_NAMESPACE_DESCRIPTION, tools: deferred });
+    }
     // Sub-agents from the other agent (Claude Code), while it is installed and signed in.
     if (meta && !meta.id?.startsWith('sub-') && !meta.options?.readOnly && this.ctx.runAgent)
       for (const agent of delegateOrder(this.ctx.otherAgents?.() ?? [])) {
@@ -996,6 +1033,8 @@ export class CodexProvider implements Provider {
     const rpc = await this.client(reason);
     await authGate.beforeRead();
     const models = async (): Promise<ModelInfo[]> => {
+      // A gateway account lists the gateway's models (Codex's own list is OpenAI's).
+      if (this.gateway) return gatewayModels(this.gateway.launch('codex').models);
       const out: ModelInfo[] = [];
       let cursor: string | null = null;
       for (let page = 0; page < 10; page++) {
@@ -1090,6 +1129,8 @@ export class CodexProvider implements Provider {
   private limitsPrimed = false;
 
   limits(force: boolean | 'fresh' = false, afterTurn = false): Promise<RateLimit[]> {
+    // A gateway has no plan windows Devpilot can read: none, rather than another account's.
+    if (this.gateway) return Promise.resolve([]);
     const cached = () => mapLimits([...this.snapshots.values()]);
     const busy = () => {
       if (this.disposed || this.ctx.closing?.() || authGate.readsPaused()) return true;
@@ -1495,13 +1536,14 @@ class CodexSession implements ProviderSession {
       sandbox: p.sandbox,
       model: rt.meta.model || null,
       ...(config ? { config } : {}),
-      ...(developerInstructions ? { developerInstructions } : {}),
+      developerInstructions,
     };
     this.sentParams = params;
     this.appliedConfig = JSON.stringify(config ?? null);
     this.optionsDirty = false;
     let resp: ThreadStartResponse | undefined;
     let resumed = false;
+    let own: string[] = [];
     if (threadId) {
       try {
         this.provider.threadWriters.set(threadId, rpc);
@@ -1518,10 +1560,11 @@ class CodexSession implements ProviderSession {
         tools = now;
         const fresh = await this.provider.developerInstructions(rt.meta.cwd, withTools(now));
         const { developerInstructions: _old, ...rest } = params;
-        params = { ...rest, ...(fresh ? { developerInstructions: fresh } : {}) };
+        params = { ...rest, developerInstructions: fresh };
         this.sentParams = params;
       }
       const dynamicTools = this.provider.dynamicTools(rt.meta);
+      own = (dynamicTools ?? []).flatMap((t) => (t.type === 'function' ? [t.name] : t.name === OWN_NAMESPACE ? t.tools.map((f) => f.name) : [])).filter((name) => ownToolByName(name));
       resp = await rpc.request<ThreadStartResponse>('thread/start', dynamicTools ? { ...params, dynamicTools } : params, THREAD_TIMEOUT);
     }
     this.provider.threadWriters.set(resp.thread.id, rpc);
@@ -1534,6 +1577,8 @@ class CodexSession implements ProviderSession {
     if (this.threadId && this.threadId !== resp.thread.id && this.provider.sessions.get(this.threadId) === this) this.provider.sessions.delete(this.threadId);
     this.threadId = resp.thread.id;
     this.threadTools = { thread: resp.thread.id, ...tools };
+    // Kept with the chat: a later run cannot ask Codex which tools a thread has.
+    if (!resumed && (own.length || rt.meta.ownTools)) rt.update({ ownTools: { thread: resp.thread.id, names: own } });
     this.loaded = true;
     this.showCuaState();
     if (rev === this.policyRev) this.policyDirty = false;
@@ -3085,6 +3130,11 @@ class CodexSession implements ProviderSession {
           if (!p?.namespace && isTrackTool(typeof p?.tool === 'string' ? p.tool : undefined)) return trackDynamicAnswer(this.provider.trackWork(this.rt, p?.arguments, p.turnId && p.callId ? `${p.turnId}:${p.callId}` : undefined));
           // The plan windows of the chat's account: answered from the reading Sable holds.
           if (!p?.namespace && isLimitsTool(typeof p?.tool === 'string' ? p.tool : undefined)) return limitsDynamicAnswer(await this.provider.usageLimits(this.rt));
+          const own = ownToolOfCall(p?.tool, p?.namespace);
+          if (own && this.provider.ctx.ownTool) {
+            const result = await this.provider.ctx.ownTool(this.rt, own.name, p.arguments, p.turnId && p.callId ? `${p.turnId}:${p.callId}` : undefined, ac.signal);
+            return { contentItems: [{ type: 'inputText', text: result.text }], success: result.ok };
+          }
           // A sub-agent from the other agent (Claude Code): it runs nested under this call's step.
           const agent = agentOfTool(typeof p?.tool === 'string' ? p.tool : undefined);
           if (agent) return await this.runDelegate(agent, p?.arguments, ac.signal, p.turnId && p.callId ? `${p.turnId}:${p.callId}` : undefined);

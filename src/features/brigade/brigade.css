@@ -73,7 +73,6 @@
 .bg-worker .bg-status {
   color: var(--text-2);
   font-size: var(--t-small);
-  text-transform: capitalize;
 }
 .bg-status[data-active]::before {
   content: "";

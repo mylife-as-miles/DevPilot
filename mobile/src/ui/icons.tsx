@@ -141,5 +141,8 @@ export const TOOL_ICON: Record<ToolKind, IconName> = {
   browser: 'globe',
   device: 'phone',
   share: 'share',
+  // Reach a phone as a widget (its title); named here so the list is whole.
+  proposal: 'cube',
+  proof: 'cube',
   other: 'tool',
 };

@@ -53,6 +53,8 @@ interface Chat {
   /** A limit card was written in the running turn: its end is the card's news, never a failure. */
   limited: boolean;
   delivered?: string;
+  /** The turn ended while the project's checks still look (`SessionMeta.checking`): said once they have. */
+  held?: Signal;
 }
 
 const blank = (): Chat => ({ until: false, byPerson: false, sawStart: false, changed: false, review: 0, texts: [], prompts: new Set(), limits: new Set(), limited: false });
@@ -226,9 +228,17 @@ export class Attention {
     // Owed again (a "Continue at reset" wait cancelled): the card waits on the person once more.
     else if (patch.limitWait && !patch.spare) c.limits.add(patch.limitWait.id);
     const status = patch.status;
+    // The checks found nothing to send back (or cannot say): the turn's end is news now.
+    if ('checking' in patch && !patch.checking && c.held && (!status || status === prev) && prev === 'idle') {
+      if (!this.waits(chat)) out.push(c.held);
+      c.held = undefined;
+    }
     if (!status || status === prev) return out;
     c.status = status;
     if (status === 'running' && prev !== 'awaiting') {
+      // The checks sent something back: that turn's end is the person's news, not this one's.
+      if (c.held) c.byPerson = true;
+      c.held = undefined;
       // A new turn: the person sent something or the agent began by itself; a limit card above it is behind it.
       c.sawStart = true;
       c.limits.clear();
@@ -265,7 +275,10 @@ export class Attention {
     if (!byPerson && !changed) return out;
     // A chat that waits on a decision keeps that as its news.
     if (this.waits(chat)) return out;
-    out.push({ kind: 'finished', chat, answer: answerOf(texts) });
+    const done: Signal = { kind: 'finished', chat, answer: answerOf(texts) };
+    // Not over while the project's checks look at it: `checking` comes with the end itself.
+    if (patch.checking) c.held = done;
+    else out.push(done);
     return out;
   }
 }

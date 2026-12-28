@@ -1,3 +1,4 @@
+import { PROOF_BOUNDS } from '@shared/proof';
 import type { PageController } from './browser-agent';
 import { getPage, setPage, stepHistory } from './browser-store';
 
@@ -23,6 +24,35 @@ interface Reply {
 }
 
 const RUN_MS = 60_000;
+
+/**
+ * A picture the page draws of itself: its document as it stands, with what was typed, set into an
+ * SVG and painted. Near enough to film a recording and a proof in the dev build; pictures from
+ * other sites and frames inside the page stay empty. The desktop app takes the real one.
+ */
+const selfPortrait = (max: number) => `(async () => {
+  const w = innerWidth, h = innerHeight, all = 'input,textarea,select';
+  const copy = document.documentElement.cloneNode(true);
+  for (const s of copy.querySelectorAll('script,iframe')) s.remove();
+  const to = copy.querySelectorAll(all);
+  document.querySelectorAll(all).forEach((el, i) => {
+    if (el.localName === 'textarea') to[i].textContent = el.value;
+    else if (el.localName === 'select') [...to[i].options].forEach((o, n) => o.toggleAttribute('selected', n === el.selectedIndex));
+    else { to[i].setAttribute('value', el.value); to[i].toggleAttribute('checked', el.checked); }
+  });
+  const page = new XMLSerializer().serializeToString(copy);
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject x="' + -scrollX + '" y="' + -scrollY + '" width="' + w + '" height="' + Math.max(h, document.documentElement.scrollHeight) + '">' + page + '</foreignObject></svg>');
+  await img.decode();
+  const k = Math.min(1, ${max} / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
+  const g = canvas.getContext('2d');
+  const ground = [document.documentElement, document.body].map((el) => getComputedStyle(el).backgroundColor).find((c) => c !== 'rgba(0, 0, 0, 0)');
+  g.fillStyle = ground || '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+  g.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.8);
+})()`;
 
 /** The exact origin of an address (scheme, host, port), or '' when it has none. */
 export function originOf(url: string): string {
@@ -85,7 +115,11 @@ export function connectDevFrame(
       const r = (await controller.run(readScript(selector, max))) as { title?: string; text?: string; length?: number; missing?: boolean; badSelector?: boolean } | null;
       return { title: String(r?.title ?? ''), text: String(r?.text ?? ''), length: Number(r?.length) || 0, missing: r?.missing === true, badSelector: r?.badSelector === true };
     },
-    capture: () => Promise.reject(new Error('Screenshots need the desktop app.')),
+    capture: async (frame) => {
+      const data = await controller.run(selfPortrait(frame ? PROOF_BOUNDS.width : 1568));
+      if (typeof data !== 'string' || !data.startsWith('data:image/jpeg;base64,')) throw new Error('The page gave no picture.');
+      return data;
+    },
     run: (script) =>
       new Promise((resolve, reject) => {
         const id = ++seq;

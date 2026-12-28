@@ -20,6 +20,12 @@ import type {
 } from './code-intelligence';
 import type { HandoverManifest, HandoverOverview, HandoverPolicy, HandoverTaskEdit } from './handover';
 import type { FailureDetail, FailureEdit, FailureMatch, FailureOverview, FailurePolicy, FailureQuery } from './failures';
+import type { BriefCard } from './brief';
+import type { PastChat } from './recall';
+import type { SkillCard } from './skill';
+import type { CheckProposal, ChecksReport, ChecksState, CheckTrial, ProjectCheck } from './project-checks';
+import type { Proof, ProofFrame } from './proof';
+import type { GatewayAuthStyle, GatewayBalance, GatewayBilling, GatewayInfo, GatewayKind, GatewayProtocol, GatewayState } from './gateway';
 
 export type ProviderId = 'claude' | 'codex' | 'opencode' | 'demo';
 
@@ -49,6 +55,8 @@ export interface AuthState {
    */
   planFamily?: boolean;
   org?: string;
+  /** A plan whose limits Devpilot cannot read and that shows them on its own page (a ChatGPT plan gateway: chatgpt.com/settings/usage). */
+  usageAt?: string;
 }
 
 export interface ProviderInfo {
@@ -98,6 +106,8 @@ export interface AccountInfo {
   external?: boolean;
   /** This account's own terminal command for the agent's reset dialog (`ProviderInfo.limitReset` via `terminal`). */
   resetCommand?: string;
+  /** A gateway account (`shared/gateway.ts`): its agent's requests go to this gateway, which bills as stated. */
+  gateway?: { id: string; name: string; billing: GatewayBilling; kind?: GatewayKind };
 }
 
 /** A config folder under the home folder that looks like an agent's own, offered by "Use an existing folder". */
@@ -628,6 +638,10 @@ export interface SessionMeta {
   capState?: { browser?: CapabilityState; computerUse?: CapabilityState; browserTab?: CapabilityState; device?: CapabilityState };
   /** `/until <check>` is armed: after each turn Sable runs the check and sends a failure back. Ends with Sable (not resumed after a restart). Null once it ended (patches travel as JSON). */
   until?: UntilState | null;
+  /** The project's checks run over the turn that just ended, since then. */
+  checking?: number;
+  /** Devpilot's own tools this chat's Codex thread was started with: a thread keeps the tools it began with (`hasOwnTool`). */
+  ownTools?: { thread: string; names: string[] };
   /** The session works in a lane of its own (a git worktree on a branch of its own); `cwd` is inside it. Null once it landed or was discarded (patches travel as JSON). */
   lane?: SessionLane | null;
   /** Landed worktrees kept for local files, oldest first. Explicit discard can clean up the latest. */
@@ -891,6 +905,12 @@ export type UntilEnd = 'passed' | 'rounds' | 'usage' | 'cap' | 'stopped' | 'brok
 export interface UntilMark {
   check?: UntilCheck;
   end?: UntilEnd;
+  /**
+   * The project's own checks (`server/core/check-loop.ts`), not a loop the person armed: what they
+   * found. `check` is then the same result in an `/until` check's terms, so everything that knows
+   * a round of `/until` (the agents' transcripts, search, export, a phone) knows this one too.
+   */
+  project?: ChecksReport;
 }
 
 /** A session that exists on disk at the provider but is not open in Sable. */
@@ -1027,6 +1047,10 @@ export type ToolKind =
   | 'device'
   /** Files the agent hands the person (Claude Code's SendUserFile): shown as file cards in the conversation (`detail.files`). */
   | 'share'
+  /** A check for the project (`propose_check`), a brief for a task (`propose_brief`) or a skill (`propose_skill`), shown as a card the person decides on (`ToolItem.proposal`, `ToolItem.brief`, `ToolItem.skill`). */
+  | 'proposal'
+  /** What the agent shows for its work (`show_proof`), as a card (`ToolItem.proof`). */
+  | 'proof'
   | 'other';
 
 export type ToolStatus = 'pending' | 'running' | 'awaiting' | 'done' | 'error' | 'denied' | 'cancelled';
@@ -1261,6 +1285,16 @@ export interface ToolItem extends BaseItem {
   task?: TaskMark;
   /** A `track_work` call: the process the agent asked Sable to watch, and where it stands (the bridge owns it). */
   tracked?: TrackedWork;
+  /** A `propose_check` call that went through: the check, what trying it found, and what the person decided (the bridge owns it). */
+  proposal?: CheckProposal;
+  /** A `propose_brief` call that went through: the task written down, and whether the person started it (the bridge owns it). */
+  brief?: BriefCard;
+  /** A `propose_skill` call that went through: the skill, and whether the person added it (the bridge owns it). */
+  skill?: SkillCard;
+  /** A `recall_chats` call: the earlier chats its answer told from. */
+  past?: PastChat[];
+  /** A `show_proof` call that went through: the claims, each with what the bridge itself recorded for it. */
+  proof?: Proof;
   /**
    * The person stopped this sub-agent or workflow by its row (`session.stopAgent`): it reads
    * "Stopped" whatever its call's own end then says (a stopped call can come back as an error).
@@ -1864,6 +1898,10 @@ export interface AppSettings {
   conciseReplies: boolean;
   /** Ask interactive agents to acknowledge messages before working. Absent means on. */
   replyFirst?: boolean;
+  /** Run the project's checks (`.devpilot/checks.json`) over what an agent changed, after each turn. Absent means on. */
+  projectChecks?: boolean;
+  /** Send a turn that changed files and showed no proof back once to show it. Costs tokens. Absent means off. */
+  proofAlways?: boolean;
   /** Zero disables automatic interruption of unread Claude steers. Absent: 10 s. */
   steerAfterMs?: number;
   /**
@@ -1895,6 +1933,13 @@ export interface AppSettings {
   moveContext?: 'summary' | 'whole';
   /** Per account (`${provider}:${accountId}`): carry on with credits or extra usage at a limit, before the next account. Absent means off. */
   creditsAtLimit?: Record<string, boolean>;
+  /**
+   * Subscription Only: nothing automatic ever runs on a separately billed source. Credits and extra usage
+   * are never spent at a limit (whatever `creditsAtLimit` says), no automatic move, delegated task or
+   * chat title runs on a gateway billed per use or not stated, and a chat on a gateway account never
+   * moves off it by itself. Absent means off. What the person picks by hand still runs.
+   */
+  subscriptionOnly?: boolean;
   /** A notification when a window of an account at its limit resets. Absent means off. */
   notifyLimitReset?: boolean;
   /**
@@ -2176,6 +2221,8 @@ export type BridgeEvent =
   | { type: 'term.data'; termId: string; data: string; stream: 'out' | 'err' }
   | { type: 'term.exit'; termId: string; code: number | null }
   | { type: 'toast'; level: 'info' | 'success' | 'error'; text: string }
+  /** Gateways changed (Settings › Gateways): the whole list, never a secret. */
+  | { type: 'gateway.updated'; state: GatewayState }
   /** The agent's browser tool needs the session's Browser tab: answer with `browser.respond`. */
   | { type: 'browser.request'; request: BrowserRequest }
   /** Devices changed in a way the bridge saw (an emulator started, booted, stopped or failed). */
@@ -2190,7 +2237,9 @@ export type BridgeEvent =
   /** Customize Sable changed: the person's styles (a new `styles.rev`: the page reloads the sheet), the build's state or work. */
   | { type: 'custom.updated'; state: CustomState }
   /** A turn's before / after pictures of a local page were taken or changed state (server/services/capture.ts). */
-  | { type: 'capture.updated'; sessionId: string; capture: TurnCapture };
+  | { type: 'capture.updated'; sessionId: string; capture: TurnCapture }
+  /** The checks of the project at `root` changed (here, or in its file when it was read again). */
+  | { type: 'checks.updated'; root: string };
 
 // ───────────────────────────── before / after ─────────────────────────────
 
@@ -2897,6 +2946,45 @@ export interface RpcMethods {
   'account.remove': { params: { provider: ProviderId; accountId: string }; result: ProviderInfo };
   /** Registers a config folder the user already has as an account (nothing is copied; removing it only forgets it). */
   'account.addExisting': { params: { provider: ProviderId; dir: string; label?: string }; result: ProviderInfo & { account: AccountInfo } };
+  /**
+   * Adds a gateway account (`shared/gateway.ts`): an account of Claude Code or Codex with its own config
+   * folder whose agent sends its model requests to the gateway (through Devpilot's relay), with no
+   * sign-in of its own. Refused when the gateway does not speak the agent's protocol.
+   */
+  'account.addGateway': { params: { provider: ProviderId; gatewayId: string; label?: string }; result: ProviderInfo & { account: AccountInfo } };
+
+  /** Gateways (Settings › Gateways; `server/services/gateway/`): the list, where keys are kept, and Subscription Only. Changes are pushed as `gateway.updated`. */
+  'gateway.state': { params: Record<string, never>; result: GatewayState };
+  /**
+   * Adds a gateway and reads what it speaks and serves (no model runs: `probe.ts`). `billing` is required:
+   * Devpilot cannot see behind a gateway. `plainOk` accepts plain http on the person's own network; plain
+   * http to the internet is always refused. A key needs `keyAuthorized`: the person confirms they may use it.
+   */
+  'gateway.add': {
+    params: { kind: GatewayKind; name?: string; url?: string; authStyle?: GatewayAuthStyle; billing: GatewayBilling; plainOk?: boolean; key?: string; keyLabel?: string; keyAuthorized?: boolean };
+    result: GatewayInfo;
+  };
+  /** Several gateways of one billing behind one account (`groupOf`): two at least, billed per use or on the person's own hardware. */
+  'gateway.addGroup': { params: { name?: string; members: string[]; balance?: GatewayBalance }; result: GatewayInfo };
+  /** `protocols: null` and `enabledModels: null` go back to what the probe found and every usable model. A group has `members` in place of an address, protocols and billing; `keyOrder` is every key's id, in the order they are asked in. */
+  'gateway.update': {
+    params: { id: string; patch: { name?: string; url?: string; plainOk?: boolean; billing?: GatewayBilling; authStyle?: GatewayAuthStyle; protocols?: GatewayProtocol[] | null; enabledModels?: string[] | null; helperModel?: string | null; opencode?: boolean; balance?: GatewayBalance | null; keyOrder?: string[]; members?: string[] } };
+    result: GatewayInfo;
+  };
+  /** Refused while an account uses the gateway. */
+  'gateway.remove': { params: { id: string }; result: GatewayState };
+  'gateway.probe': { params: { id: string }; result: GatewayInfo };
+  /** The secret goes to the system's secure store (or memory only); it never comes back over the bridge. */
+  'gateway.addKey': { params: { id: string; secret: string; label?: string; authorized: boolean }; result: GatewayInfo };
+  'gateway.updateKey': { params: { id: string; keyId: string; patch: { label?: string; enabled?: boolean; authorized?: boolean; secret?: string } }; result: GatewayInfo };
+  'gateway.removeKey': { params: { id: string; keyId: string }; result: GatewayInfo };
+  /** Sign in with ChatGPT (OpenAI's open-source flow): a new ChatGPT plan gateway, or `id` to sign in again; `url` is the sign-in page to open. */
+  'gateway.chatgptSignIn': { params: { id?: string }; result: { gateway: GatewayInfo; url: string } };
+  'gateway.chatgptCancel': { params: { id: string }; result: GatewayState };
+  /** Revokes the plan's refresh token at OpenAI and forgets the tokens; the gateway stays. */
+  'gateway.chatgptSignOut': { params: { id: string }; result: GatewayState };
+  /** "You're using your ChatGPT plan" was read. */
+  'gateway.chatgptWelcome': { params: { id: string }; result: GatewayInfo };
   /** Folders under the home folder that look like this agent's config and are not an account yet. */
   'account.folders': { params: { provider: ProviderId }; result: AccountFolder[] };
   /**
@@ -3079,6 +3167,28 @@ export interface RpcMethods {
   'until.stop': { params: { sessionId: string }; result: { ok: boolean } };
   /** Runs a paused loop's check now (the session must be idle). */
   'until.check': { params: { sessionId: string }; result: { ok: boolean } };
+
+  /** The checks of the project a folder belongs to (`shared/project-checks.ts`). */
+  'checks.list': { params: { cwd: string }; result: ChecksState };
+  /** Tries a check on the project as it is now: whether it is sound, and what already breaks it. Writes nothing. */
+  'checks.test': { params: { cwd: string; check: ProjectCheck }; result: CheckTrial };
+  /** Adds a check, or replaces the one with the id `replaces`. Written by the person's hand: a command saved here is allowed too. */
+  'checks.save': { params: { cwd: string; check: ProjectCheck; replaces?: string }; result: { ok: boolean; error?: string; state: ChecksState } };
+  'checks.remove': { params: { cwd: string; id: string }; result: ChecksState };
+  /** Allows a command of the file to run on this computer for this folder, or takes that back. `run` is the command the person was shown: another one is not allowed. */
+  'checks.allow': { params: { cwd: string; id: string; run: string; allow: boolean }; result: ChecksState };
+  /** Answers a proposed check (`ToolItem.proposal`); `check` when the person changed it first. */
+  'checks.decide': { params: { sessionId: string; itemId: string; accept: boolean; check?: ProjectCheck }; result: { ok: boolean; error?: string } };
+  /** Answers a proposed brief (`ToolItem.brief`): starts it here or in a new chat (`sessionId` in the answer), or `null` for not now. */
+  'brief.decide': { params: { sessionId: string; itemId: string; start: 'here' | 'new' | null }; result: { ok: boolean; error?: string; sessionId?: string } };
+  /** Answers a proposed skill (`ToolItem.skill`): adding it writes the files its card names. */
+  'skill.decide': { params: { sessionId: string; itemId: string; accept: boolean }; result: { ok: boolean; error?: string } };
+  /** Runs the checks over the chat's last turn again and sends what they find, with its rounds counted anew ("Send again" where they gave up). */
+  'checks.run': { params: { sessionId: string }; result: { ok: boolean; error?: string } };
+  /** A picture of a proof, as a data URL; null when it is gone. */
+  'proof.image': { params: { sessionId: string; id: string }; result: { data: string } | null };
+  /** A recording's frames in order; null when it is gone. */
+  'proof.recording': { params: { sessionId: string; id: string }; result: { frames: ProofFrame[] } | null };
   /**
    * "Check with Codex" (`TurnCheck`): the other agent reviews the changes of the finished turn that
    * `turnId` (its first message) started, read-only, as a step placed after it. Answers the step's id, or why not.

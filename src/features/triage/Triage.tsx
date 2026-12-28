@@ -192,7 +192,7 @@ function Deck() {
   return (
     <RD.Content
       ref={root}
-      className="tri"
+      className="tri-deck"
       data-move={moved.current}
       aria-describedby={undefined}
       // The deck takes the keys itself: nothing inside is focused first (a focused button would answer Enter on its own).

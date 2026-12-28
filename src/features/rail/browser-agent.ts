@@ -1,4 +1,5 @@
 import type { BrowserAnswer, BrowserDialog, BrowserRequest } from '@shared/protocol';
+import { NO_PICTURES, type FrameRequest } from '@shared/proof';
 import { listSignIns, reportBrowserPage, respondBrowser } from '@/state/actions';
 import { useStore } from '@/state/store';
 import { activeTab, askPage, dropAsk, getLog, getPage, getTabs, isTabOpen, onPages, openTab, setPage, type AgentWork } from './browser-store';
@@ -25,8 +26,11 @@ export interface PageController {
   ready?(): boolean;
   /** The page's readable text (or of `selector`), cut at `max` characters. `hint`: what is close to a selector that matched nothing. */
   read(selector: string | undefined, max: number): Promise<{ title: string; text: string; length: number; missing?: boolean; badSelector?: boolean; hint?: string }>;
-  /** A picture of the page, sized for the agent: also of a page that is not on show (its panel closed, another pane in front). */
-  capture(): Promise<string>;
+  /**
+   * A picture of the page, sized for the agent: also of a page that is not on show (its panel closed,
+   * another pane in front). `frame`: one of a recording, smaller. One at a time per view (`shoot`).
+   */
+  capture(frame?: boolean): Promise<string>;
   /**
    * Runs one of Sable's page scripts (browser-scripts.ts) and gives its plain result. `gesture`: as
    * a person's own input, so what a page allows only after one (a new window, a history entry that
@@ -479,8 +483,10 @@ async function serve(req: BrowserRequest, attest?: string): Promise<BrowserAnswe
   let p = getPage(tab);
   // Address and title only: known without the page's view.
   if (req.op === 'state') return p.url || c ? { ok: true, url: c?.url() || p.url, title: p.title } : { ok: false, error: 'No page is open in the Browser tab. Use browser_open to open one.' };
+  if (req.op === 'screenshot' && (req as FrameRequest).frame) return frame(tab, req);
   if (!c) {
     if (!p.url) return { ok: false, error: 'No page is open in the Browser tab. Use browser_open to open one.' };
+    if (!native && req.op === 'screenshot') return { ok: false, url: p.url, error: NO_PICTURES };
     if (!native) return { ok: false, error: `The Browser tab is closed. Use browser_open to open ${p.url} again.` };
     // The chat's Browser tab is not there (the chat is not on screen, or its panel was never opened on
     // it): the page is loaded behind the window, where every tool works it as it would in the panel.
@@ -602,17 +608,17 @@ async function serve(req: BrowserRequest, attest?: string): Promise<BrowserAnswe
   }
 
   return marked(tab, 'screenshot', async () => {
-    if (!native) return { ok: false, url, error: 'Screenshots need the desktop app.' };
+    if (!native && !devFrames) return { ok: false, url, error: NO_PICTURES };
     let image: string;
     try {
-      image = await c!.capture();
+      image = await shoot(c!);
     } catch (err) {
       // A view that could not be pictured where it is hidden: on the chat's own screen it is brought to the front, once.
       if (!here(sessionId) || inBackstage(sessionId)) return done({ ok: false, url, error: `No picture of the page could be taken (${plainError(err)}). browser_read and browser_snapshot still work.` });
       useStore.getState().setUi({ railOpen: true, railTab: 'browser' });
       await sleep(450);
       try {
-        image = await c!.capture();
+        image = await shoot(c!);
       } catch (again) {
         return done({ ok: false, url, error: `No picture of the page could be taken (${plainError(again)}). browser_read and browser_snapshot still work.` });
       }
@@ -621,6 +627,46 @@ async function serve(req: BrowserRequest, attest?: string): Promise<BrowserAnswe
     const css = c!.size?.();
     return done({ ok: true, url: c!.url() || url, title: getPage(tab).title, image, ...size, ...(css ? { notes: [`It shows the part of the page in view, ${css.w} x ${css.h} CSS pixels; browser_scroll brings another part into view.`] } : {}) });
   });
+}
+
+/** The picture under way per tab: a page that is not on show is painted for the moment of its picture, and two at once would undo each other's. */
+const shooting = new Map<string, Promise<unknown>>();
+
+function shoot(c: PageController, frame = false): Promise<string> {
+  const shot = (shooting.get(c.tabId) ?? Promise.resolve()).then(() => c.capture(frame));
+  const over = shot.then(
+    () => {},
+    () => {},
+  );
+  shooting.set(c.tabId, over);
+  void over.then(() => shooting.get(c.tabId) === over && shooting.delete(c.tabId));
+  return shot;
+}
+
+/**
+ * One frame of a recording (server/services/proofs.ts asks for about two a second): the page as it
+ * is, or no answer worth keeping. Quiet: no mark in the bar, no wait for a load or for the person,
+ * and nothing is brought back or to the front for it; a picture under way is not queued behind.
+ */
+async function frame(tab: string, req: BrowserRequest): Promise<BrowserAnswer> {
+  const c = controllers.get(tab);
+  const p = getPage(tab);
+  const url = c?.url() || p.url;
+  const no = (error: string): BrowserAnswer => ({ ok: false, url: url || undefined, error });
+  if (!url) return no('No page is open in the Browser tab.');
+  if (!native && !devFrames) return no(NO_PICTURES);
+  if (!c || (c.ready && !c.ready())) return no(native ? 'The page is not there yet.' : NO_PICTURES);
+  if (p.signing || held(tab)) return no('This page holds a sign-in.');
+  if (p.crashed || p.hung || p.error) return no('The page stopped working.');
+  if (!/^https?:/i.test(url) || (req.expectOrigin && originOf(url) !== req.expectOrigin)) return no('The page went to another site.');
+  if (shooting.has(tab)) return no('Another picture is being taken.');
+  try {
+    const image = await shoot(c, true);
+    if (controllers.get(tab) !== c || activeTab(req.sessionId) !== tab) return no('The page was replaced meanwhile.');
+    return { ok: true, url: c.url() || url, image };
+  } catch (err) {
+    return no(plainError(err));
+  }
 }
 
 /** A page script's answer, or a plain failure when the page does not give one in time (it went away, or hangs). */

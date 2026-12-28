@@ -120,7 +120,7 @@ function joinBoundaries(a: Boundaries, b: Boundaries): Boundaries {
 
 // Kinds reach a lock screen. A malformed provider item must not put its tool name there.
 const toolKinds = new Set<ToolKind>(['bash', 'read', 'edit', 'write', 'search', 'glob', 'fetch',
-  'websearch', 'agent', 'todo', 'mcp', 'question', 'plan', 'skill', 'widget', 'browser', 'device', 'share', 'other']);
+  'websearch', 'agent', 'todo', 'mcp', 'question', 'plan', 'skill', 'widget', 'browser', 'device', 'share', 'proposal', 'proof', 'other']);
 
 const sum = (a: number, b: number) => a + b;
 function count(index: PositionIndex<number>, pos: number, delta: number) {

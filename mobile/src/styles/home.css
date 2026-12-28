@@ -210,7 +210,7 @@
   color: var(--text-3);
 }
 
-/* pull to refresh: the mark builds from its cells as you pull (--p 0..1), clicks past the line, glints while it loads */
+/* pull to refresh: the mark builds from its cells in dither order as you pull (--p 0..1), clicks past the line, glints while it loads */
 .pull {
   position: absolute;
   z-index: 3;
@@ -228,11 +228,20 @@
   transform: scale(1.14);
 }
 
-.pull rect {
+/* the pull shows the mark's cells alone (LogoMark cells), never its vector */
+.pull .logo-cells {
+  opacity: 1;
+}
+
+.pull .logo-vec {
+  opacity: 0;
+}
+
+.pull .logo-cells path {
   opacity: clamp(0.1, calc(var(--p) * 16 - var(--d)), 1);
 }
 
-.pull[data-busy] rect {
+.pull[data-busy] .logo-cells path {
   animation: glint 1.2s steps(1, end) infinite;
   animation-delay: calc(var(--d) * 75ms);
 }

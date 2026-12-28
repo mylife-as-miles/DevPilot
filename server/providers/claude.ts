@@ -66,12 +66,14 @@ import { UNTIL_INPUT_END, nativePersonalPrompt, nativePersonalWords, endsWithSte
 import { widgetServer } from './claude-widget';
 import { BROWSER_HINT, BROWSER_TOOL_IDS, browserTabEnabled, cleanToolInput, streamsInput } from './browser-tool';
 import { DEVICE_HINT, DEVICE_TOOL_IDS, deviceEnabled } from './device-tool';
+import { THINKING_PROMPT } from './thinking';
 import { WIDGET_FENCE_HINT, WIDGET_SERVER, WIDGET_TOOL_ID, widgetsEnabled } from './widget-tool';
 import { agentOfTool, agentToolId, callModel, delegateOrder, type AgentCall } from './agent-tool';
 import { KNOWLEDGE_TOOLS, knowledgeToolId } from './knowledge-tool';
 import { PROFILE_TOOL_ID } from './profile-tool';
 import { TRACK_TOOL_ID } from './track-tool';
 import { LIMITS_TOOL_ID } from './limits-tool';
+import { ownToolById, ownToolId, ownToolsFor, type OwnToolName } from './own-tools';
 import { pinnedProfile } from '../core/pinned-prompt';
 import { toolReceipt, type WantedReceipts } from '../core/delegate-result';
 import { readDelegateIds } from '../../shared/synthetic';
@@ -80,6 +82,7 @@ import { record, type AuthScope, type EndReason, type StartReason } from '../cor
 import { GATE, type GatedProcess, authFailurePending, authGate, gateKey, noteAuthFailure, refusedForSignIn } from '../core/auth-gate';
 import { compactScope, WHERE, withScope } from '../core/permission-scope';
 import { noteResume, resumeLine, resumeReading, type ResumeWhy } from '../core/cache-watch';
+import { claudeChatModelEnv, claudeGatewayEnv, gatewayAuth, gatewayModels } from './gateway-agent';
 
 type Obj = Record<string, any>;
 
@@ -313,9 +316,29 @@ export class ClaudeProvider implements Provider {
     this.configDir = ctx.account?.dir;
   }
 
+  /** A gateway account's gateway (`shared/gateway.ts`); undefined for every other account, whose paths below are unchanged. */
+  private get gateway() {
+    return this.ctx.account?.gateway;
+  }
+
   /** Environment for every CLI call and agent process of this account. */
   env(): NodeJS.ProcessEnv {
-    return claudeEnv(this.configDir);
+    const env = claudeEnv(this.configDir);
+    return this.gateway ? claudeGatewayEnv(env, this.gateway.launch('claude')) : env;
+  }
+
+  /** A gateway was edited or read again: its models and its row are read anew. */
+  gatewayChanged() {
+    if (!this.gateway) return;
+    this.capsCache.clear();
+    this.infoCache = undefined;
+  }
+
+  /** A gateway account's row: from the gateway, never from a sign-in (it has none). */
+  private async gatewayInfo(): Promise<ProviderInfo> {
+    await this.gateway!.ready().catch(() => {});
+    const { auth, problem } = gatewayAuth(this.gateway!.info(), this.id);
+    return { id: this.id, name: this.name, installed: true, auth, ...(problem ? { problem } : {}) };
   }
 
   /**
@@ -404,6 +427,7 @@ export class ClaudeProvider implements Provider {
 
   private infoRun?: { force: boolean; result: Promise<ProviderInfo> };
   info(force = false): Promise<ProviderInfo> {
+    if (this.gateway) return this.gatewayInfo();
     const cached = this.infoCache;
     if (cached?.fromLogin && Date.now() - cached.at < 120_000) return Promise.resolve(cached.info);
     if (this.infoRun) {
@@ -520,6 +544,7 @@ export class ClaudeProvider implements Provider {
    * CLIs without the flow fall back to `claude auth login`.
    */
   async login(): Promise<void> {
+    if (this.gateway) throw new Error('A gateway account has no sign-in of its own: its gateway holds the sign-ins and keys it serves with.');
     const generation = this.loginGeneration;
     const cancelled = () => generation !== this.loginGeneration || !!this.ctx.closing?.();
     const release = await authGate.claimDialog(gateKey(this.id, this.configHome()), this.scope('login'), cancelled);
@@ -659,6 +684,7 @@ export class ClaudeProvider implements Provider {
   }
 
   async logout() {
+    if (this.gateway) throw new Error('A gateway account has no sign-in of its own. Remove the account, or its key in Settings › Gateways.');
     const release = await authGate.claimDialog(gateKey(this.id, this.configHome()), this.scope('logout'), () => !!this.ctx.closing?.());
     try {
       const result = await this.cli('logout', ['auth', 'logout'], 15_000);
@@ -700,12 +726,12 @@ export class ClaudeProvider implements Provider {
   }
 
   /**
-   * What Sable appends to Claude Code's own prompt: the short-answers instruction and, with
-   * generative UI on, one line that reminds the model the widget tool exists (a tool description
+   * What Sable appends to Claude Code's own prompt: the short-answers instruction, how to think
+   * when planning or deciding (`thinking.ts`) and, with generative UI on, one line that reminds the model the widget tool exists (a tool description
    * alone is rarely enough for a model to reach for an optional tool unprompted).
    */
   appendix(meta?: Pick<SessionMeta, 'options' | 'custom'> & { id?: string; providerSessionId?: string }): string {
-    return [this.concise() ? CONCISE_REPLIES_PROMPT : '', this.widgets() ? WIDGET_FENCE_HINT : '', meta && browserTabEnabled(meta) ? BROWSER_HINT : '', meta && deviceEnabled(meta) ? DEVICE_HINT : '', this.profileText(meta), this.customText(meta), chatReplyInstruction(this.ctx.settings?.(), meta)].filter(Boolean).join('\n\n');
+    return [this.concise() ? CONCISE_REPLIES_PROMPT : '', THINKING_PROMPT, this.widgets() ? WIDGET_FENCE_HINT : '', meta && browserTabEnabled(meta) ? BROWSER_HINT : '', meta && deviceEnabled(meta) ? DEVICE_HINT : '', this.profileText(meta), this.customText(meta), chatReplyInstruction(this.ctx.settings?.(), meta)].filter(Boolean).join('\n\n');
   }
 
   /** The Customize chat's brief: only for that chat (`SessionMeta.custom`). */
@@ -778,9 +804,21 @@ export class ClaudeProvider implements Provider {
         return rt ? callKnowledge(rt, name, input, itemId) : Promise.resolve({ ok: false, text: 'No project session is attached.' });
       },
     } : undefined;
-    const own = this.widgets() || browser || device || delegates.length > 0 || !!profile || !!track || !!limits || !!knowledge;
+    // Devpilot's own tools with a card of their own: a proposed check, a proof (a chat's own agent only).
+    const callOwn = this.ctx.ownTool;
+    const ownTools = callOwn ? ownToolsFor(this.ctx.settings?.(), meta) : [];
+    const owned = callOwn && ownTools.length
+      ? {
+          tools: ownTools,
+          call: (name: OwnToolName, input: unknown, itemId?: string, signal?: AbortSignal) => {
+            const rt = owner.session?.runtime();
+            return rt ? callOwn(rt, name, input, itemId, signal) : Promise.resolve({ ok: false, text: 'No session is attached yet.' });
+          },
+        }
+      : undefined;
+    const own = this.widgets() || browser || device || delegates.length > 0 || !!profile || !!track || !!limits || !!knowledge || !!owned;
     const allowed = [...(this.widgets() ? [WIDGET_TOOL_ID] : []), ...(browser ? BROWSER_TOOL_IDS : []), ...(device ? DEVICE_TOOL_IDS : []), ...delegates.map(agentToolId), ...(profile ? [PROFILE_TOOL_ID] : []), ...(track ? [TRACK_TOOL_ID] : []), ...(limits ? [LIMITS_TOOL_ID] : [])];
-    allowed.push(...(knowledge?.names.map(knowledgeToolId) ?? []));
+    allowed.push(...(knowledge?.names.map(knowledgeToolId) ?? []), ...ownTools.map(ownToolId));
     const runAgent = this.ctx.runAgent;
     const delegate =
       delegates.length && runAgent
@@ -799,7 +837,9 @@ export class ClaudeProvider implements Provider {
       ...base,
       // The CLI's own word on when the session is idle or runs (session_state_changed): the SDK
       // swallows it unless the host asks for it, and it is what ends a turn that no result closes.
-      env: { ...base.env, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' },
+      env: this.gateway
+        ? claudeChatModelEnv({ ...base.env, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' }, this.gateway.launch('claude'), meta.model)
+        : { ...base.env, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' },
       // Appended to Claude Code's own prompt: CLAUDE.md, output styles and settings still apply.
       systemPrompt: appendix ? { type: 'preset', preset: 'claude_code', append: appendix } : base.systemPrompt,
       // Flag-tier settings for this process (what applyFlagSettings changes later on).
@@ -824,7 +864,7 @@ export class ClaudeProvider implements Provider {
       // Generative UI: an in-process server with the show_widget tool, allowed without asking.
       // The user's own MCP servers still load from their settings.
       ...(own
-        ? { mcpServers: { [WIDGET_SERVER]: widgetServer({ widgets: this.widgets(), session: browser ? () => owner.session?.runtime() : undefined, device: device ? () => owner.session?.runtime() : undefined, delegate, profile, track, limits, knowledge }) }, allowedTools: allowed }
+        ? { mcpServers: { [WIDGET_SERVER]: widgetServer({ widgets: this.widgets(), session: browser ? () => owner.session?.runtime() : undefined, device: device ? () => owner.session?.runtime() : undefined, delegate, profile, track, limits, knowledge, owned }) }, allowedTools: allowed }
         : {}),
       canUseTool: (name, toolInput, o) =>
         owner.session ? owner.session.canUseTool(name, toolInput, o) : Promise.resolve({ behavior: 'deny', message: 'No session is attached yet.' } as PermissionResult),
@@ -923,6 +963,11 @@ export class ClaudeProvider implements Provider {
   }
 
   caps(cwd = process.cwd()): Promise<Capabilities> {
+    if (this.gateway) return this.gateway.ready().then(() => this.cachedCapsFor(cwd));
+    return this.cachedCapsFor(cwd);
+  }
+
+  private cachedCapsFor(cwd: string): Promise<Capabilities> {
     const generation = this.signInGeneration;
     const hit = this.capsCache.get(cwd);
     if (hit && Date.now() - hit.at < 5 * 60_000) return Promise.resolve(hit.caps);
@@ -996,7 +1041,9 @@ export class ClaudeProvider implements Provider {
   private knownModels?: ModelInfo[];
 
   buildCaps(init: Obj | undefined, mcp: Obj[], skillNames?: string[]): Capabilities {
-    const models: ModelInfo[] = init?.models?.length
+    // A gateway account lists the gateway's models (what Claude Code itself lists are Anthropic's).
+    const fromGateway = this.gatewayModelList();
+    const models: ModelInfo[] = fromGateway ? fromGateway : init?.models?.length
       ? (init.models as Obj[]).map((m, i) => ({
           id: String(m.value),
           name: String(m.displayName ?? m.value),
@@ -1010,7 +1057,7 @@ export class ClaudeProvider implements Provider {
           ...(m.supportsFastMode ? { speeds: [CLAUDE_FAST] } : {}),
         }))
       : (this.knownModels ?? FALLBACK_MODELS);
-    if (init?.models?.length) this.knownModels = models;
+    if (init?.models?.length && !fromGateway) this.knownModels = models;
     const skills = new Set(skillNames ?? []);
     const commands: CommandInfo[] = ((init?.commands as Obj[] | undefined) ?? []).map((c) => ({
       name: String(c.name),
@@ -1034,7 +1081,7 @@ export class ClaudeProvider implements Provider {
         rewind: true,
         steer: true,
         compact: true,
-        fast: models.some((m) => m.supportsFast),
+        fast: !fromGateway && models.some((m) => m.supportsFast),
         // Claude in Chrome ships with the CLI (the extension is the user's part, shown as state).
         browser: !!init,
         // The built-in computer-use server exists only where the CLI offers it (macOS).
@@ -1045,6 +1092,16 @@ export class ClaudeProvider implements Provider {
       },
     };
     return init?.models?.length ? caps : markGuess(caps);
+  }
+
+  /** The gateway's models for the menu, or undefined for an account that is no gateway account. */
+  private gatewayModelList(): ModelInfo[] | undefined {
+    if (!this.gateway) return undefined;
+    try {
+      return gatewayModels(this.gateway.launch('claude').models);
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -1211,6 +1268,8 @@ export class ClaudeProvider implements Provider {
    */
   private probeRun?: Promise<RateLimit[]>;
   async limits(force: boolean | 'fresh' = false): Promise<RateLimit[]> {
+    // A gateway has no plan windows Devpilot can read: none, rather than another account's.
+    if (this.gateway) return [];
     if (this.probeRun) {
       if (force !== 'fresh') return this.probeRun;
       await this.probeRun;
@@ -3338,6 +3397,8 @@ class ClaudeSession implements ProviderSession {
     if (name === TRACK_TOOL_ID) return { behavior: 'allow', updatedInput: input };
     // usage_limits only reads the reading Sable holds.
     if (name === LIMITS_TOOL_ID) return { behavior: 'allow', updatedInput: input };
+    // A proposed check is written only when the person adds it; a proof only shows what Devpilot recorded.
+    if (ownToolById(name)) return { behavior: 'allow', updatedInput: input };
 
     if (name === 'AskUserQuestion') {
       const questions = describeTool(name, input).detail.questions ?? [];

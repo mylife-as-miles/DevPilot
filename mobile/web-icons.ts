@@ -1,45 +1,45 @@
 import { deflateSync } from 'node:zlib';
+import { markCoverage, markSvgBody, MARK_WEIGHT } from '../src/art/mark-shape';
 
 /**
- * The web client's icons, drawn in code from Sable's own mark at build time (mobile/vite.web.config.ts):
+ * The web client's icons, drawn in code from Devpilot's own mark at build time (mobile/vite.web.config.ts):
  * the favicon as SVG; the Home Screen icons as PNG (iPadOS takes no SVG for an apple-touch-icon), each a
- * plain raster of the same cells on the launch's ink. No picture is stored anywhere: the mark's path is
- * src/art/Logo.tsx's (mobile/src/ui/marks.tsx `MARK_PATH`), a 4 by 4 grid with two cells left out.
+ * raster of the same mark on the launch's ink. No picture is stored anywhere: the mark's paths are
+ * src/art/mark-shape.ts's, the robot's head of brand/README.md.
  */
 
-/** The mark's cells on its 4 by 4 grid: rows 0 and 1 whole, row 2 without its last cell, row 3 its first two and its last. */
-export const MARK: readonly (readonly [number, number])[] = [
-  [0, 0], [1, 0], [2, 0], [3, 0],
-  [0, 1], [1, 1], [2, 1], [3, 1],
-  [0, 2], [1, 2], [2, 2],
-  [0, 3], [1, 3], [3, 3],
-];
 const INK = [0x07, 0x07, 0x08];
 const IVORY = [0xf2, 0xf1, 0xee];
 
-/** The favicon: the mark in ivory on a rounded ink tile (a tab's light or dark bar shows it either way). */
+/** The favicon: the small mark in ivory on a rounded ink tile, placed as brand/devpilot-icon-small.svg places it. */
 export function faviconSvg(): string {
-  const cells = MARK.map(([c, r]) => `<rect x="${8 + c * 4}" y="${8 + r * 4}" width="4" height="4"/>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges"><rect width="32" height="32" rx="7" fill="#070708"/><g fill="#f2f1ee">${cells}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#070708"/><g transform="translate(2.56 2.88) scale(0.2688)">${markSvgBody(true, '#f2f1ee')}</g></svg>`;
 }
 
 /**
- * A square PNG of `size` pixels: the ink, and the mark centred at `share` of the side (whole pixels per
- * cell, so its edges are crisp). Full bleed: the system rounds a Home Screen icon's corners itself.
+ * Where the mark's 100-unit box stands in a `size` px icon: `share` of the side, centred across and a
+ * hair low (the antennae weigh less than the chin), as the brand icon puts it. Full bleed: the system
+ * rounds a Home Screen icon's corners itself, and the mark keeps inside a maskable icon's safe circle.
  */
-export function iconPng(size: number, share = 0.44): Buffer {
-  const cell = Math.max(1, Math.round((size * share) / 4));
-  const at = Math.round((size - cell * 4) / 2);
-  const filled = new Set(MARK.map(([c, r]) => r * 4 + c));
+export function iconBox(size: number, share = 0.62) {
+  const scale = (size * share) / 100;
+  return { scale, x: (size - size * share) / 2, y: (size - size * share) / 2 + size * 0.01 };
+}
+
+/** A square PNG of `size` pixels: the ink, and the mark on it, each pixel ivory by how much of it the mark covers. */
+export function iconPng(size: number, share = 0.62): Buffer {
+  const { scale, x: bx, y: by } = iconBox(size, share);
+  const unit = 1 / scale;
   const row = 1 + size * 3;
   const raw = Buffer.alloc(row * size);
   for (let y = 0; y < size; y++) {
     raw[y * row] = 0; // no filter
+    const v = (y - by) * unit;
     for (let x = 0; x < size; x++) {
-      const cx = Math.floor((x - at) / cell), cy = Math.floor((y - at) / cell);
-      const on = x >= at && y >= at && cx < 4 && cy < 4 && filled.has(cy * 4 + cx);
-      const rgb = on ? IVORY : INK;
-      raw.set(rgb, y * row + 1 + x * 3);
+      const u = (x - bx) * unit;
+      const a = u + unit < 0 || v + unit < 0 || u > 100 || v > 100 ? 0 : markCoverage(u, v, unit, MARK_WEIGHT, 4);
+      const at = y * row + 1 + x * 3;
+      for (let i = 0; i < 3; i++) raw[at + i] = Math.round(INK[i] + (IVORY[i] - INK[i]) * a);
     }
   }
   const header = Buffer.alloc(13);

@@ -142,6 +142,11 @@ Review comments on diffs: comment on lines in the Changes tab or an edit step, t
 
 ![Two review comments on a diff, and the review bar above the composer](docs/review.png)
 
+- Gateway accounts (Settings › Gateways): run Claude Code or Codex through an endpoint you run or use (CLIProxyAPI with API keys, LiteLLM, OpenRouter, Ollama, LM Studio, or any server that speaks Anthropic Messages, OpenAI Responses or Chat Completions). Devpilot reads the gateway's models and what they can do, keeps its keys in the operating system's credential store, balances several keys (a chat keeps its key, so the provider's prompt cache is kept) or a group of gateways, and works on this computer, your network or your tailnet. Each gateway says who pays for it; Subscription Only keeps anything automatic off a separately billed source, and a chat on a gateway never moves to another source by itself. Sign in with ChatGPT adds a ChatGPT plan through OpenAI's programme for open-source, locally run apps, and Codex runs on it. Your agents' own sign-ins are unchanged. See [docs/gateways.md](docs/gateways.md).
+- Checks and proof (Settings › Checks): a project's own rules, kept in `.devpilot/checks.json`. After each turn Devpilot looks at the lines the agent added; what breaks a rule, or a command that fails, goes back to the agent with the exact places, two rounds at most in a row. "Make it a check" on your own message turns a correction into a rule, which you add or leave on a card. A command from a repository runs only once you allowed it on this computer. Agents can show proof of a change instead of asking you to read the diff: a picture or a recording of the Browser tab, or a command's real result, each recorded by Devpilot itself. See [docs/checks.md](docs/checks.md).
+- Task briefs: `/brief <task>` has the chat's agent write down what a task takes: the files to start with, the steps, the result and one command that proves it. Start it in a new chat from the card, and the work begins with that page instead of everything the old chat has read; the command runs after each turn until it passes. Where a project's memory is on, Devpilot adds what it holds about the task. See [docs/briefs.md](docs/briefs.md).
+- Looking back: `/recall <topic>` has the chat's agent read this project's earlier chats and tell you what was decided, tried and left open, with the chats it was told from one click away. `/learn` has it find what you keep correcting and propose a check or a skill for it; nothing is written until you add it. See [docs/recall.md](docs/recall.md).
+- Agents that think before they decide: whenever one plans or chooses between ways, Devpilot asks it to look at the question from first principles, by inversion, for second-order effects, across industries, counterfactually, radically and as a system. It happens by itself, in the agent's own thinking; the reply says what it chose and why.
 - Claude Code (through the Claude Agent SDK), Codex (through `codex app-server`) and, where it is installed, OpenCode (through `opencode acp`, on its free models or the providers you signed it in to) in one timeline: messages, thinking, commands, file edits with diffs, searches, sub-agents and workflows, MCP tools, plans and todos.
 - A navigator for long conversations along the right edge: your messages gathered into runs, and an index of every one of them (rest on the rail or Ctrl+G, type to filter). Alt+Up/Down steps through them.
 - A message sent while the agent works is answered first, in a sentence or two, before it goes on (Claude Code and Codex).
@@ -229,7 +234,9 @@ In a dev build the scripted Demo agent is available, so you can work on the inte
 
 The phone app lives in `mobile/` (Capacitor and React). `npm install` and `npm run apk` there build a debug APK (needs the Android SDK and a JDK 21); `npm run dev` serves it in a browser for quick work.
 
-Architecture, conventions and design rules are in [CLAUDE.md](CLAUDE.md).
+The repository is a pnpm workspace. The desktop app is the root package; the website for the released app lives in [`apps/landing`](apps/landing) (`pnpm landing:dev`, http://localhost:5190) and its motion engine, a port of [cines-engine](https://github.com/mylife-as-miles/cines-engine)'s film engine, in [`packages/cines`](packages/cines). `.github/workflows/landing.yml` publishes the site to GitHub Pages from `main`.
+
+[CLAUDE.md](CLAUDE.md) is the index to the architecture notes, conventions and design rules in [`docs/agents`](docs/agents).
 
 ## How it is built
 
@@ -274,7 +281,7 @@ Every agent is normalised into one timeline model (`TimelineItem`: user, text, t
 
 ## Notes for agents working on this repo
 
-Read [CLAUDE.md](CLAUDE.md) first: the architecture notes, the working rules and the design language (monochrome surfaces, no new colours, no emoji, sentence case, no decoration on controls). The rules that matter most:
+Read [CLAUDE.md](CLAUDE.md) first: it says which file of [`docs/agents`](docs/agents) holds the notes for your task, the working rules and the design language (monochrome surfaces, no new colours, no emoji, sentence case, no decoration on controls). The rules that matter most:
 
 - **One dev server.** One is usually already running on `http://localhost:5173` (or 5174): reuse it. `pnpm dev` uses the real profile in `~/.sable`; for tests and screenshots use `node scripts/dev-test.mjs`, which uses a throwaway folder.
 - **The Demo agent, not real turns.** Real Claude Code, Codex or OpenCode turns spend the owner's quota, and so do the smoke scripts in `scripts/`: run them only with an explicit go-ahead.

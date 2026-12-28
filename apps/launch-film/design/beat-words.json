@@ -1,0 +1,12 @@
+{
+  "about": "Where each word of the open and the title lands (10 Dec, stomp typography): on the 120 BPM grid's eighth notes, so every word is a stomp, a clap or a snap of the score. The keys are the old narration's line ids (the open and the title read them through spoken() in src/kit/story-plan.ts); start is the line's first word, end where the line's moment ends.",
+  "open-1": { "start": 0.5, "end": 2.5, "words": [0.5, 0.75, 1.0, 1.25, 1.5, 2.0] },
+  "open-2": { "start": 3.0, "end": 4.9, "words": [3.0, 3.25, 3.5, 3.75, 4.0, 4.5] },
+  "open-3a": { "start": 5.0, "end": 5.75, "words": [5.0, 5.25] },
+  "open-3b": { "start": 6.25, "end": 7.25, "words": [6.25, 6.5, 6.75, 7.0] },
+  "open-3c": { "start": 7.75, "end": 9.5, "words": [7.75, 8.0, 8.25, 8.5] },
+  "open-4": { "start": 10.0, "end": 10.75, "words": [10.0] },
+  "open-5": { "start": 11.0, "end": 13.0, "words": [11.0, 11.25, 11.5, 12.0] },
+  "title-1": { "start": 16.0, "end": 16.5, "words": [16.0] },
+  "title-2": { "start": 18.0, "end": 20.5, "words": [18.0, 18.25, 18.5, 19.0, 19.25, 19.5, 20.0] }
+}

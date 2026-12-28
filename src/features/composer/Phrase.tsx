@@ -229,6 +229,8 @@ const Phrase = forwardRef<PhraseHandle, Props & { late: boolean }>(function Phra
 
   const others = useOtherAgentModels(choice, open);
   const speeds = choice.speeds;
+  // A ChatGPT plan (Settings › Gateways) says so where the model is picked, with the page that shows its usage: OpenAI's rule for apps on it.
+  const usageAt = useStore((s) => s.providers[choice.provider]?.accounts?.find((a) => a.id === choice.accountId)?.auth.usageAt);
   // The other agents with models to offer, in the order they come.
   const otherAgents = useMemo(() => others.map((o) => o.provider).filter((p, i, all) => all.indexOf(p) === i), [others]);
   // The effort scale stands for the model in use only when it has more than one level.
@@ -239,6 +241,7 @@ const Phrase = forwardRef<PhraseHandle, Props & { late: boolean }>(function Phra
     list: listRows(choice.models.length, otherAgents.map((p) => others.filter((o) => o.provider === p).length)),
     scale: true,
     speeds: speeds.length > 0,
+    plan: !!usageAt,
   });
   const wasOpen = useRef(false);
   // The panel hangs from the phrase's right end (Radix `align="end"`), which holds whatever the
@@ -669,10 +672,20 @@ const Phrase = forwardRef<PhraseHandle, Props & { late: boolean }>(function Phra
 
   // Nearest the phrase what is set for the model: its effort, then the speeds; beyond a hairline
   // the models. The slider's row never goes, so no pick moves a row under the pointer.
+  const planView = usageAt && (
+    <RM.Item asChild>
+      <a className="menu-item mx-plan" href={usageAt} target="_blank" rel="noreferrer" aria-label="Using ChatGPT plan, manage usage">
+        <span className="grow truncate">Using ChatGPT plan</span>
+        <span className="mx-plan-go">Manage usage</span>
+      </a>
+    </RM.Item>
+  );
   const settings = (
     <div className="mx-set">
+      {place.side === 'top' && planView}
       {place.side === 'top' ? speedsView : scaleView}
       {place.side === 'top' ? scaleView : speedsView}
+      {place.side !== 'top' && planView}
     </div>
   );
 

@@ -8,7 +8,7 @@ import { hasWork } from '@shared/work-label';
  * until it is resumed, works again by any other way, or is removed.
  */
 
-type Chat = Pick<SessionMeta, 'id' | 'status' | 'background' | 'commands' | 'serving' | 'until' | 'tracked' | 'trackedTitle'>;
+type Chat = Pick<SessionMeta, 'id' | 'status' | 'background' | 'commands' | 'serving' | 'until' | 'checking' | 'tracked' | 'trackedTitle'>;
 
 /** A chat stopped by "Stop all chats": when, and whether it has come to rest since (only then is Resume offered). */
 export interface StoppedMark {

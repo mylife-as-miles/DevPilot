@@ -4,20 +4,20 @@ import type { ModelInfo, ProviderId, SessionMeta } from '@shared/protocol';
 import { brigadeReady, type BrigadeAction } from '@shared/brigade';
 import { PROVIDER_NAME } from '@/art/Logo';
 import { Icon } from '@/icons';
-import { bridge } from '@/lib/bridge';
 import { baseName } from '@/lib/format';
+import { modelNameById } from '@/lib/models';
 import { openSession } from '@/state/actions';
-import { useStore } from '@/state/store';
+import { capsKey, useStore } from '@/state/store';
 import { Modal, Tip } from '@/ui';
 import { lastResponse } from '@/features/timeline/turns';
 import { focusComposer } from '@/state/hooks';
+import { startWorker, workerAction, workerModels, working } from './calls';
 import { brigadePlan, proposedUnits, type Proposal } from './plan';
 import { RemoteBrigade } from './RemoteBrigade';
 import './brigade.css';
 
 const message = (err: unknown) => err instanceof Error ? err.message : String(err);
 const reviewerFor = (provider: ProviderId) => ({ claude: 'Codex', codex: 'Claude', demo: 'Demo', opencode: '' })[provider];
-const running = (m: SessionMeta) => ['awaiting', 'running', 'starting'].includes(m.status);
 
 export function Brigade({ sessionId, goal, onChange }: {
   sessionId: string; goal?: string; onChange: (goal?: string) => void;
@@ -79,7 +79,7 @@ function Plan({ goal, coordinator, close, choose }: {
   const [objective, setObjective] = useState(goal);
   const [error, setError] = useState('');
   const data = useStore(s => s.data[coordinator.id]);
-  const proposals = proposedUnits(data && !running(coordinator) ? lastResponse(data.items, data.roots, false) : null);
+  const proposals = proposedUnits(data && !working(coordinator) ? lastResponse(data.items, data.roots, false) : null);
   const draft = () => {
     const store = useStore.getState();
     const existing = store.drafts[coordinator.id];
@@ -123,9 +123,8 @@ function Launch({ coordinator, started, proposal }: { coordinator: SessionMeta; 
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let current = true;
-    void bridge.call('provider.caps', { provider, cwd: coordinator.cwd }).then(caps => {
+    void workerModels(provider, coordinator.cwd).then(options => {
       if (!current) return;
-      const options = caps.models.filter(m => m.picker !== false);
       setModels(options);
       const selected = provider === coordinator.provider && options.find(m => m.id === coordinator.model);
       setModel((selected || options.find(m => m.isDefault) || options[0])?.id ?? '');
@@ -137,9 +136,7 @@ function Launch({ coordinator, started, proposal }: { coordinator: SessionMeta; 
     setBusy(true);
     setError('');
     try {
-      await bridge.call('brigade.start', { coordinatorId: coordinator.id, unit: {
-        name, task, paths: paths.split(',').map(p => p.trim()).filter(Boolean), provider, model, autoReview,
-      } });
+      await startWorker(coordinator.id, { name, task, paths: paths.split(',').map(p => p.trim()).filter(Boolean), provider, model, autoReview });
       started();
     } catch (err) { setError(message(err)); }
     finally { setBusy(false); }
@@ -186,30 +183,30 @@ function Worker({ worker: m, enter, queue }: { worker: SessionMeta; enter: (id: 
   const [confirm, setConfirm] = useState<'review' | 'land'>();
   const [busy, setBusy] = useState(false);
   const task = m.brigade!;
+  const models = useStore(s => (s.data[m.id]?.caps ?? s.providerCaps[capsKey(m.provider, null, m.accountId)])?.models);
   const reviewer = reviewerFor(task.provider);
   const position = queue.indexOf(m);
   const verifying = task.check?.state === 'running' || task.review?.state === 'running';
   const status = task.outcome || (position >= 0 ? 'Queue #' + (position + 1) : verifying ? 'Verifying' :
-    m.status === 'awaiting' ? 'Needs input' : m.status !== 'idle' ? m.status :
+    m.status === 'awaiting' ? 'Needs input' : m.status !== 'idle' ? m.status : m.checking ? 'Project checks' :
     task.review?.state === 'failed' || task.check?.state === 'failed' ? 'Needs attention' : brigadeReady(task) ? 'Verified' : 'Idle');
   const act = async (action: BrigadeAction) => {
     setError('');
     setConfirm(undefined);
     setBusy(true);
     try {
-      const r = await bridge.call('brigade.action', { action, sessionId: m.id, ...(action === 'check' && { command }) });
-      if (!r.ok) setError(r.error ?? 'Could not complete this action.');
+      setError(await workerAction(m.id, action, command) ?? '');
     } catch (err) { setError(message(err)); }
     finally { setBusy(false); }
   };
   return <section className="bg-worker" aria-label={task.name}>
     <div className="bg-row">
       <strong>{task.name}</strong>
-      <span className="bg-status" data-active={running(m) || verifying || undefined}>{status}</span>
+      <span className="bg-status" data-active={working(m) || verifying || undefined}>{status[0].toUpperCase() + status.slice(1)}</span>
       <button className="btn btn-sm bg-end" onClick={() => enter(m.id)}>{m.status === 'awaiting' ? 'Respond in chat' : 'Open chat'}</button>
     </div>
     <div className="bg-row bg-muted">
-      <span>{PROVIDER_NAME[m.provider]} · {m.model}</span>
+      <span>{[PROVIDER_NAME[m.provider], modelNameById(m.model, models)].filter(Boolean).join(' · ')}</span>
       {m.lane && <span><Icon name="branch" size={14} /> {m.lane.branch}</span>}
       {m.provider !== 'demo' && m.usage.costUsd !== undefined && <span>${m.usage.costUsd.toFixed(2)}</span>}
     </div>
@@ -217,9 +214,9 @@ function Worker({ worker: m, enter, queue }: { worker: SessionMeta; enter: (id: 
     {task.autoReview && <span className="bg-muted">First-turn review requested · {reviewer}</span>}
     {task.check && <div className="bg-muted">Check · {task.check.detail}</div>}
     {task.review && <div className="bg-muted">{reviewer} review · {task.review.detail}</div>}
-    {m.lane && !task.outcome && !running(m) && (verifying
+    {m.lane && !task.outcome && (verifying
       ? <div><button className="btn btn-sm" onClick={() => void act('cancel')}>Stop verification</button></div>
-      : position >= 0 ? <div className="bg-row">
+      : working(m) ? null : position >= 0 ? <div className="bg-row">
         <button className="btn btn-sm" disabled={busy} onClick={() => void act('withdraw')}>Withdraw</button>
         {position === 0 ? <button className="btn btn-sm" disabled={busy} onClick={() => setConfirm('land')}>Land locally</button>
           : <button className="btn btn-sm" onClick={() => enter(queue[0].id)}>First in queue · {queue[0].brigade?.name}</button>}
@@ -230,7 +227,7 @@ function Worker({ worker: m, enter, queue }: { worker: SessionMeta; enter: (id: 
         {reviewer && <button className="btn btn-sm" disabled={busy} onClick={() => setConfirm('review')}>Review</button>}
         <button className="btn btn-sm" disabled={busy || !brigadeReady(task)} onClick={() => void act('queue')}>Queue</button>
       </div>)}
-    {confirm && !running(m) && <div className="bg-row bg-muted">
+    {confirm && !working(m) && <div className="bg-row bg-muted">
       {confirm === 'land' ? 'Apply verified changes to the current local branch?' :
         reviewer === 'Demo' ? 'Run a simulated review?' : 'Send this lane to ' + reviewer + ' for one read-only review? Usage charges may apply.'}
       <button className="btn btn-sm" onClick={() => setConfirm(undefined)}>Cancel</button>

@@ -94,7 +94,12 @@ import { limitsText, type LimitsToolAccount } from './providers/limits-tool';
 import { profileOf } from './services/profile';
 import { anyPageHeld, registerSignIns } from './services/sign-ins';
 import { CUSTOM_AGENT_ONLY, customAgent, customOf } from './services/custom';
-import { parseUntil, runCheck, UntilLoops } from './core/until';
+import { gatewaysOf } from './services/gateway';
+import { CheckLoop } from './core/check-loop';
+import { projectChecksOf } from './services/project-checks';
+import { ownToolsFor, type OwnToolName } from './providers/own-tools';
+import { hasOwnTool } from '../shared/own-tools';
+import { parseUntil, runCheck, UNTIL_ROUNDS, UNTIL_USAGE, UntilLoops, type MessageAt } from './core/until';
 import { ChatTitles, type TitleModel, type TitleOwner, type TitlePrompt } from './core/titles';
 import { Lanes, LaneUnavailable, worktreesRoot } from './core/lanes';
 import { backgroundAgentName, isAllModelsWeekly } from './core/limit-policy';
@@ -311,6 +316,7 @@ const blockedAt = (rt: SessionRuntime) => (typeof rt.meta.lossWake?.blocked === 
 const lossBlocked = (rt: SessionRuntime, now = Date.now()) => now - blockedAt(rt) < LOSS_WAKE_WINDOW_MS;
 const lossBlockLifts = (rt: SessionRuntime, now = Date.now()) => Math.max(1, blockedAt(rt) + LOSS_WAKE_WINDOW_MS - now);
 /** When the person last wrote to the chat (a message of their own that went out), 0 when never. */
+type OwnToolHandler = (rt: SessionRuntime, input: unknown, itemId: string | undefined, signal?: AbortSignal) => Promise<{ ok: boolean; text: string }>;
 const lastPersonalAt = (rt: SessionRuntime) => rt.items.findLast((i): i is UserItem => i.type === 'user' && !i.parentId && i.state !== 'queued' && !i.until && !syntheticOf(i))?.ts ?? 0;
 /** Two crash blocks in a row since the person's last message: lost-work wakes stop until they write (reports still wake). */
 const lossGivenUp = (rt: SessionRuntime) => (rt.meta.lossWake?.crashes ?? 0) >= 2 && lastPersonalAt(rt) <= blockedAt(rt);
@@ -389,6 +395,8 @@ export class App {
   /** Returns due at the same moment go this far apart (`RETURN_AT_START_MS.gap`; tests shorten it). */
   private returnGapMs = RETURN_AT_START_MS.gap;
   private queuedWhileMoving = new Set<string>();
+  /** The person's Stop came during a move and what they queued goes on after it (`drainAfterStop`), by that Stop's count. */
+  private stoppedWhileMoving = new WeakMap<SessionRuntime, number>();
   /**
    * A summary of the conversation so far, sent ahead of the next message after a session moved to
    * an account that could not take the conversation itself (by session id).
@@ -445,23 +453,81 @@ export class App {
   private capChecks = new Map<string, Promise<void>>();
   /** Sessions told once that no account is under its cap, as `${sessionId}:${accountId}:${kind}:${resetsAt}`. */
   private capWarned = new Set<string>();
+  /** Why the chat's account may not go on by itself: at the cap the person set for it. */
+  private async cappedWhy(rt: SessionRuntime): Promise<string | undefined> {
+    const accountId = rt.meta.accountId ?? DEFAULT_ACCOUNT;
+    const cap = this.capOf(rt.meta.provider, accountId);
+    if (!cap) return undefined;
+    const reached = capReached((await this.knownLimits(rt.meta.provider)).get(accountId)?.limits, cap, this.chatModel(rt));
+    return reached ? capReason(this.accountLabel(rt.meta.provider, accountId), reached) : undefined;
+  }
   /** `/until` loops (until green): the check Sable runs after each turn, and the failures it sends back. */
   private until = new UntilLoops({
     busy: (rt) => rt.turnActive || this.opening.has(rt.id) || this.delivering.has(rt.id),
     settle: (rt) => this.checkCap(rt),
     weekly: async (rt) => (await this.knownLimits(rt.meta.provider)).get(rt.meta.accountId ?? DEFAULT_ACCOUNT)?.limits?.find(isAllModelsWeekly),
-    capped: async (rt) => {
-      const accountId = rt.meta.accountId ?? DEFAULT_ACCOUNT;
-      const cap = this.capOf(rt.meta.provider, accountId);
-      if (!cap) return undefined;
-      const reached = capReached((await this.knownLimits(rt.meta.provider)).get(accountId)?.limits, cap, this.chatModel(rt));
-      return reached ? capReason(this.accountLabel(rt.meta.provider, accountId), reached) : undefined;
-    },
+    capped: (rt) => this.cappedWhy(rt),
     accountLabel: (rt) => this.accountLabel(rt.meta.provider, rt.meta.accountId ?? DEFAULT_ACCOUNT),
     send: async (rt, text, mark) => { await this.deliver(rt, text, undefined, { until: mark }); },
     run: runCheck,
+    ended: (rt, end, check) => { for (const l of this.untilEnds) l(rt, end === 'passed', check); },
     log: (...args) => this.log(...args),
   });
+  private untilEnds: ((rt: SessionRuntime, passed: boolean, check: string) => void)[] = [];
+  onUntilEnd(l: (rt: SessionRuntime, passed: boolean, check: string) => void) {
+    this.untilEnds.push(l);
+  }
+  /** `/until` with exactly this command, for the message `message` finds (a brief's check, `services/briefs.ts`). */
+  armUntil(rt: SessionRuntime, check: string, message: () => MessageAt) {
+    this.until.arm(rt, { check, rounds: UNTIL_ROUNDS, usage: UNTIL_USAGE }, message);
+  }
+  /** The send a loop was armed for is over, however it went. */
+  untilSent(rt: SessionRuntime) {
+    this.until.messageMoved(rt);
+  }
+  /** Where a message sent with this `submitId` is: its queue row and its item both carry it as their id. */
+  messageAt(rt: SessionRuntime, submitId: string): MessageAt {
+    const item = rt.get(submitId);
+    if (item?.type === 'user' && item.state !== 'queued') return 'sent';
+    return item || rt.queue.some((q) => q.id === submitId) ? 'waiting' : 'gone';
+  }
+  /** The project's own checks (`.devpilot/checks.json`), run over what each turn changed (server/core/check-loop.ts). */
+  private checkLoop = new CheckLoop({
+    enabled: (rt) => !rt.meta.custom && !rt.meta.options?.readOnly && !rt.id.startsWith('sub-'),
+    checksOn: () => this.store.state.settings.projectChecks !== false,
+    proofAlways: (rt) => !!this.store.state.settings.proofAlways && rt.meta.provider !== 'opencode' && ownToolsFor(this.store.state.settings, rt.meta).some((t) => t.name === 'show_proof') && hasOwnTool(rt.meta, 'show_proof'),
+    busy: (rt) => this.disposed || this.sessions.get(rt.id) !== rt || rt.turnActive || !!this.nextAutomaticMessage(rt) || this.opening.has(rt.id) || this.delivering.has(rt.id) || this.dispatching.has(rt.id) || this.sending.has(rt.id) || this.moving.has(rt.id) || this.switching.has(rt.id),
+    settle: (rt) => this.checkCap(rt),
+    capped: (rt) => this.cappedWhy(rt),
+    checks: () => projectChecksOf(this),
+    whole: (rt, item) => this.store.wholeItem(rt.id, item) as ToolItem,
+    run: runCheck,
+    // A round is Devpilot's own message: once the person stopped, or rewound what it is about, it neither goes nor waits.
+    send: async (rt, text, mark, wanted) => {
+      const stops = this.stopsOf(rt);
+      await this.deliver(rt, text, undefined, { until: mark }, { allowed: () => this.stopsOf(rt) === stops && wanted(), refusal: () => 'What the checks found was not sent: the chat went on without it' });
+    },
+    next: (rt) => {
+      if (this.disposed || this.sessions.get(rt.id) !== rt || rt.turnActive) return;
+      if (rt.queue.length) return this.sendNextQueued(rt);
+      this.until.turnEnded(rt);
+      if (!rt.meta.until) this.afterRest(rt);
+    },
+    // As after a stopped turn (`afterTurn`): an until loop waits, only what the person queued goes on.
+    stopped: (rt) => {
+      if (this.disposed || this.sessions.get(rt.id) !== rt || rt.turnActive) return;
+      this.until.turnHeld(rt);
+      this.brigade.turnEnded(rt, true);
+      if (this.personStops.get(rt) === this.stopsOf(rt)) this.drainAfterStop(rt);
+      this.dueSoon(rt);
+    },
+    log: (...args) => this.log(...args),
+  });
+  /** What runs a call of each of Devpilot's own tools (`providers/own-tools.ts`); the services register theirs. */
+  private ownToolHandlers = new Map<OwnToolName, OwnToolHandler>();
+  handleOwnTool(name: OwnToolName, run: OwnToolHandler) {
+    this.ownToolHandlers.set(name, run);
+  }
   /** Loops that were armed when Sable closed: their sessions say so when next opened. */
   private untilLost = new Map<string, NonNullable<SessionMeta['until']>>();
   /** Spare: chats that start by themselves on quota that would expire, or at a limit's reset (server/core/spare.ts). */
@@ -728,6 +794,7 @@ export class App {
       meta.servingSince = undefined;
       meta.servingAddress = undefined;
       meta.moving = undefined;
+      meta.checking = undefined;
       // An until loop does not outlive Sable: the session says so when it is opened.
       if (meta.until) this.untilLost.set(meta.id, meta.until), (meta.until = undefined);
       // A chat titled from a message the agent's harness wrote (`<task-notification>`): its plain words.
@@ -875,6 +942,11 @@ export class App {
         row.submitPrint = published.submitPrint = messagePrint(row.text, row.attachments);
       }
     }
+    // A brief taken back out of the queue takes its check with it.
+    if (event.type === 'queue.updated') {
+      const rt = this.sessions.get(event.sessionId);
+      if (rt) this.until.messageMoved(rt);
+    }
     // A rewind can move a disk-backed step into the recent turns. A late patch/delta can
     // restart one. Restore that item in place before subscribers or the provider use it again.
     if (event.type === 'timeline.reset') {
@@ -1010,7 +1082,7 @@ export class App {
     let inst = this.instances.get(key);
     if (inst) return inst;
     if (!this.findAccount(id, accountId)) throw new Error('This account was removed. Pick another account for this agent.');
-    inst = make(this.contextFor(accountId, this.accountDir(id, accountId)));
+    inst = make(this.contextFor(accountId, this.accountDir(id, accountId), this.findAccount(id, accountId)?.gatewayId));
     this.instances.set(key, inst);
     return inst;
   }
@@ -1077,6 +1149,13 @@ export class App {
   }
 
   private delegateProvider(id: ProviderId, account?: string) {
+    // Subscription Only: a delegated task is started by the agent, not the person, so it never runs on
+    // a gateway account billed per use or not stated.
+    if (!this.automaticAllowed(id, account)) {
+      const label = this.accountLabel(id, account ?? DEFAULT_ACCOUNT);
+      const agent = this.providers.get(id)?.name ?? id;
+      throw new Error(`Subscription Only is on, and ${agent}'s account for delegated tasks, ${label}, runs on a gateway that is billed per use or not stated. The person can pick another account for new ${agent} chats, or turn Subscription Only off in Settings › Gateways.`);
+    }
     // A delegated task uses the account as a chat does: an account worked only through sub-agents
     // (Codex helpers of a Claude chat) counted as untouched, and its limits were never read again.
     this.accountUse.set(accountKey(id, account ?? DEFAULT_ACCOUNT), Date.now());
@@ -1084,14 +1163,17 @@ export class App {
     return provider.forDelegate?.() ?? provider;
   }
 
-  private contextFor(accountId: string, dir?: string): ProviderContext {
+  private contextFor(accountId: string, dir?: string, gatewayId?: string): ProviderContext {
     return {
       log: this.log,
       emit: (e) => this.fromProvider(accountId, e),
       journal: this.journal,
       closing: () => this.disposed || !!this.updates?.installing,
       dormant: provider => this.dormant(provider, accountId),
-      account: accountId === DEFAULT_ACCOUNT ? undefined : { id: accountId, dir },
+      // A gateway account's agent runs through its gateway (`services/gateway/`); every other account is unchanged.
+      account: accountId === DEFAULT_ACCOUNT ? undefined : { id: accountId, dir, ...(gatewayId ? { gateway: gatewaysOf(this).link(gatewayId) } : {}) },
+      gateways: () => gatewaysOf(this).forOpenCode(),
+      dataDir: () => this.store.dir,
       settings: () => this.store.state.settings,
       otherAgents: () => this.otherAgents(),
       profile: () => profileOf(this),
@@ -1112,6 +1194,17 @@ export class App {
         const rt = this.sessions.get(session.id);
         if (this.disposed || !rt || rt.meta !== session.meta) return Promise.resolve({ ok: false, text: 'No session is attached yet.' });
         return this.usageLimitsText(rt);
+      },
+      ownTool: async (session, name, input, itemId, signal) => {
+        const rt = this.sessions.get(session.id);
+        const run = this.ownToolHandlers.get(name);
+        if (this.disposed || !rt || rt.meta !== session.meta || !run) return { ok: false, text: 'No session is attached yet.' };
+        try {
+          return await run(rt, input, itemId, signal);
+        } catch (err) {
+          this.log(`${name}:`, (err as Error).message);
+          return { ok: false, text: `Devpilot could not do this: ${(err as Error).message}` };
+        }
       },
       runAgent: (session, call, itemId, signal) => {
         const rt = this.sessions.get(session.id);
@@ -1149,6 +1242,8 @@ export class App {
    * one leaves the chat its title.
    */
   private titleModel(owner: TitleOwner): TitleModel | undefined {
+    // Subscription Only: a title is a request nobody asked for, never on a gateway billed per use or not stated.
+    if (!this.automaticAllowed(owner.provider, owner.accountId)) return undefined;
     try {
       const p = this.provider(owner.provider, owner.accountId);
       return p.quickTitle ? (prompt: TitlePrompt, signal: AbortSignal, holds?: () => boolean) => p.quickTitle!(prompt, signal, holds) : undefined;
@@ -1243,6 +1338,51 @@ export class App {
 
   private findAccount(provider: ProviderId, accountId: string): StoredAccount | undefined {
     return this.accountList(provider).find((a) => a.id === accountId);
+  }
+
+  /** What an account row says of its gateway (a removed one keeps the id, named as such). */
+  private gatewayBrief(gatewayId: string): NonNullable<AccountInfo['gateway']> {
+    const gw = gatewaysOf(this).get(gatewayId);
+    return { id: gatewayId, name: gw?.name ?? 'Removed gateway', billing: gw?.billing ?? 'unknown', ...(gw?.source.kind === 'chatgpt' ? { kind: 'chatgpt' as const } : {}) };
+  }
+
+  /** The accounts that run through a gateway. */
+  gatewayAccounts(gatewayId: string): StoredAccount[] {
+    return this.store.state.accounts.filter((a) => a.gatewayId === gatewayId);
+  }
+
+  /** The gateway an account runs through, when it is a gateway account. */
+  private accountGateway(provider: ProviderId, accountId: string | undefined) {
+    const id = accountId && accountId !== DEFAULT_ACCOUNT ? this.findAccount(provider, accountId)?.gatewayId : undefined;
+    return id ? gatewaysOf(this).get(id) : undefined;
+  }
+
+  /**
+   * A gateway was edited or read again: the accounts on it list its models and say its state from now
+   * on (a chat's running process keeps what it started with until its next start).
+   */
+  gatewayChanged(gatewayId: string) {
+    const providers = new Set(this.gatewayAccounts(gatewayId).map((a) => a.provider));
+    for (const a of this.gatewayAccounts(gatewayId)) {
+      const inst = this.instances.get(accountKey(a.provider, a.id));
+      inst?.gatewayChanged?.();
+    }
+    for (const p of providers) void this.emitProvider(p).catch(() => {});
+  }
+
+  /**
+   * Subscription Only (`AppSettings.subscriptionOnly`): may automatic work (a delegated task, a chat
+   * title) run on this account? Every account but a gateway account billed per use or not stated.
+   */
+  automaticAllowed(provider: ProviderId, accountId: string | undefined): boolean {
+    const gw = this.accountGateway(provider, accountId);
+    return !gw || gatewaysOf(this).automaticAllowed(gw.id);
+  }
+
+  /** Credits or extra usage may be spent at a limit on this account: its own choice, never in Subscription Only. */
+  private creditsAllowed(provider: ProviderId, accountId: string): boolean {
+    const settings = this.store.state.settings;
+    return !settings.subscriptionOnly && !!settings.creditsAtLimit?.[creditsKey(provider, accountId)];
   }
 
   /** The provider's accounts in the order the person set (`settings.accountOrder`), else the built-in default first. */
@@ -1492,7 +1632,8 @@ export class App {
         dir: own ? undefined : this.accountDir(provider, a.id),
         problem: own ? undefined : info?.problem,
         ...(a.dir ? { external: true } : {}),
-        ...resetCommandOf(this.provider(provider, a.id)),
+        ...(a.gatewayId ? { gateway: this.gatewayBrief(a.gatewayId) } : {}),
+        ...(a.gatewayId ? {} : resetCommandOf(this.provider(provider, a.id))),
       }),
     );
     const limitReset = limitResetVia(this.consoles, this.provider(provider));
@@ -1985,6 +2126,8 @@ export class App {
       if (this.fillEffort(rt) && rt.handle) void this.applyEffort(rt, rt.handle);
     };
     rt.canBeginTurn = () => !this.disposed && !this.updates?.installing;
+    // Only when nothing else follows the turn: a queued message goes first.
+    rt.owesCheck = () => !this.disposed && !this.compacting.has(rt.id) && !this.nextAutomaticMessage(rt) && this.checkLoop.owes(rt);
     rt.onTurnEnd = (r, error, opts) => {
       if (!this.compacting.has(r.id)) {
         this.intelligence.end(r, error);
@@ -2052,6 +2195,7 @@ export class App {
       this.intelligence.begin(r);
       this.intelligence.handover.begin(r);
       this.until.turnStarted(r);
+      this.checkLoop.turnStarted(r);
       this.spare.turnStarted(r);
     };
     return rt;
@@ -3797,7 +3941,10 @@ export class App {
     const limit = { ...notice.limit, provider: selection === null ? undefined : provider, accountId, resetsAt: notice.limit?.resetsAt ?? full?.resetsAt, window: window ?? full?.label, next, others: others.length ? others : undefined };
     // A refused turn was not carried by credits, so only the next account or the notice remain.
     const settings = this.store.state.settings;
-    const moves = decideAtLimit({ creditsAllowed: false, creditsAvailable: false, continueAtLimit: !!settings.continueAtLimit, next }) === 'next' && !!next;
+    // A gateway account bills as its gateway does: a chat on one never moves to another source by itself
+    // (the card offers the other accounts, for the person to pick).
+    const fromGateway = !!this.accountGateway(provider, accountId);
+    const moves = !fromGateway && decideAtLimit({ creditsAllowed: false, creditsAvailable: false, continueAtLimit: !!settings.continueAtLimit, next }) === 'next' && !!next;
     // Moving by itself: the notice never offers the button for it, not even for a frame.
     const willMove = !stopped() && !spare && moves && !rt.turnActive;
     rt.patch<NoticeItem>(notice.id, { limit: willMove ? { ...limit, moving: true } : limit });
@@ -3807,7 +3954,7 @@ export class App {
       // queue behind the stop (review wave 17, #5).
       await this.holdSends(rt, this.settleBackground(rt, limit, settleMs));
       if (!open() || stopped()) return;
-      if (selection === undefined && !settings.continueAtReset &&
+      if (selection === undefined && !settings.continueAtReset && !fromGateway &&
           await this.tryLimitHandover(rt, notice, () => open() && !stopped() && rt.meta.provider === provider)) return;
       // No other account takes over: the chat waits for this account's reset and then carries on by itself.
       if (this.store.state.settings.continueAtReset) this.spare.atReset(rt, notice.id);
@@ -4618,7 +4765,7 @@ export class App {
     const next = this.store.state.settings.continueAtLimit ? await this.nextAccount(provider, accountId, { rt }).catch(() => undefined) : undefined;
     if (this.sessions.get(rt.id) !== rt || rt.meta.provider !== provider || (rt.meta.accountId ?? DEFAULT_ACCOUNT) !== accountId || !stillBilled()) return;
     const settings = this.store.state.settings;
-    const decision = decideAtLimit({ creditsAllowed: !!settings.creditsAtLimit?.[creditsKey(provider, accountId)], creditsAvailable: true, continueAtLimit: !!settings.continueAtLimit, next });
+    const decision = decideAtLimit({ creditsAllowed: this.creditsAllowed(provider, accountId), creditsAvailable: true, continueAtLimit: !!settings.continueAtLimit, next });
     if (decision === 'credits' || rt.turnActive) return;
     const until = meta?.extra?.resetsAt ?? meta?.credits?.resetsAt;
     if (decision === 'next' && next) {
@@ -4650,7 +4797,7 @@ export class App {
     const provider = rt.meta.provider;
     const accountId = rt.meta.accountId ?? DEFAULT_ACCOUNT;
     const meta = this.limitsMeta.get(accountKey(provider, accountId));
-    if (!runningOnCredits(meta) || this.store.state.settings.creditsAtLimit?.[creditsKey(provider, accountId)]) return false;
+    if (!runningOnCredits(meta) || this.creditsAllowed(provider, accountId)) return false;
     return !!this.creditsWindow(rt).window;
   }
 
@@ -5236,10 +5383,18 @@ export class App {
     // What was sent meanwhile (or waited behind the compaction) goes out on the new account; after a
     // Stop or a close meanwhile it waits for the person (review wave 8, #21).
     const waited = this.queuedWhileMoving.delete(rt.id);
+    if (this.stoppedWhileMoving.get(rt) === this.stopsOf(rt)) this.drainAfterStop(rt);
+    this.stoppedWhileMoving.delete(rt);
     if ((waited || compacted) && rt.queue.length) {
       setTimeout(() => {
         if (rt.turnActive || rt.stopRequested || this.stopsOf(rt) !== stops || this.sessions.get(rt.id) !== rt) return;
         this.sendNextQueued(rt);
+      }, 0);
+    } else if (waited) {
+      // The move began at a turn's end: the project's checks have not looked at that turn yet.
+      setTimeout(() => {
+        if (rt.turnActive || rt.queue.length || rt.stopRequested || this.stopsOf(rt) !== stops || this.sessions.get(rt.id) !== rt || this.disposed) return;
+        this.checkLoop.turnEnded(rt);
       }, 0);
     }
   }
@@ -5547,7 +5702,7 @@ export class App {
     const live = () => {
       attempt.live();
       if (opts.automatic && !this.store.state.settings.continueAtLimit) throw new NotNow('Automatic continuation was turned off.');
-      if (opts.automatic && !opts.retry && this.store.state.settings.creditsAtLimit?.[creditsKey(provider, fromId)]) throw new NotNow('Credits are now allowed on this account.');
+      if (opts.automatic && !opts.retry && this.creditsAllowed(provider, fromId)) throw new NotNow('Credits are now allowed on this account.');
       if (opts.waits && (rt.meta.accountId ?? DEFAULT_ACCOUNT) === fromId && this.limitPending(rt)) throw new NotNow('The move waits for the plan limit decision.');
     };
     const auto = opts.automatic || opts.waits;
@@ -6160,16 +6315,29 @@ export class App {
     // Let the adapter finish its own bookkeeping (it may start a turn of its own first, with a
     // steered message the turn ended before taking).
     setTimeout(() => {
-      if (rt.turnActive || rt.stopRequested || this.sessions.get(rt.id) !== rt) return;
+      if (rt.turnActive || rt.stopRequested || this.sessions.get(rt.id) !== rt) return this.checksSettled(rt);
       // A steered message no turn took and no adapter carried on is never left waiting: it goes out first.
       rt.returnUntaken({ from: waiting });
       const rest = !rt.queue.length && !rt.meta.until;
       this.sendNextQueued(rt);
-      // "After this turn": the person's pick goes before anything Sable decides by itself.
-      if (rest && rt.meta.switchDue) return this.dueSoon(rt);
-      // Nothing more to do: a chat a limit moved away goes back once that account takes work again.
-      if (rest) void this.returnAfterLimit(rt).catch((err) => this.log('return after a limit failed', (err as Error).message));
+      // The project's checks look at the turn first: what comes after a turn goes on from there (`next`).
+      if (rest && !this.checkLoop.looking(rt)) this.afterRest(rt);
+      this.checksSettled(rt);
     }, 0);
+  }
+
+  /** The turn's end said the project's checks look (`owesCheck`) and none does: the chat is at rest. */
+  private checksSettled(rt: SessionRuntime) {
+    if (rt.meta.checking && !this.checkLoop.looking(rt)) rt.update({ checking: undefined });
+  }
+
+  /** A turn ended and nothing more goes out by itself. */
+  private afterRest(rt: SessionRuntime): void {
+    // "After this turn": the person's pick goes before anything Sable decides by itself.
+    if (rt.meta.switchDue) return void this.dueSoon(rt);
+    this.brigade.atRest(rt);
+    // Nothing more to do: a chat a limit moved away goes back once that account takes work again.
+    void this.returnAfterLimit(rt).catch((err) => this.log('return after a limit failed', (err as Error).message));
   }
 
   /** Sessions whose next queued message is being taken back by a phone: the queue goes on when that take settles. */
@@ -6200,6 +6368,8 @@ export class App {
     const stops = this.stopsOf(rt);
     setTimeout(() => {
       if (this.disposed || this.sessions.get(rt.id) !== rt || rt.turnActive || this.stopsOf(rt) !== stops || !rt.stopRequested) return;
+      // A move Devpilot began (a cap, before a round of the checks) is under way: it goes on after that.
+      if (this.moving.has(rt.id)) return void this.stoppedWhileMoving.set(rt, stops);
       if (!this.nextAutomaticMessage(rt)) return;
       rt.unreadQueueHeld = false;
       this.sendNextQueued(rt, true);
@@ -6277,15 +6447,16 @@ export class App {
     // Older in-process callers supply a transient guard only. Paired submissions carry phoneSender.
     if (next && !next.phoneSender && rt.transientQueueGuards.get(next.id)?.() === false) {
       rt.takeQueued(next.id);
-      rt.notice('info', 'A message from a removed phone was not sent');
+      if (!next.until?.project) rt.notice('info', 'A message from a removed phone was not sent');
       return this.sendNextQueued(rt);
     }
     if (nextId) void this.deliverQueued(rt, nextId).catch((err) => {
       if (err instanceof CallerGone) rt.onQueueRunnable?.();
       else rt.notice('error', 'Could not send the queued message', (err as Error).message);
     });
-    // Nothing waits: an until loop runs its check (the user's messages always go first).
-    else this.until.turnEnded(rt);
+    // Nothing waits (the user's messages always go first): the project's checks look at what the turn
+    // changed, then an until loop runs its check.
+    else if (!this.checkLoop.turnEnded(rt)) this.until.turnEnded(rt);
   }
 
   private steerControls = new WeakMap<SessionRuntime, AbortController>();
@@ -6760,6 +6931,7 @@ export class App {
     if (this.lazy.has(rt.id)) await this.hydrateAsync(rt);
     this.closed(rt);
     this.until.closed(rt);
+    this.checkLoop.closed(rt);
     await this.checks.closed(rt);
     rt.stopRequested = true;
     rt.cancelPrompts();
@@ -7081,6 +7253,24 @@ export class App {
       this.store.state.accounts.push({ id, provider, label: label?.trim().slice(0, 60) || folderLabel(provider, abs), createdAt: Date.now(), dir: abs });
       this.store.saveState();
       // Its sign-in comes from the CLI, asked now.
+      const info = await this.emitProvider(provider, id);
+      return { ...info, account: info.accounts!.find((a) => a.id === id)! };
+    });
+    this.register('account.addGateway', async ({ provider, gatewayId, label }) => {
+      this.provider(provider);
+      if (provider !== 'claude' && provider !== 'codex') throw new Error('Only Claude Code and Codex have gateway accounts. OpenCode lists a gateway\'s models among its own: turn on "Use in OpenCode" for the gateway.');
+      const gateways = gatewaysOf(this);
+      const gw = typeof gatewayId === 'string' ? gateways.get(gatewayId) : undefined;
+      if (!gw) throw new Error('That gateway was removed.');
+      // Says in words why this agent cannot use the gateway (its protocol), before anything is made.
+      gateways.launch(gw.id, provider);
+      const id = randomUUID().replace(/-/g, '').slice(0, 10);
+      mkdirSync(this.accountDir(provider, id), { recursive: true });
+      const taken = new Set(this.accountList(provider).map((a) => a.label.toLowerCase()));
+      let name = label?.trim().slice(0, 60) || gw.name;
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${label?.trim().slice(0, 56) || gw.name} ${n}`;
+      this.store.state.accounts.push({ id, provider, label: name, createdAt: Date.now(), gatewayId: gw.id });
+      this.store.saveState();
       const info = await this.emitProvider(provider, id);
       return { ...info, account: info.accounts!.find((a) => a.id === id)! };
     });
@@ -7645,6 +7835,10 @@ export class App {
       const rt = this.runtime(sessionId);
       rt.stopRequested = true;
       this.stopped(rt);
+      // A look of the project's checks ends too, and what they found is not sent again after it, nor
+      // from the queue, where it may wait behind a move.
+      this.checkLoop.stop(rt);
+      for (const q of rt.queue.filter((q) => q.until?.project)) rt.takeQueued(q.id);
       // The person's own Stop (not a close): the queue goes on once the stopped turn settles. Not
       // when every chat was stopped at once ("Stop all chats", `hold`): then the queue waits for them.
       if (hold === true) {
@@ -7770,6 +7964,7 @@ export class App {
       const rt = this.runtime(sessionId);
       return this.checks.start(rt, String(turnId ?? ''), edit => this.store.wholeItem(sessionId, edit) as ToolItem, focus);
     });
+    this.register('checks.run', ({ sessionId }) => this.checkLoop.again(this.runtime(sessionId)));
     this.register('turn.checkStop', ({ sessionId, itemId }) => ({ ok: this.checks.stop(this.runtime(sessionId), String(itemId ?? '')) }));
 
     // Spare (server/core/spare.ts): `/spare <message>` and "Continue at reset".
@@ -7852,6 +8047,7 @@ export class App {
         void cleanup.finally(() => this.retiredDelegates.delete(cleanup)).catch(err => this.log('deleted delegate cleanup failed', err));
       }
       this.until.closed(rt);
+      this.checkLoop.closed(rt);
       await this.checks.closed(rt);
       rt.stopRequested = true;
       rt.cancelPrompts();
@@ -7922,6 +8118,9 @@ export class App {
       const done = await pending;
       // A check of a turn the rewind took away stops with it.
       this.checks.pruned(rt);
+      const rounds = done.ok ? rt.queue.filter((q) => q.until?.project) : [];
+      for (const q of rounds) rt.takeQueued(q.id);
+      this.checkLoop.pruned(rt, rounds.length > 0);
       return done;
     });
     // Fork at an answer: a new session with the same agent and settings that continues from the
@@ -7963,6 +8162,8 @@ export class App {
         ...(resume ? { resume } : {}),
       }, src.items.some(isLight) || cut.kept.some(row => row.type === 'tool' && (row.delegateReport || row.delegateDeliveryId)) ? { fork: { source: src.id, items: forkHistory(cut.kept, row => this.store.wholeItem(src.id, row)), chainFrom: resume && m.provider === 'claude' ? m.providerSessionId : undefined } } : {});
       const rt = this.runtime(snap.session.id);
+      // The copy of a Codex thread has the tools its thread began with.
+      if (resume && m.ownTools && m.ownTools.thread === m.providerSessionId) rt.update({ ownTools: { ...m.ownTools, thread: resume } });
       if (resume) rt.notice('info', `Forked from ${m.title}`);
       else {
         const summary = handoverText(withoutChecks(cut.kept), { from: this.provider(m.provider, m.accountId ?? DEFAULT_ACCOUNT).name });
@@ -8146,6 +8347,7 @@ export class App {
     clearTimeout(this.resetTimer);
     this.updates?.dispose();
     this.until.dispose();
+    this.checkLoop.dispose();
     this.spare.dispose();
     this.resets.dispose();
     this.titles.dispose();

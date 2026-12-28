@@ -61,7 +61,7 @@ export interface AwayLedger {
   report?: AwayReport;
 }
 
-type Chat = Pick<SessionMeta, 'id' | 'status' | 'usage' | 'review' | 'accountId' | 'updatedAt' | 'limitWait' | 'background' | 'commands' | 'serving' | 'until' | 'tracked' | 'trackedTitle' | 'archived'>;
+type Chat = Pick<SessionMeta, 'id' | 'status' | 'usage' | 'review' | 'accountId' | 'updatedAt' | 'limitWait' | 'background' | 'commands' | 'serving' | 'until' | 'checking' | 'tracked' | 'trackedTitle' | 'archived'>;
 
 const whole = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
 

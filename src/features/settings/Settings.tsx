@@ -20,6 +20,8 @@ import { Shortcuts } from './Shortcuts';
 import { Skills } from './Skills';
 import { Usage } from '@/features/usage/Usage';
 import { Customize } from '@/features/customize/Customize';
+import { Gateways } from '@/features/gateways/Gateways';
+import { Checks } from '@/features/checks/Checks';
 import { takeComposerFocus } from './UseList';
 import { remoteSettings } from '@/lib/remote';
 import './settings.css';
@@ -28,9 +30,11 @@ const VIEWS: Record<SettingsSection, ComponentType> = {
   general: General,
   appearance: Appearance,
   accounts: Accounts,
+  gateways: Gateways,
   usage: Usage,
   models: Models,
   permissions: Permissions,
+  checks: Checks,
   phone: Phone,
   customize: Customize,
   mcp: Mcp,

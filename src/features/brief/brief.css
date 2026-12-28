@@ -1,0 +1,123 @@
+/* A task written down (BriefCard.tsx): the frame, the title and the keys are those of a proposed
+   check (checks.css); only what a brief says stands here. */
+
+.brf-goal {
+  margin: 0;
+  font-size: var(--t-small);
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.brf-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.brf-fact {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  font-size: var(--t-small);
+  line-height: 20px;
+}
+
+.brf-fact dt {
+  width: 52px;
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.brf-fact dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.brf-fact ul,
+.brf-fact ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brf-fact ol {
+  counter-reset: brf;
+}
+
+/* The numbers in a column of their own: a step that wraps stays right of its number. */
+.brf-fact ol > li {
+  position: relative;
+  padding-left: 20px;
+  counter-increment: brf;
+}
+
+.brf-fact ol > li::before {
+  content: counter(brf);
+  position: absolute;
+  left: 0;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.brf-file {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brf-file .path {
+  flex: 0 1 auto;
+  max-width: 60%;
+}
+
+/* Why it is read gives way first: the file is what counts. */
+.brf-why {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brf-aside {
+  color: var(--text-3);
+}
+
+.brf-notes {
+  padding-top: 8px;
+}
+
+.brf-allow {
+  margin-top: 10px;
+}
+
+.brf-kept {
+  margin-top: 8px;
+}
+
+.brf-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brf-row .tool-row {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.brf-go {
+  flex-shrink: 0;
+}
+
+/* A note may take two lines: a little air says where the next one starts. */
+.brf-notes li + li {
+  margin-top: 4px;
+}

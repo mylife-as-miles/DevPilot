@@ -256,7 +256,7 @@ it('requires explicit local approval, binds a worker once, and shares only a man
   expect(loaded?.tasks[0]?.worker).toMatchObject({ busy: false, queued: true })
   await expect(invoke(report)).rejects.toThrow(/queued/)
   queue.pop()
-  for (const key of ['background', 'commands', 'serving'] as const) {
+  for (const key of ['background', 'commands', 'serving', 'checking'] as const) {
     worker![key] = 1
     await expect(invoke(report)).rejects.toThrow(/stop/)
     worker![key] = 0

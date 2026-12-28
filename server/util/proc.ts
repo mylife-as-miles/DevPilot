@@ -125,6 +125,26 @@ export function killTree(child: ChildProcess | undefined) {
   }
 }
 
+/**
+ * Kills a command started as the head of a process group of its own (`detached`, off Windows, where
+ * `killTree` ends the tree): the shell alone would leave behind what it started. What ignores the
+ * asking is ended a moment later.
+ */
+export function killGroup(child: ChildProcess | undefined, graceMs = 2000) {
+  if (process.platform === 'win32') return killTree(child);
+  if (!child?.pid) return;
+  const { pid } = child;
+  const signal = (name: NodeJS.Signals) => {
+    try {
+      process.kill(-pid, name);
+      return true;
+    } catch {
+      return false; // Nobody of the group is left.
+    }
+  };
+  if (signal('SIGTERM')) setTimeout(() => signal('SIGKILL'), graceMs).unref();
+}
+
 /** Retry even when an earlier close never answers. The final force is scoped to the owned process. */
 export async function terminateDelegateProcess(alive: () => boolean, exited: Promise<void>, close: (retry: boolean) => Promise<void>, force: () => Promise<void>) {
   for (let attempt = 0; alive() && attempt < 4; attempt++) {

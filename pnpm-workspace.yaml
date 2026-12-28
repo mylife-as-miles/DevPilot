@@ -1,3 +1,11 @@
+# The desktop app is the root package (its paths, scripts and CI stay where they were).
+# Everything else that ships from this repository lives in a workspace package:
+#   apps/landing     the website for the released app (@devpilot/landing)
+#   packages/cines   the motion engine the website animates with (@devpilot/cines)
+packages:
+  - apps/*
+  - packages/*
+
 allowBuilds:
   electron: true
   electron-winstaller: false

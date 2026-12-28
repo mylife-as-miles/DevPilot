@@ -1,7 +1,7 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { animate, AnimatePresence, motion, useAnimate, useMotionTemplate, useMotionValue, usePresence, useReducedMotion, type Transition, type Variants } from 'motion/react';
 import { Backdrop } from '@/art/Backdrop';
-import { MARK_CELLS, markCell, Ring } from '@/art/Logo';
+import { LogoMark, Ring, rippleMark } from '@/art/Logo';
 import { ConnectCard } from '@/features/connect/Connect';
 import { connectableAgents, isSignedIn } from '@/features/connect/plan';
 import { Icon } from '@/icons';
@@ -137,11 +137,10 @@ export function Onboarding() {
         document.documentElement.dataset.handover = '';
         const from = layoutBox(travel);
         const to = layoutBox(target);
-        // Land glyph on glyph: the mark as shown now (step scale included) onto the home mark's cells.
-        const box = (travel.querySelector('.onb-mark-scale') ?? travel).getBoundingClientRect().width / zoom();
-        const shown = (box * markCell(MARK_BOX)) / MARK_BOX;
+        // Land box on box: the mark as shown now (step scale included) onto the home mark, which fills its box too.
+        const shown = (travel.querySelector('.onb-mark-scale') ?? travel).getBoundingClientRect().width / zoom();
         parts.push(
-          run(travel, { x: to.x + to.w / 2 - (from.x + from.w / 2), y: to.y + to.h / 2 - (from.y + from.h / 2), scale: shown ? markCell(to.w) / shown : 1 }, { type: 'spring', stiffness: 300, damping: 34, mass: 0.9 }),
+          run(travel, { x: to.x + to.w / 2 - (from.x + from.w / 2), y: to.y + to.h / 2 - (from.y + from.h / 2), scale: shown ? to.w / shown : 1 }, { type: 'spring', stiffness: 300, damping: 34, mass: 0.9 }),
         );
       } else if (travel) parts.push(run(travel, { opacity: 0 }, { duration: 0.2 }));
       void Promise.all(parts.map((p) => new Promise<void>((resolve) => void p.then(resolve, resolve)))).then(finish);
@@ -258,49 +257,38 @@ function layoutBox(el: HTMLElement) {
 const MARK_BOX = 64;
 const HOME_MARK = 36;
 
-/** The scale that makes the mark exactly the home screen's on the later steps (same cells, same pixels). */
-const smallScale = () => markCell(HOME_MARK) / markCell(MARK_BOX);
+/** The scale that makes the mark exactly the home screen's on the later steps (both fill their box). */
+const smallScale = () => HOME_MARK / MARK_BOX;
 
 /**
- * The mark keeps its place across steps and only changes size. On every step change its cells
- * ripple once along the diagonal in the direction of travel (the solid corner first going
- * forward, the dithered corner first going back). At rest it is exactly LogoMark.
+ * The mark keeps its place across steps and only changes size. On every step change it ripples once
+ * through its cells in dither order (the first rank first going forward, the last first going back:
+ * `rippleMark`). At rest it is exactly LogoMark, the vector.
  */
 function OnbMark({ step, dir, reduce }: { step: number; dir: Dir; reduce: boolean }) {
-  const [scope, run] = useAnimate();
+  const scope = useRef<HTMLSpanElement>(null);
   const first = useRef(true);
-  const cell = markCell(MARK_BOX);
-  const at = (MARK_BOX - cell * 4) / 2;
 
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
-    if (reduce || !scope.current) return;
-    for (const el of (scope.current as SVGElement).querySelectorAll<SVGRectElement>('rect')) {
-      const d = Number(el.dataset.d);
-      const i = dir > 0 ? d : 6 - d;
-      void run(el, { scale: [1, 0.6, 1.08, 1] }, { duration: 0.34, delay: i * 0.03, ease: 'easeOut', times: [0, 0.3, 0.7, 1] });
-    }
-  }, [step, dir, reduce, run, scope]);
+    if (reduce) return;
+    rippleMark(scope.current, dir < 0);
+  }, [step, dir, reduce]);
 
   return (
     <motion.div layout="position" className="onb-mark" transition={reduce ? { duration: 0 } : MARK}>
       <div className="onb-mark-travel">
         <motion.span
+          ref={scope}
           className="onb-mark-scale"
           initial={{ opacity: 0, scale: reduce ? 1 : 0.86 }}
           animate={{ opacity: 1, scale: step === 0 ? 1 : smallScale() }}
           transition={reduce ? { duration: 0.15 } : MARK}
         >
-          <svg ref={scope} viewBox={`0 0 ${MARK_BOX} ${MARK_BOX}`} width={MARK_BOX} height={MARK_BOX} shapeRendering="crispEdges" aria-hidden className="onb-mark-svg">
-            <g fill="var(--text)">
-              {MARK_CELLS.map(([c, r]) => (
-                <rect key={`${c}${r}`} data-d={c + r} x={at + c * cell} y={at + r * cell} width={cell} height={cell} />
-              ))}
-            </g>
-          </svg>
+          <LogoMark size={MARK_BOX} cells className="onb-mark-svg" />
         </motion.span>
       </div>
     </motion.div>

@@ -15,6 +15,7 @@ import type {
 } from '../../shared/protocol';
 import type { SessionRuntime } from '../core/runtime';
 import type { AgentCall } from './agent-tool';
+import type { OwnToolName } from './own-tools';
 import type { KnowledgeCall } from './knowledge-tool';
 import type { ProfileAccess } from '../services/profile';
 import type { TitlePrompt } from '../core/titles';
@@ -27,9 +28,46 @@ export interface AccountContext {
    * account, which uses the CLI's own config exactly as before.
    */
   dir?: string;
+  /**
+   * A gateway account (`shared/gateway.ts`): the agent's model requests go to this gateway through
+   * Devpilot's relay, with no sign-in of the agent's own. Absent for every other account, whose code
+   * path is unchanged.
+   */
+  gateway?: GatewayLink;
+}
+
+/** What a gateway account's provider instance holds: resolved at every use (`server/services/gateway/index.ts`). */
+export interface GatewayLink {
+  readonly id: string;
+  info(): import('../../shared/gateway').GatewayInfo | undefined;
+  /** The relay listening (and, for a managed source, its gateway running). */
+  ready(): Promise<void>;
+  /** What the agent's process is started with. Throws in words when the gateway cannot serve this agent now. */
+  launch(agent: ProviderId): GatewayLaunch;
+}
+
+/** The relay's address and token for one gateway, and what it offers an agent. Never a key of the gateway's own. */
+export interface GatewayLaunch {
+  /** The agent's client name at the gateway (a ChatGPT plan: its registration's `agent_name_hint`). */
+  client?: string;
+  id: string;
+  name: string;
+  billing: import('../../shared/gateway').GatewayBilling;
+  protocol: import('../../shared/gateway').GatewayProtocol;
+  /** The relay's address for this gateway (`<base>/v1/...`). */
+  base: string;
+  /** This run's token for the relay, for this gateway only. */
+  token: string;
+  models: import('../../shared/gateway').GatewayModel[];
+  /** The model the agent's own small tasks and its aliases run on (`helperModel`). */
+  helper?: string;
 }
 
 export interface ProviderContext {
+  /** OpenCode: the gateways whose models it lists among its own (Settings › Gateways, "Use in OpenCode"). */
+  gateways?: () => GatewayLaunch[];
+  /** Devpilot's data folder, for a file an agent reads (OpenCode's instructions). */
+  dataDir?: () => string;
   journal?: import('../core/auth-journal').AuthJournal;
   closing?: () => boolean;
   dormant?: (provider: ProviderId) => boolean;
@@ -53,6 +91,8 @@ export interface ProviderContext {
   trackWork?: (rt: SessionRuntime, args: unknown, itemId: string | undefined) => { ok: boolean; text: string };
   /** `usage_limits` for `rt`: the plan windows of its account and the agent's other accounts, from the reading Sable holds (see `limits-tool.ts`). */
   usageLimits?: (rt: SessionRuntime) => Promise<{ ok: boolean; text: string }>;
+  /** Runs one of Devpilot's own tools (`own-tools.ts`) for `rt`. `itemId`: the call's own step. */
+  ownTool?: (rt: SessionRuntime, name: OwnToolName, input: unknown, itemId: string | undefined, signal?: AbortSignal) => Promise<{ ok: boolean; text: string }>;
   /** A window of the desktop shows this chat now (`app.onScreen`). Absent in bare tests: taken as shown. */
   onScreen?: (sessionId: string) => boolean;
 }
@@ -164,6 +204,8 @@ export interface Provider {
   readonly name: string;
   /** A dedicated process when its lifetime must be independent of other chats. */
   forDelegate?(): Provider;
+  /** A gateway account's gateway was edited or read again: forget what was cached from it (models, the sign-in row). */
+  gatewayChanged?(): void;
   terminateOpeningDelegate?(): Promise<void>;
   delegateReceipts?(session: string, cwd: string, after: string | undefined, wanted: import('../core/delegate-result').WantedReceipts, signal?: AbortSignal): Promise<DelegateReceipts>;
   info(force?: boolean): Promise<ProviderInfo>;

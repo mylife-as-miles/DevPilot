@@ -31,6 +31,12 @@ export const SECTIONS: SectionMeta[] = [
     keywords: 'sign in sign out login logout claude code codex add account remove profile plan limits usage email',
   },
   {
+    id: 'gateways',
+    label: 'Gateways',
+    icon: 'plug',
+    keywords: 'gateway gateways proxy cliproxyapi litellm openrouter ollama lm studio lmstudio local models endpoint base url api key keys anthropic messages openai responses chat completions tailscale tailnet subscription only billing metered',
+  },
+  {
     id: 'usage',
     label: 'Usage',
     icon: 'gauge',
@@ -38,6 +44,7 @@ export const SECTIONS: SectionMeta[] = [
   },
   { id: 'models', label: 'Models', icon: 'brain', keywords: 'model effort default new sessions opus sonnet haiku gpt reasoning' },
   { id: 'permissions', label: 'Permissions', icon: 'shield', keywords: 'permission mode rules allow ask deny approval sandbox bypass plan' },
+  { id: 'checks', label: 'Checks', icon: 'check-square', keywords: 'checks check rules rule ban banned pattern lint linter correction corrections proof prove review workaround project guard' },
   {
     id: 'phone',
     label: 'Phone',

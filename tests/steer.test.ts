@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CONCISE_REPLIES_PROMPT, DEFAULT_SETTINGS, STEER_FIRST, STEER_FIRST_BLOCK, type AppSettings, type Attachment, type BridgeEvent, type TextItem, type TurnItem, type UserItem } from '@shared/protocol';
 import { stripWrappers } from '@shared/synthetic';
 import { WIDGET_FENCE_HINT } from '../server/providers/widget-tool';
+import { THINKING_PROMPT } from '../server/providers/thinking';
 import { App } from '../server/app';
 import { ClaudeProvider } from '../server/providers/claude';
 import { CodexProvider } from '../server/providers/codex';
@@ -272,15 +273,15 @@ describe('short answers', () => {
   it('Claude Code: appended to the preset system prompt, nothing replaced', () => {
     // Generative UI and the Browser tab add their own lines; this test is about short answers, so they are off here.
     const on = new ClaudeProvider(ctx({ generativeUi: false })).agentOptions({ cwd: tmpdir(), model: '', mode: 'default', options: { browserTab: false } }, {});
-    expect(on.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: CONCISE_REPLIES_PROMPT });
+    expect(on.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: `${CONCISE_REPLIES_PROMPT}\n\n${THINKING_PROMPT}` });
     expect(on.settingSources).toEqual(['user', 'project', 'local']);
     const off = new ClaudeProvider(ctx({ conciseReplies: false, generativeUi: false })).agentOptions({ cwd: tmpdir(), model: '', mode: 'default', options: { browserTab: false } }, {});
-    expect(off.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code' });
-    // Both on (the default): the two instructions, short answers first.
+    expect(off.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: THINKING_PROMPT });
+    // Both on (the default): short answers first, then how to think (tests/thinking.test.ts), then the widgets.
     const both = new ClaudeProvider(ctx({})).agentOptions({ cwd: tmpdir(), model: '', mode: 'default', options: { browserTab: false } }, {});
-    expect(both.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: `${CONCISE_REPLIES_PROMPT}\n\n${WIDGET_FENCE_HINT}` });
+    expect(both.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: `${CONCISE_REPLIES_PROMPT}\n\n${THINKING_PROMPT}\n\n${WIDGET_FENCE_HINT}` });
     const widgetsOnly = new ClaudeProvider(ctx({ conciseReplies: false })).agentOptions({ cwd: tmpdir(), model: '', mode: 'default', options: { browserTab: false } }, {});
-    expect(widgetsOnly.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: WIDGET_FENCE_HINT });
+    expect(widgetsOnly.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: `${THINKING_PROMPT}\n\n${WIDGET_FENCE_HINT}` });
   });
 
   it('Codex: developer instructions keep what the user configured and add the instruction', async () => {
@@ -293,16 +294,16 @@ describe('short answers', () => {
     // Generative UI adds its own line (tests/widget-provider.test.ts); this test is about short answers.
     const p = new CodexProvider(ctx({ generativeUi: false }));
     (p as unknown as { client: () => Promise<unknown> }).client = async () => mine.rpc;
-    expect(await p.developerInstructions('C:/proj')).toBe(`Always answer in German.\n\n${CONCISE_REPLIES_PROMPT}`);
+    expect(await p.developerInstructions('C:/proj')).toBe(`Always answer in German.\n\n${CONCISE_REPLIES_PROMPT}\n\n${THINKING_PROMPT}`);
     expect(mine.calls).toEqual([{ method: 'config/read', params: { cwd: 'C:/proj' } }]);
 
     const none = fake(null);
     (p as unknown as { client: () => Promise<unknown> }).client = async () => none.rpc;
-    expect(await p.developerInstructions('C:/proj')).toBe(CONCISE_REPLIES_PROMPT);
+    expect(await p.developerInstructions('C:/proj')).toBe(`${CONCISE_REPLIES_PROMPT}\n\n${THINKING_PROMPT}`);
 
     const off = new CodexProvider(ctx({ conciseReplies: false, generativeUi: false }));
     (off as unknown as { client: () => Promise<unknown> }).client = async () => none.rpc;
-    expect(await off.developerInstructions('C:/proj')).toBeUndefined();
+    expect(await off.developerInstructions('C:/proj')).toBe(THINKING_PROMPT);
   });
 
   it('the instruction stays short', () => {

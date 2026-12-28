@@ -51,6 +51,8 @@ import { GitPullRequestIcon } from '@phosphor-icons/react/dist/csr/GitPullReques
 import { TerminalWindowIcon } from '@phosphor-icons/react/dist/csr/TerminalWindow';
 import { TerminalIcon } from '@phosphor-icons/react/dist/csr/Terminal';
 import { ListChecksIcon } from '@phosphor-icons/react/dist/csr/ListChecks';
+import { CheckSquareOffsetIcon } from '@phosphor-icons/react/dist/csr/CheckSquareOffset';
+import { SealCheckIcon } from '@phosphor-icons/react/dist/csr/SealCheck';
 import { GaugeIcon } from '@phosphor-icons/react/dist/csr/Gauge';
 import { ClockCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise';
 import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle';
@@ -248,6 +250,9 @@ const ICONS = {
   terminal: TerminalWindowIcon,
   prompt: TerminalIcon,
   tasks: ListChecksIcon,
+  /** The project's checks, and proof of an agent's work. */
+  'check-square': CheckSquareOffsetIcon,
+  proof: SealCheckIcon,
   context: ChartPieSliceIcon,
   /** The capability switches in the top bar (browser control, computer use, remote control). */
   capabilities: SlidersHorizontalIcon,
@@ -489,6 +494,8 @@ export const TOOL_ICON: Record<string, { icon: IconName; tone: string }> = {
   widget: { icon: 'grid', tone: NEUTRAL },
   browser: { icon: 'globe', tone: NEUTRAL },
   device: { icon: 'device', tone: NEUTRAL },
+  proposal: { icon: 'check-square', tone: NEUTRAL },
+  proof: { icon: 'proof', tone: NEUTRAL },
   other: { icon: 'wrench', tone: NEUTRAL },
 };
 

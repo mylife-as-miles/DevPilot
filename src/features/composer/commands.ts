@@ -13,6 +13,9 @@ import { completeSession, useStore } from '@/state/store';
 import { untilCommand } from './until';
 import { spareCommand } from './spare';
 import { raceCommand } from '@/features/race/race';
+import { briefCommand } from '@/features/brief/make-brief';
+import { checkCommand } from '@/features/checks/make-check';
+import { learnCommand, recallCommand } from '@/features/recall/look-back';
 import { getPrompts, subscribePrompts } from '@/features/saved/prompts-store';
 import { openCustomize } from '@/features/customize/custom-store';
 import { lastResponse } from '@/features/timeline/turns';
@@ -128,6 +131,30 @@ const BUILT_IN: AppCommand[] = [
     argumentHint: '<check> [--rounds n]',
     session: true,
     run: ({ sessionId }, arg) => (sessionId ? untilCommand(sessionId, arg) : false),
+  },
+  {
+    name: 'check',
+    description: 'Turn a correction into a check for this project',
+    argumentHint: '<correction>',
+    run: ({ sessionId }, arg) => checkCommand(sessionId, arg),
+  },
+  {
+    name: 'brief',
+    description: 'Write down what a task takes, and start it from there',
+    argumentHint: '<task>',
+    run: ({ sessionId }, arg) => briefCommand(sessionId, arg),
+  },
+  {
+    name: 'recall',
+    description: "Look through this project's earlier chats",
+    argumentHint: '<topic>',
+    run: ({ sessionId }, arg) => recallCommand(sessionId, arg),
+  },
+  {
+    name: 'learn',
+    description: 'Turn what you keep correcting into checks and skills',
+    argumentHint: '[topic]',
+    run: ({ sessionId }, arg) => learnCommand(sessionId, arg),
   },
   {
     name: 'spare',

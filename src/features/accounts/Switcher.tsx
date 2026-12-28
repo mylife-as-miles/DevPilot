@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { DEFAULT_ACCOUNT, type AccountInfo, type ProviderId, type ProviderInfo, type RateLimit } from '@shared/protocol';
 import { ProviderMark, PROVIDER_NAME } from '@/art/Logo';
 import { LimitsGlance } from '@/features/usage';
-import { isApiKey, orderWindows, windowLevel } from '@/features/usage/format';
+import { isApiKey, orderWindows, unmeteredWord, windowLevel } from '@/features/usage/format';
 import { useAccountWindows } from '@/features/usage/Limits';
 import { useNow } from '@/lib/useNow';
 import { Tip } from '@/ui';
@@ -297,7 +297,7 @@ function Row({ provider, account, single, inUse, act, model, now, onPeek, onSele
       <span className="acs-name truncate">{label}</span>
       {account.auth.loggedIn ? (
         <span className="acs-tail">
-          <Figures provider={provider} accountId={account.id} model={model} now={now} unmetered={unmetered} />
+          <Figures provider={provider} accountId={account.id} model={model} now={now} unmetered={unmetered} word={unmeteredWord(account.auth)} />
           {act && <span className="acs-act">{act.words}</span>}
         </span>
       ) : (

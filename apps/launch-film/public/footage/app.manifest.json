@@ -1,0 +1,930 @@
+[
+  {
+    "name": "app-done",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The finished turn: \"Worked 17s · 9 steps\" with 2 files +42 -12, the answer, the acts row with Check with Codex.",
+    "regions": {
+      "worked": [
+        478,
+        168,
+        760,
+        28
+      ],
+      "answer": [
+        478,
+        200,
+        760,
+        81
+      ],
+      "acts": [
+        471,
+        293,
+        54,
+        26
+      ]
+    }
+  },
+  {
+    "name": "app-home",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Home: the dither field, the composer on relay-api, the sidebar with a project of two folders and a few chats (Demo agent as Claude Code and Codex).",
+    "regions": {
+      "composer": [
+        478,
+        404,
+        760,
+        112
+      ],
+      "sidebar": [
+        8,
+        8,
+        268,
+        884
+      ],
+      "send": [
+        1198,
+        476,
+        40,
+        40
+      ],
+      "mark": [
+        840,
+        271,
+        36,
+        41
+      ]
+    }
+  },
+  {
+    "name": "app-m-accounts",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Several accounts of one agent (made-up Demo accounts under the Claude Code mark): the switcher's menu with each account's 5-hour and weekly use, the pointed-at account's limits beside it. Blanked before the capture: that account's third window, a week for a single Claude model family.",
+    "regions": {
+      "focus": [
+        14,
+        630,
+        336,
+        256
+      ],
+      "menu": [
+        14,
+        630,
+        336,
+        218
+      ],
+      "trigger": [
+        14,
+        856,
+        224,
+        30
+      ]
+    }
+  },
+  {
+    "name": "app-m-away",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "While you were away: home after the last sign of presence was moved 7h 20m back (the ledger's clock only; every row is what really happened in the chats since). Turns finished, files changed, a chat waiting on you in amber, one failed, one still working.",
+    "regions": {
+      "focus": [
+        478,
+        568,
+        760,
+        190
+      ],
+      "composer": [
+        478,
+        404,
+        760,
+        112
+      ]
+    }
+  },
+  {
+    "name": "app-m-browser",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The Browser tab beside the chat: relay-web's status page from its own dev server (localhost), opened from the Terminal tab's address.",
+    "regions": {
+      "focus": [
+        972,
+        8,
+        460,
+        884
+      ],
+      "rail": [
+        972,
+        8,
+        460,
+        884
+      ],
+      "page": [
+        981,
+        94,
+        450,
+        797
+      ]
+    }
+  },
+  {
+    "name": "app-m-check",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Check with Codex: the other agent (Demo as Codex) reviewed the turn's changes read-only; its findings under the turn, ready for the composer.",
+    "regions": {
+      "focus": [
+        478,
+        329,
+        760,
+        180
+      ],
+      "findings": [
+        502,
+        354,
+        736,
+        155
+      ]
+    }
+  },
+  {
+    "name": "app-m-compare",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 90,
+    "about": "Before and after: the Demo agent (as Claude Code) restyled a real local page; Devpilot captured it headless before the first edit and after the turn, outlined what changed, and the slider compares them.",
+    "regions": {
+      "focus": [
+        160,
+        61,
+        1120,
+        778
+      ]
+    }
+  },
+  {
+    "name": "app-m-compare-still",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Before / after at rest, the handle just past the old heading: the old page (blue) on its left, the new heading and accent (orange) on its right, the five changed areas outlined.",
+    "regions": {
+      "focus": [
+        160,
+        61,
+        1120,
+        778
+      ]
+    }
+  },
+  {
+    "name": "app-m-customize",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 90,
+    "about": "Customize the look: Settings › Customize as the person's own stylesheet (a warmer ink, written to ~/.sable/custom/styles.css) is saved; the app takes it at once, no reload, and the dialog closes onto the restyled window. focus is the dialog (first 1.6 s), then the whole window.",
+    "regions": {
+      "focus": [
+        260,
+        122,
+        920,
+        656
+      ],
+      "sidebar": [
+        8,
+        8,
+        268,
+        884
+      ],
+      "stage": [
+        284,
+        8,
+        1148,
+        884
+      ]
+    }
+  },
+  {
+    "name": "app-m-customize-end",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The window in the person's own warmer ink (Settings › Customize, ~/.sable/custom/styles.css).",
+    "regions": {
+      "focus": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "sidebar": [
+        8,
+        8,
+        268,
+        884
+      ],
+      "stage": [
+        284,
+        8,
+        1148,
+        884
+      ]
+    }
+  },
+  {
+    "name": "app-m-lanes",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Lanes: a second chat in relay-api while another works there got a worktree on a branch of its own (the lane mark in the header); the Changes tab forecasts its landing and offers Land (Demo agents as Claude Code and Codex).",
+    "regions": {
+      "focus": [
+        620,
+        20,
+        811,
+        871
+      ],
+      "lane": [
+        921,
+        735,
+        510,
+        156
+      ],
+      "mark": [
+        620,
+        20,
+        112,
+        22
+      ],
+      "rail": [
+        912,
+        8,
+        520,
+        884
+      ]
+    }
+  },
+  {
+    "name": "app-m-navigator",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The navigator of a long chat: the rail at the conversation's right edge and its index of every prompt (Ctrl+G), the one in view marked.",
+    "regions": {
+      "focus": [
+        1078,
+        105,
+        344,
+        662
+      ],
+      "rail": [
+        1406,
+        105,
+        16,
+        662
+      ],
+      "index": [
+        1078,
+        231,
+        320,
+        410
+      ]
+    }
+  },
+  {
+    "name": "app-m-phone",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Phone remote (fallback: the phone app's web build cannot be built here): Settings › Phone with phone access on, before a pairing code is asked for.",
+    "regions": {
+      "focus": [
+        260,
+        122,
+        920,
+        656
+      ]
+    }
+  },
+  {
+    "name": "app-m-pulls",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Pull requests: after the agent's work was committed from the Changes tab on a branch of its own, \"Create pull request\" shows exactly what happens: where git pushes origin, the commit and the commits it brings, title, body, draft. Nothing was pushed (the origin is a made-up address).",
+    "regions": {
+      "focus": [
+        480,
+        211,
+        480,
+        478
+      ]
+    }
+  },
+  {
+    "name": "app-m-race",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Race: one task (/race) given to Claude Code and Codex (the Demo agent standing in for both), each in a lane of its own, side by side while they work.",
+    "regions": {
+      "focus": [
+        285,
+        53,
+        1146,
+        838
+      ]
+    }
+  },
+  {
+    "name": "app-m-race-end",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The race at its end: both answers side by side, \"Keep this one\" under each (lands that lane, discards the other).",
+    "regions": {
+      "focus": [
+        285,
+        53,
+        1146,
+        838
+      ]
+    }
+  },
+  {
+    "name": "app-m-review",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Review comments: two comments on lines of the diff in the Changes tab, gathered in the review bar above the composer, to go as one message.",
+    "regions": {
+      "diff": [
+        936,
+        165,
+        480,
+        735
+      ],
+      "bar": [
+        309,
+        745,
+        578,
+        58
+      ],
+      "comments": [
+        1022,
+        253,
+        383,
+        55
+      ],
+      "focus": [
+        309,
+        165,
+        1107,
+        735
+      ]
+    }
+  },
+  {
+    "name": "app-m-spare",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "/spare: a message held in the queue with its hand mark until an account has weekly quota that would otherwise expire unused (Demo agent as Claude Code).",
+    "regions": {
+      "focus": [
+        478,
+        681,
+        760,
+        192
+      ],
+      "strip": [
+        478,
+        681,
+        760,
+        58
+      ],
+      "tray": [
+        478,
+        719,
+        760,
+        84
+      ],
+      "composer": [
+        478,
+        783,
+        760,
+        90
+      ]
+    }
+  },
+  {
+    "name": "app-m-steer",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Queued or steered: while a turn runs (Demo agent as Claude Code), Enter queued \"Then add a test for the admin guard\" in the tray, Ctrl+Enter steered \"Keep the old body for one release\", which waits at the turn's end (\"Steered · at the next step\").",
+    "regions": {
+      "focus": [
+        478,
+        212,
+        760,
+        661
+      ],
+      "tray": [
+        478,
+        719,
+        760,
+        84
+      ],
+      "steered": [
+        984,
+        212,
+        254,
+        43
+      ],
+      "steerLine": [
+        1067,
+        258,
+        171,
+        22
+      ],
+      "composer": [
+        478,
+        783,
+        760,
+        90
+      ]
+    }
+  },
+  {
+    "name": "app-m-stopall",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 90,
+    "about": "\"Stop all chats\" in the palette: the first Enter arms it (\"Stop N chats\"), the second stops every chat that works; each stopped chat gets its pause mark in the sidebar and a Stopped strip with Resume (Demo agents as Claude Code and Codex).",
+    "regions": {
+      "focus": [
+        400,
+        117,
+        838,
+        686
+      ],
+      "palette": [
+        400,
+        117,
+        640,
+        444
+      ],
+      "strip": [
+        478,
+        745,
+        760,
+        58
+      ],
+      "sidebar": [
+        8,
+        97,
+        268,
+        755
+      ]
+    }
+  },
+  {
+    "name": "app-m-stopall-end",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "After \"Stop all chats\": the Stopped strip with Resume and \"Resume all\" above the composer, the pause marks on the stopped chats' rows.",
+    "regions": {
+      "focus": [
+        8,
+        97,
+        1230,
+        755
+      ],
+      "strip": [
+        478,
+        745,
+        760,
+        58
+      ],
+      "sidebar": [
+        8,
+        97,
+        268,
+        755
+      ]
+    }
+  },
+  {
+    "name": "app-m-subagents",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Sub-agents across agents: the Demo agent (as Claude Code) runs four agents at once, one delegated to Codex with delegate_to_codex; the Agents tab lists who works now, each with its model and time.",
+    "regions": {
+      "focus": [
+        295,
+        8,
+        1137,
+        884
+      ],
+      "rail": [
+        972,
+        8,
+        460,
+        884
+      ],
+      "timeline": [
+        295,
+        53,
+        666,
+        808
+      ]
+    }
+  },
+  {
+    "name": "app-m-terminal",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Terminal and scripts: the Terminal tab runs relay-web's package.json scripts (npm test, then npm run dev); the local address the dev server prints offers Open in the Browser tab.",
+    "regions": {
+      "focus": [
+        972,
+        8,
+        460,
+        884
+      ],
+      "rail": [
+        972,
+        8,
+        460,
+        884
+      ]
+    }
+  },
+  {
+    "name": "app-m-tracked",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Tracked work: the agent (Demo as Codex) started a detached job and handed it to Devpilot with track_work; the job is a real process. Its row, the chat's working line and the Agents tab say what runs now and its last log line.",
+    "regions": {
+      "focus": [
+        295,
+        53,
+        1136,
+        838
+      ],
+      "rail": [
+        981,
+        54,
+        450,
+        837
+      ],
+      "tail": [
+        295,
+        333,
+        666,
+        28
+      ],
+      "row": [
+        295,
+        53,
+        666,
+        808
+      ]
+    }
+  },
+  {
+    "name": "app-m-triage",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The triage deck: every permission and question waiting across chats (Demo agent as Claude Code and Codex) as one stack of cards, answered by key.",
+    "regions": {
+      "focus": [
+        380,
+        117,
+        680,
+        397
+      ],
+      "card": [
+        380,
+        117,
+        680,
+        373
+      ]
+    }
+  },
+  {
+    "name": "app-m-until",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "/until it passes: the check (node check.mjs, a real script in the chat's own folder) ran after the turn and failed; its failure went back to the agent (Demo as Claude Code), which works on round 2; the strip above the composer says what it loops on.",
+    "regions": {
+      "focus": [
+        478,
+        296,
+        760,
+        507
+      ],
+      "strip": [
+        478,
+        745,
+        760,
+        58
+      ],
+      "composer": [
+        478,
+        783,
+        760,
+        90
+      ],
+      "timeline": [
+        295,
+        53,
+        1126,
+        808
+      ],
+      "check": [
+        478,
+        296,
+        760,
+        25
+      ],
+      "live": [
+        478,
+        511,
+        760,
+        28
+      ]
+    }
+  },
+  {
+    "name": "app-m-until-end",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The /until loop at its end: failed in round 1 and 2, the agent fixed what each failure named, passed in round 3 (\"Green after 3 rounds\").",
+    "regions": {
+      "focus": [
+        295,
+        53,
+        1126,
+        808
+      ],
+      "composer": [
+        478,
+        783,
+        760,
+        90
+      ],
+      "timeline": [
+        295,
+        53,
+        1126,
+        808
+      ],
+      "checks": [
+        478,
+        296,
+        760,
+        25
+      ],
+      "end": [
+        478,
+        618,
+        760,
+        53
+      ]
+    }
+  },
+  {
+    "name": "app-m-usage",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "Limits in view: Settings › Usage, every account's 5-hour and weekly windows with their use and resets (made-up Demo accounts under the Claude Code and Codex marks). The Activity card below reads empty: the Demo writes no transcripts to count. Blanked before the capture: the column of one account's week for a single Claude model family (its header and its one figure).",
+    "regions": {
+      "focus": [
+        508,
+        226,
+        640,
+        282
+      ],
+      "dialog": [
+        260,
+        122,
+        920,
+        656
+      ]
+    }
+  },
+  {
+    "name": "app-m-widget",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "A widget in an answer: the Demo agent (as Codex) charts p95 latency by route; the chart is the widget the agent drew, live in its sandboxed frame.",
+    "regions": {
+      "focus": [
+        460,
+        200,
+        796,
+        394
+      ]
+    }
+  },
+  {
+    "name": "app-models",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The composer's model panel: effort slider, speeds, both agents' models (the Demo's: Demo Large, Deep, Fast, Mini under Claude Code; Demo Deep, Fast under Codex).",
+    "regions": {
+      "panel": [
+        930,
+        509,
+        256,
+        322
+      ],
+      "phrase": [
+        1048,
+        839,
+        138,
+        28
+      ]
+    }
+  },
+  {
+    "name": "app-rail",
+    "kind": "still",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "about": "The side panel on Changes: the two files the turn changed in relay-api, src/auth/middleware.ts open on its diff.",
+    "regions": {
+      "rail": [
+        912,
+        8,
+        520,
+        884
+      ],
+      "diff": [
+        936,
+        165,
+        480,
+        715
+      ]
+    }
+  },
+  {
+    "name": "app-send",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 120,
+    "about": "The send: the signal leaves the key, home hands over to the chat, the live line says Thinking.",
+    "regions": {
+      "composer": [
+        478,
+        404,
+        760,
+        112
+      ],
+      "send": [
+        1198,
+        476,
+        40,
+        40
+      ]
+    }
+  },
+  {
+    "name": "app-turn",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 240,
+    "about": "The last 6.5 s of a live turn (Demo agent as Claude Code refactoring session expiry) and its end: the live line, checkpoints, everything gathering into the Worked line and the answer.",
+    "regions": {
+      "timeline": [
+        295,
+        53,
+        1126,
+        808
+      ],
+      "live": [
+        478,
+        431,
+        760,
+        28
+      ],
+      "worked": [
+        478,
+        168,
+        760,
+        28
+      ],
+      "answer": [
+        478,
+        200,
+        760,
+        81
+      ]
+    }
+  },
+  {
+    "name": "app-turn-early",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 240,
+    "about": "The first 8 s of the same turn after the send: thinking, the reply under the message, the first checkpoint, the first checkpoint closing.",
+    "regions": {
+      "timeline": [
+        295,
+        53,
+        1126,
+        808
+      ],
+      "live": [
+        478,
+        279,
+        760,
+        28
+      ]
+    }
+  },
+  {
+    "name": "app-type",
+    "kind": "seq",
+    "w": 1440,
+    "h": 900,
+    "scale": 2,
+    "fps": 30,
+    "frames": 79,
+    "about": "Typing \"Refactor session expiry and test it\" into the composer on home (Demo agent as Claude Code, relay-api).",
+    "regions": {
+      "composer": [
+        478,
+        404,
+        760,
+        112
+      ]
+    }
+  }
+]

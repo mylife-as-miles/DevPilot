@@ -16,6 +16,9 @@ import { BROWSER_TOOLS, browserLineUrl, stripBrowserLine, type BrowserOp } from 
 import { demoPortal } from './demo-portal';
 import { signInShips } from '../services/sign-ins';
 import { demoSite, LOOKS, siteCss, siteHtml } from './demo-site';
+import { briefPropose, briefWork, checksBreak, checksFix, checksPropose, learnPast, recallPast } from './demo-checks';
+import { proof } from './demo-proof';
+import type { OwnToolName } from './own-tools';
 import { AUTH_FIXED, AUTH_JS, SESSION_FIXED, SESSION_JS, seedUntilFixture, untilFixture } from './demo-until';
 import { briefFiles, CHECK_LEAD, NO_PROBLEMS } from '../core/check';
 import { TRACK_TOOL_ID } from './track-tool';
@@ -48,6 +51,8 @@ export interface ScenarioContext {
   model: string;
   /** `track_work` as the bridge answers it for this chat (absent in bare tests). */
   track?: (args: unknown, stepId?: string) => { ok: boolean; text: string };
+  /** One of Devpilot's own tools (own-tools.ts), run by the bridge for this chat and step. */
+  own?: (name: OwnToolName, input: unknown, stepId?: string) => Promise<{ ok: boolean; text: string }>;
 }
 
 export type ScenarioResult = void | { error: string };
@@ -2354,6 +2359,14 @@ export const SCENARIOS = {
   untilFix,
   turnCheck,
   notifications,
+  checksFix,
+  checksPropose,
+  checksBreak,
+  briefPropose,
+  briefWork,
+  recallPast,
+  learnPast,
+  proof,
 } satisfies Record<string, Scenario>;
 export type ScenarioId = keyof typeof SCENARIOS;
 
@@ -2363,8 +2376,20 @@ export const ROTATION: ScenarioId[] = ['flagship', 'agents', 'search', 'question
 const KEYWORDS: [RegExp, ScenarioId][] = [
   // The Browser tab tools in an exact, listed order (tests and films).
   [/^browser script\b/i, 'browserScript'],
+  // A task written down (`/brief`), and the work a started brief asks for (demo-checks.ts).
+  [/^Write a brief for this task\b/, 'briefPropose'],
+  [/^# .+\n[\s\S]*\n## Done when\n/, 'briefWork'],
+  // Looking back (`/recall`, `/learn`, shared/recall.ts).
+  [/^Look through this project's earlier chats \(recall_chats\)/, 'recallPast'],
+  [/^Look back over this project's earlier chats \(recall_chats/, 'learnPast'],
   // Until green: Sable's message for a failing check, and the project to loop on (demo-until.ts).
+  // The project's own checks (demo-checks.ts): what they found, and a turn that writes a banned pattern.
+  [/^The check `Project checks` failed/, 'checksFix'],
   [/^The check `[^`]+` failed/, 'untilFix'],
+  // A correction turned into a check, and a turn that breaks one; what an agent shows for its work (demo-proof.ts).
+  [/^Turn this correction into a check\b/i, 'checksPropose'],
+  [/\bhacks?\b|\bworkarounds?\b/i, 'checksBreak'],
+  [/\bproof\b|\bprove\b/i, 'proof'],
   [/\buntil[\s-]+green\b/i, 'untilSetup'],
   // Work started outside the agent's tools and tracked (`track_work`), and the report that follows its end.
   [/^A background sub-agent reported\./, 'reported'],

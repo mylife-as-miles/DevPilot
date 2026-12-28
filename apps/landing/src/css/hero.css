@@ -1,0 +1,823 @@
+/* The hero and the intro film laid over it. */
+
+.hero {
+  position: relative;
+  min-height: max(100svh, 700px);
+  overflow: clip;
+  isolation: isolate;
+}
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: #efe9e2;
+}
+.hero-bg canvas {
+  position: absolute;
+  left: 0;
+  top: -6%;
+  width: 100%;
+  height: 112%;
+  will-change: transform;
+}
+.hero-dots,
+.hero-reveal {
+  image-rendering: pixelated;
+  opacity: 0;
+}
+/* the painting as drifting layers (hero.ts heroLive), faded in over the still one */
+.hero-live {
+  position: absolute;
+  left: 0;
+  top: -6%;
+  width: 100%;
+  height: 112%;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  will-change: transform;
+}
+.hero-live[data-on] {
+  opacity: 1;
+}
+.hero-bg .hero-live canvas.hl {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  will-change: auto;
+}
+.hero-bg .hero-live canvas.hl-glow {
+  opacity: 0;
+  will-change: opacity;
+}
+.hl-strip {
+  position: absolute;
+  left: 0;
+  width: 200%;
+  will-change: transform;
+}
+.hero-bg .hl-strip canvas {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  will-change: auto;
+}
+.hero-bg .hl-strip canvas + canvas {
+  left: 50%;
+}
+.hero[data-stage='film'] .hero-paint {
+  opacity: 0;
+}
+.hero-bg::after {
+  /* the bottom melts into the paper the next section stands on */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 14%;
+  background: linear-gradient(to bottom, rgba(244, 244, 241, 0), var(--paper));
+  pointer-events: none;
+}
+
+.hero-inner {
+  position: relative;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: calc(clamp(120px, 21vh, 220px)) var(--gutter) 0;
+  text-align: center;
+  will-change: transform;
+}
+.hero-title {
+  margin: 0;
+  font-size: clamp(46px, 8vw, 118px);
+  line-height: 0.94;
+  letter-spacing: -0.058em;
+  font-weight: 660;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.hero-title .hl {
+  display: block;
+}
+.hero-title .hl + .hl {
+  color: rgba(20, 20, 20, 0.42);
+}
+.hero-sub {
+  margin: 26px auto 0;
+  max-width: 600px;
+  font-size: clamp(17px, 1.6vw, 20px);
+  line-height: 1.5;
+  letter-spacing: -0.015em;
+  color: var(--ink-2);
+  text-wrap: balance;
+}
+.hero-sub > span {
+  display: inline;
+}
+.agent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: -0.28em;
+  height: 1.55em;
+  padding: 0 0.35em;
+  margin: 0 0.1em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 20, 20, 0.07),
+    0 2px 6px -2px rgba(20, 20, 20, 0.15);
+}
+.agent-pill .i {
+  width: 1.05em;
+  height: 1.05em;
+  margin: 0 0.06em;
+  transition: transform 0.4s var(--spring);
+}
+.agent-pill .i:nth-child(1) {
+  color: #d97757;
+}
+.agent-pill:hover .i:nth-child(1) {
+  transform: rotate(-30deg);
+}
+.agent-pill:hover .i:nth-child(2) {
+  transform: translateY(-2px) rotate(20deg);
+  transition-delay: 40ms;
+}
+.agent-pill:hover .i:nth-child(3) {
+  transform: translateY(-2px);
+  transition-delay: 80ms;
+}
+.hero .cta-row {
+  justify-content: center;
+}
+
+/* ── the intro: an agent composer, three agents, their cursors, the placeholders ── */
+
+.intro {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  display: none;
+}
+.hero[data-stage='film'] .intro {
+  display: block;
+}
+.intro-skip {
+  pointer-events: auto;
+  position: absolute;
+  right: 20px;
+  bottom: 22px;
+  z-index: 3;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 540;
+  color: #aeada9;
+  background: rgba(24, 24, 27, 0.7);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.intro-skip:hover {
+  color: #f2f1ee;
+  background: rgba(39, 39, 44, 0.85);
+}
+.intro-skip kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #7a7975;
+}
+.intro-skip.on-paper {
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(20, 20, 20, 0.08);
+}
+.intro-skip.on-paper:hover {
+  color: var(--ink);
+  background: #fff;
+}
+.intro-skip.on-paper kbd {
+  background: rgba(20, 20, 20, 0.06);
+  color: var(--mute);
+}
+
+/* act one: the app's home. Values are the desktop app's own tokens (src/styles/tokens.css). */
+.ih {
+  --ih-text: #f2f1ee;
+  --ih-text-2: #aeada9;
+  --ih-text-3: #7a7975;
+  --ih-fill-2: rgb(255 255 255 / 0.06);
+  --ih-rim: rgb(255 255 255 / 0.094);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #0c0c0e;
+  color: var(--ih-text);
+}
+.ih-field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  transform-origin: 50% 100%;
+}
+.ih-shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 62% 48% at 50% 40%, rgb(12 12 14 / 0.42) 0%, rgb(12 12 14 / 0.16) 55%, transparent 100%);
+}
+.ih-mark {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  color: var(--ih-text);
+}
+.ih-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ih-mark .mk-cells {
+  opacity: 0;
+}
+.ih-echo {
+  /* an antenna tip's light, a thin ring round its ball for a moment with a key (intro.ts) */
+  position: absolute;
+  left: 26.5%;
+  top: 13.6%;
+  width: 19%;
+  height: 19%;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+}
+.ih-echo[data-tip='1'] {
+  left: 73.5%;
+}
+.ih-title {
+  position: absolute;
+  margin: 0;
+  text-align: center;
+  font-weight: 600;
+  letter-spacing: -0.032em;
+  line-height: 1.05;
+  text-wrap: balance;
+  color: var(--ih-text);
+}
+.ih-veil {
+  position: absolute;
+  left: 0;
+  top: 0;
+  image-rendering: pixelated;
+}
+
+.ic {
+  /* the app's composer: a glass pane carved round its send key */
+  position: absolute;
+  color: var(--ih-text);
+}
+.cove-glass {
+  position: absolute;
+  inset: 0;
+  background: rgb(15 15 18 / 0.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  backdrop-filter: blur(22px) saturate(1.15);
+}
+.cove {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+.cove-near {
+  fill: rgb(0 0 0 / 0.42);
+  transform: translateY(1px);
+  filter: blur(1.5px);
+}
+.cove-far {
+  fill: rgb(0 0 0 / 0.5);
+  transform: translateY(9px);
+  filter: blur(10px);
+}
+.cove-rim {
+  fill: none;
+  stroke: var(--ih-rim);
+  stroke-width: 1;
+}
+.cove-trace {
+  fill: none;
+  stroke: #f2f1ee;
+  stroke-width: 1.2;
+  stroke-dasharray: 0 1;
+  opacity: 0;
+}
+.ic-text,
+.ic-status {
+  position: absolute;
+  left: 16px;
+  right: 56px;
+  top: 15px;
+  font-size: 14px;
+  line-height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ic-text .ph {
+  color: var(--ih-text-3);
+}
+.ic-caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 17px;
+  vertical-align: -3px;
+  margin-left: 1px;
+  background: var(--ih-text);
+  animation: caret 1s steps(2, jump-none) infinite;
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+.ic-status {
+  opacity: 0;
+}
+.ic-bar {
+  position: absolute;
+  left: 6px;
+  right: 52px;
+  bottom: 6px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.ic-disc,
+.ic-mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  border-radius: 999px;
+  color: var(--ih-text-2);
+  background: var(--ih-fill-2);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+.ic-disc {
+  width: 28px;
+}
+.ic-disc .i {
+  width: 16px;
+  height: 16px;
+}
+.ic-mode {
+  gap: 6px;
+  padding: 0 11px 0 9px;
+}
+.ic-mode .i {
+  width: 15px;
+  height: 15px;
+}
+.ic-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ic-ultra {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ih-text-3);
+}
+.ic-ultra .i {
+  width: 14px;
+  height: 14px;
+}
+.ic-phrase {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 6px;
+  color: var(--ih-text-2);
+  white-space: nowrap;
+}
+.ic-phrase b {
+  font-weight: 500;
+  color: var(--ih-text-3);
+}
+.ic-phrase em {
+  font-style: normal;
+  color: var(--ih-text-3);
+}
+.ic-key {
+  /* the send key: a 40 px disc resting in the cove */
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgb(15 15 18 / 0.6);
+  box-shadow:
+    inset 0 0 0 1px var(--ih-rim),
+    0 0 0 1px rgb(0 0 0 / 0.42);
+  color: var(--ih-text-3);
+}
+.ic-key .i {
+  grid-area: 1 / 1;
+  width: 21px;
+  height: 21px;
+}
+.ic-key .stop {
+  display: none;
+  width: 18px;
+  height: 18px;
+}
+.ic-key[data-k='send'],
+.ic-key[data-k='stop'] {
+  background: #f2f1ee;
+  color: #0a0a0b;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+}
+.ic-key[data-k='stop'] .arrow {
+  display: none;
+}
+.ic-key[data-k='stop'] .stop {
+  display: block;
+}
+
+.ih-chips {
+  /* the next chat's agent, folder and working tree, under the pane */
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 7px;
+}
+.hc {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 9px 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ih-text-2);
+  white-space: nowrap;
+}
+.hc .i {
+  width: 14px;
+  height: 14px;
+  color: var(--ih-text-3);
+}
+.hc .i.claude {
+  color: #d97757;
+}
+.hc .i.caret {
+  width: 12px;
+  height: 12px;
+  margin-left: -2px;
+  opacity: 0.7;
+}
+
+/* words that shine while something works */
+.shine {
+  background: linear-gradient(90deg, var(--mute) 0%, var(--mute) 40%, var(--ink) 50%, var(--mute) 60%, var(--mute) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shine 1.8s linear infinite;
+}
+@keyframes shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+.dark .shine,
+.ih .shine {
+  background-image: linear-gradient(90deg, var(--ivory-3) 0%, var(--ivory-3) 40%, var(--ivory) 50%, var(--ivory-3) 60%, var(--ivory-3) 100%);
+}
+
+.ia {
+  /* an agent card in the intro: the app's floating glass */
+  position: absolute;
+  width: 250px;
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  background: rgb(22 22 26 / 0.72);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow:
+    inset 0 0 0 1px var(--ih-rim),
+    0 0 0 1px rgb(0 0 0 / 0.4),
+    0 4px 10px -4px rgb(0 0 0 / 0.5),
+    0 18px 40px -18px rgb(0 0 0 / 0.7);
+  font-size: 13px;
+  color: var(--ih-text);
+}
+.ia-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 580;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.ia-mark {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  color: var(--ih-text);
+}
+.ia-mark .i {
+  width: 16px;
+  height: 16px;
+}
+.ia-mark.claude {
+  color: #d97757;
+}
+.ia-head small {
+  margin-left: auto;
+  font-weight: 450;
+  color: var(--ih-text-3);
+  font-size: 12px;
+}
+.ia-line {
+  margin-top: 9px;
+  color: var(--ih-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ia-bar {
+  margin-top: 10px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.07);
+  overflow: hidden;
+}
+.ia-bar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  /* the app's meters are dithered: ivory cells, not a gradient */
+  background-color: rgb(242 241 238 / 0.35);
+  background-image: linear-gradient(90deg, #f2f1ee 50%, transparent 50%);
+  background-size: 2px 100%;
+  transform-origin: left;
+  transform: scaleX(var(--p, 0));
+}
+.ia-subs {
+  display: flex;
+  gap: 4px;
+  margin-top: 10px;
+}
+.ia-subs i {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
+  position: relative;
+}
+.ia-subs i::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 2px;
+  background: #f2f1ee;
+  opacity: var(--on, 0.18);
+}
+
+.iw {
+  /* wires from the composer to each agent */
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.iw path {
+  fill: none;
+  stroke: rgb(242 241 238 / 0.3);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 5;
+}
+
+.icur {
+  /* an agent's cursor */
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+.icur svg {
+  width: 20px;
+  height: 22px;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+}
+.icur-tag {
+  position: absolute;
+  left: 15px;
+  top: 19px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px 0 5px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: var(--ivory);
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+  box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.4);
+}
+.icur-tag .i {
+  width: 13px;
+  height: 13px;
+}
+.icur.claude .icur-tag {
+  background: #c96442;
+}
+.icur.codex .icur-tag {
+  background: #141414;
+}
+.icur.opencode .icur-tag {
+  background: #4a4a47;
+}
+
+.ph-box {
+  /* a dithered placeholder an agent lays where a part of the page will be */
+  position: absolute;
+  border-radius: 10px;
+  background-color: rgba(20, 20, 20, 0.04);
+  background-image: radial-gradient(rgba(20, 20, 20, 0.34) 0.9px, transparent 1.2px);
+  background-size: 5px 5px;
+  box-shadow: inset 0 0 0 1px rgba(20, 20, 20, 0.1);
+}
+.ph-box.sel {
+  box-shadow:
+    inset 0 0 0 1px rgba(20, 20, 20, 0.1),
+    0 0 0 1.5px var(--ink);
+}
+.ph-box .ph-tag {
+  position: absolute;
+  left: -1.5px;
+  top: -24px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px 6px 6px 0;
+  background: var(--ink);
+  color: var(--ivory);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.ph-box .ph-h {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px var(--ink);
+  opacity: var(--hs, 0);
+}
+.ph-h.tl {
+  left: -4px;
+  top: -4px;
+}
+.ph-h.tr {
+  right: -4px;
+  top: -4px;
+}
+.ph-h.bl {
+  left: -4px;
+  bottom: -4px;
+}
+.ph-h.br {
+  right: -4px;
+  bottom: -4px;
+}
+.ph-box.sky {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.7);
+  border-radius: 0;
+}
+.ph-box.sky .ph-tag {
+  left: 12px;
+  top: 12px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+}
+
+@media (max-width: 720px) {
+  .hero-inner {
+    padding-top: 118px;
+  }
+  .ia {
+    width: 226px;
+    font-size: 12px;
+  }
+  .btn-dl,
+  .btn-dark {
+    height: 56px;
+  }
+}
+
+/* A phone requesting the desktop site can have a 980px layout and almost twice that height. */
+@media (min-width: 721px) and (orientation: portrait) {
+  .hero {
+    min-height: max(700px, min(100svh, 100vw));
+  }
+  .hero-inner {
+    padding-top: clamp(120px, 16vw, 205px);
+  }
+}
+
+/* Show the app mark until the first frame. A slow or missing script leaves the page usable. */
+html[data-intro] {
+  --intro-grace: 1600ms;
+}
+@media (hover: none) and (pointer: coarse) {
+  html[data-intro] {
+    --intro-grace: 800ms;
+  }
+}
+html[data-intro] .hero::before {
+  content: '';
+  position: absolute;
+  top: min(50%, 46svh);
+  left: 50%;
+  width: 48px;
+  height: 48px;
+  transform: translate(-50%, -50%);
+  background: url('/favicon.svg') center / contain no-repeat;
+  pointer-events: none;
+  animation: intro-mark-out 250ms ease var(--intro-grace) forwards;
+}
+html[data-intro] .hero [data-film],
+html[data-intro] .nav,
+html[data-intro] .hero-paint {
+  opacity: 0;
+  animation: intro-fallback 250ms ease var(--intro-grace) forwards;
+}
+.hero[data-stage='film'] .hero-bg {
+  background: var(--paper);
+}
+html[data-intro] .hero-bg {
+  background: #0c0c0e;
+  animation: intro-paper 250ms ease var(--intro-grace) forwards;
+}
+@keyframes intro-mark-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes intro-paper {
+  to {
+    background: var(--paper);
+  }
+}
+@keyframes intro-fallback {
+  to {
+    opacity: 1;
+  }
+}
+.ph-box.below .ph-tag {
+  top: auto;
+  bottom: -24px;
+  border-radius: 0 6px 6px 6px;
+}

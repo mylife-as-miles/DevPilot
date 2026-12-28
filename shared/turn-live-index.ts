@@ -1,5 +1,12 @@
-import type { TimelineItem } from './protocol';
+import type { TimelineItem, ToolItem } from './protocol';
 import { isNobodysWords, parseSynthetic } from './synthetic';
+
+/**
+ * Whether a proposed check or a proof stands as its card in the conversation, in its place and never
+ * folded. A call that was refused is a step like any other. One rule for the bridge, the window and
+ * the phone (which shows the card as a widget it cannot draw).
+ */
+export const cardShows = (i: Pick<ToolItem, 'status'>) => i.status !== 'error' && i.status !== 'denied' && i.status !== 'cancelled';
 
 export type RootShape = 'head' | 'command' | 'steer' | 'notification' | 'hidden' | 'step' | 'work' | 'notice' | 'card' | 'visible' | 'output' | 'text' | 'interrupt' | 'end';
 export function rootShape(i: TimelineItem): RootShape | undefined {
@@ -21,6 +28,7 @@ export function rootShape(i: TimelineItem): RootShape | undefined {
     case 'tool':
       if (i.check) return;
       if (i.kind === 'todo') return 'work';
+      if (i.kind === 'proposal' || i.kind === 'proof') return cardShows(i) ? 'visible' : 'step';
       return ['plan', 'share', 'widget'].includes(i.kind) ? 'visible' : 'step';
     case 'notice':
       if (i.early || i.until || i.agentSwitch || i.variant === 'rewind') return 'end';

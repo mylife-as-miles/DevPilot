@@ -11,6 +11,9 @@ import { VERSION } from '../version';
 import { writeDurableSync } from '../util/durable';
 import { remoteRef } from './css-scan';
 
+/** The app's notes for agents, one file per area, beside CLAUDE.md (which is their index). */
+const NOTES = 'docs/agents';
+
 /**
  * Customize Sable: the person changes the app they are using, with an agent.
  *
@@ -467,18 +470,18 @@ export class Customizer {
   // ── the reference the Customize chat's agent reads ──
 
   /** Where the reference is copied from: the app's resources, or this source tree in development. */
-  private referenceSource(): { claude: string; styles: string } | undefined {
-    if (this.opts.reference) return { claude: path.join(this.opts.reference, 'CLAUDE.md'), styles: path.join(this.opts.reference, 'styles') };
+  private referenceSource(): { claude: string; notes: string; styles: string } | undefined {
+    if (this.opts.reference) return { claude: path.join(this.opts.reference, 'CLAUDE.md'), notes: path.join(this.opts.reference, NOTES), styles: path.join(this.opts.reference, 'styles') };
     try {
       const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-      if (existsSync(path.join(root, 'CLAUDE.md')) && existsSync(path.join(root, 'src'))) return { claude: path.join(root, 'CLAUDE.md'), styles: path.join(root, 'src') };
+      if (existsSync(path.join(root, 'CLAUDE.md')) && existsSync(path.join(root, 'src'))) return { claude: path.join(root, 'CLAUDE.md'), notes: path.join(root, NOTES), styles: path.join(root, 'src') };
     } catch {
       /* none */
     }
     return undefined;
   }
 
-  /** `<data>/custom/reference`: CLAUDE.md and every stylesheet of the app, as of the running version. */
+  /** `<data>/custom/reference`: CLAUDE.md, the notes it leads to and every stylesheet of the app, as of the running version. */
   referenceDir() {
     return path.join(this.dir, 'reference');
   }
@@ -488,7 +491,8 @@ export class Customizer {
     const src = this.referenceSource();
     if (!src) return false;
     const files = existsSync(src.styles) ? cssFiles(src.styles) : [];
-    const stamp = sha256([this.version, ...[src.claude, ...files.map((f) => path.join(src.styles, f))].map((f) => {
+    const notes = existsSync(src.notes) ? readdirSync(src.notes).filter((f) => f.endsWith('.md')).sort() : [];
+    const stamp = sha256([this.version, ...[src.claude, ...notes.map((f) => path.join(src.notes, f)), ...files.map((f) => path.join(src.styles, f))].map((f) => {
       try {
         const st = statSync(f);
         return `${f}:${st.size}:${st.mtimeMs}`;
@@ -507,6 +511,8 @@ export class Customizer {
       rmSync(out, { recursive: true, force: true });
       mkdirSync(path.join(out, 'styles'), { recursive: true });
       if (existsSync(src.claude)) copyFileSync(src.claude, path.join(out, 'CLAUDE.md'));
+      if (notes.length) mkdirSync(path.join(out, NOTES), { recursive: true });
+      for (const f of notes) copyFileSync(path.join(src.notes, f), path.join(out, NOTES, f));
       for (const f of files) {
         mkdirSync(path.dirname(path.join(out, 'styles', f)), { recursive: true });
         copyFileSync(path.join(src.styles, f), path.join(out, 'styles', f));
@@ -805,7 +811,7 @@ export function customBrief(p: { dir: string; reference: string; workspace?: str
   return [
     '<customize_sable>',
     `This is Devpilot's Customize chat. Devpilot (version ${p.version}) is the desktop app the person is using to talk to you: an Electron and React interface for Claude Code and Codex. Here they ask you to change how Devpilot looks.`,
-    `Reference: ${ref}/CLAUDE.md (architecture and design language) and ${ref}/styles/ (every stylesheet of the app, by source path; tokens in styles/styles/tokens.css). Read the rules you override before you write; use only classes, data attributes and tokens you found there.`,
+    `Reference: ${ref}/${NOTES}/design.md (the design language; ${ref}/CLAUDE.md says which other notes there are) and ${ref}/styles/ (every stylesheet of the app, by source path; tokens in styles/styles/tokens.css). Read the rules you override before you write; use only classes, data attributes and tokens you found there.`,
     `Write plain CSS to ${dir}/styles.css. Devpilot loads it after its own styles and applies every save within a moment, with no reload, and it survives updates. Override tokens on :root and the app's classes; raise specificity where a rule does not win.`,
     !build
       ? 'When CSS cannot do it (behaviour, new controls), say so plainly: here Devpilot changes by its stylesheet only.'

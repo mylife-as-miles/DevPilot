@@ -162,9 +162,9 @@ export const isActive = (item: ToolItem) => item.status === 'pending' || item.st
 
 const EXPLORE_KINDS = new Set(['read', 'search', 'glob', 'fetch']);
 
-/** Tools that only look at things, and went fine: candidates for folding into one "Explored" row. */
+/** Tools that only look at things, and went fine: candidates for folding into one "Explored" row. Another chat that was read is always named. */
 export function isExplore(item: TimelineItem | undefined): boolean {
-  return !!item && item.type === 'tool' && EXPLORE_KINDS.has(item.kind) && (item.status === 'done' || item.status === 'running' || item.status === 'pending');
+  return !!item && item.type === 'tool' && !item.past && EXPLORE_KINDS.has(item.kind) && (item.status === 'done' || item.status === 'running' || item.status === 'pending');
 }
 
 export function hostOf(url: string): string {
