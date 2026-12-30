@@ -79,6 +79,17 @@ it.runIf(process.env.DEVPILOT_TEST_BEND === '1')('checks the example with the re
   expect(fail.snapshot).not.toBe(pass.snapshot);
 }, 110_000);
 
+it.runIf(process.env.DEVPILOT_TEST_BEND === '1')('requires a proof for every imported law', async () => {
+  const { root, proof } = await fixture();
+  const initial = await captureLaws(root, signal);
+  const example = await readFile(proof, 'utf8');
+  for (const partial of [example.split('def Laws.no_duplicate')[0], example.split('def Laws.no_excess')[0]]) {
+    await writeFile(proof, partial);
+    // A snapshot identifier means the input reached the kernel and failed there.
+    expect(await checkProof(initial, signal)).toMatchObject({ status: 'failed', snapshot: expect.any(String) });
+  }
+}, 110_000);
+
 // A controllable native-process boundary for race tests. The real kernel is exercised above.
 it.skipIf(process.platform === 'win32')('uses only trusted compiler paths and never accepts stale proof inputs', async () => {
   const { root, folder, model } = await fixture();

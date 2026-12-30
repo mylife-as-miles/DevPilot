@@ -1,4 +1,4 @@
-// Optional developer check. Neither desktop process imports Bend or starts its compiler.
+// Developer check for the bundled policies. Per-project desktop checks live in server/verification.ts.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
