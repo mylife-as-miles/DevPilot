@@ -32,7 +32,7 @@ async function until(pred: () => boolean, what: string, ms = 45_000) {
 
 const TASK = 'refactor the session module';
 
-function setup(services = false) {
+function setup(services = false, autoApprove = true) {
   const home = mkdtempSync(path.join(tmpdir(), 'sable-brigade-'));
   temps.push(home);
   const repo = path.join(home, 'code', 'relay');
@@ -63,12 +63,110 @@ function setup(services = false) {
     if (e.type !== 'permission.added') return;
     const { sessionId, id } = e.request;
     approvals.push(sessionId);
-    setImmediate(() => void app.call('permission.respond', { sessionId, requestId: id, optionId: 'allow' }));
+    if (autoApprove) setImmediate(() => void app.call('permission.respond', { sessionId, requestId: id, optionId: 'allow' }));
   });
   return { app, open, repo, approvals, coordinator, start };
 }
 
 describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
+  it.each(['worker stop', 'worker model change', 'coordinator stop', 'repeated coordinator stop', 'coordinator deletion', 'coordinator archive'] as const)(
+    'does not dispatch after %s while the worker is entering its lane', async event => {
+      const { app, coordinator, start, approvals } = setup(false, false);
+      const id = await coordinator();
+      if (event === 'repeated coordinator stop') await app.call('session.interrupt', { sessionId: id, hold: true });
+      const lanes = app['lanes'];
+      const enter = lanes.enterNow.bind(lanes);
+      // The app publishes the new chat before Git finishes creating its worktree.
+      vi.spyOn(lanes, 'enterNow').mockImplementationOnce(async (worker, ...args) => {
+        if (event === 'worker model change') await app.call('session.setModel', { sessionId: worker.id, model: 'demo-fast' });
+        else if (event === 'coordinator deletion') await app.call('session.close', { sessionId: id, remove: true });
+        else if (event === 'coordinator archive') await app.call('session.update', { sessionId: id, patch: { archived: true } });
+        else await app.call('session.interrupt', { sessionId: event === 'worker stop' ? worker.id : id, hold: true });
+        return enter(worker, ...args);
+      });
+      const dispatch = vi.spyOn(app['brigade']['host'], 'dispatch');
+      const worker = await start(id, { autoReview: true });
+      expect(dispatch.mock.calls).toHaveLength(0);
+      expect(approvals).toEqual([]);
+      expect(worker.items.some(item => item.type === 'user')).toBe(false);
+      expect(worker.meta.brigade?.autoReview).toBe(false);
+      expect(worker.meta.lane).toBeTruthy();
+      expect(await app.call('lane.discard', { sessionId: worker.id })).toEqual({ ok: true });
+    },
+  );
+
+  it.each(['earlier coordinator stop', 'copied assignment'] as const)('honours a fresh explicit launch (%s)', async event => {
+    const { app, coordinator, start, approvals } = setup();
+    const id = await coordinator();
+    const host = app['brigade']['host'];
+    if (event === 'earlier coordinator stop') {
+      await app.call('session.interrupt', { sessionId: id, hold: true });
+      expect(app.runtime(id).stopRequested).toBe(true);
+    } else {
+      const open = host.open;
+      vi.spyOn(host, 'open').mockImplementationOnce((parent, unit, task) => open(parent, unit, structuredClone(task)));
+    }
+    const dispatch = vi.spyOn(host, 'dispatch');
+    const worker = await start(id, { autoReview: true });
+    expect(dispatch.mock.calls).toHaveLength(1);
+    await until(() => !!worker.meta.brigade?.review && worker.meta.brigade.review.state !== 'running', 'the approved review');
+    expect(approvals).toContain(worker.id);
+    expect(worker.items.filter(i => i.type === 'tool' && i.check)).toMatchObject([{ status: 'done' }]);
+    expect(worker.meta.brigade?.review?.reviewer).toBe('demo');
+    expect(worker.meta.brigade?.review?.state).not.toBe('passed');
+    expect(worker.meta.brigade?.autoReview).toBe(false);
+    if (event === 'earlier coordinator stop') expect(app.runtime(id).stopRequested).toBe(true);
+  });
+
+  it('does not spend an archived worker’s review on a later personal turn', async () => {
+    const { app, coordinator, start } = setup();
+    const brigade = app['brigade'];
+    const request = vi.spyOn(brigade, 'act');
+    const rest = vi.spyOn(brigade, 'atRest');
+    // Archive while the first turn is waiting for permission, before the demo answers it.
+    const unsubscribe = app.subscribe(e => {
+      if (e.type === 'permission.added') {
+        unsubscribe();
+        void app.call('session.update', { sessionId: e.request.sessionId, patch: { archived: true } });
+      }
+    });
+    const worker = await start(await coordinator(), { autoReview: true });
+    const rests = () => rest.mock.calls.filter(([chat]) => chat === worker).length;
+    await until(() => rests() > 0 && !brigade['scheduled'].has(worker), 'archived worker to settle');
+    expect(worker.meta.archived).toBe(true);
+    expect(request).not.toHaveBeenCalled();
+
+    const previous = rests();
+    await app.call('session.update', { sessionId: worker.id, patch: { archived: false } });
+    await app.call('session.send', { sessionId: worker.id, text: 'Explain the work' });
+    await until(() => rests() > previous && !brigade['scheduled'].has(worker), 'personal turn to settle');
+    expect(request).not.toHaveBeenCalled();
+    expect(worker.meta.brigade?.autoReview).toBe(false);
+  });
+
+  it('does not request an automatic review for a discarded assignment even if already scheduled', async () => {
+    const { app, coordinator, start } = setup();
+    const worker = await start(await coordinator());
+    await until(() => worker.items.some(i => i.type === 'turn') && !worker.turnActive, 'worker turn');
+    const brigade = app['brigade'];
+    const request = vi.spyOn(brigade, 'act');
+    const task = { ...worker.meta.brigade!, autoReview: true };
+    worker.update({ brigade: task });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      brigade.atRest(worker);
+      // A discard may be observed before its old opt-in and lane disappear.
+      worker.update({ brigade: { ...task, outcome: 'discarded' } });
+      vi.runOnlyPendingTimers();
+      brigade.atRest(worker);
+      vi.runOnlyPendingTimers();
+      expect(request).not.toHaveBeenCalled();
+      expect(worker.meta.brigade?.outcome).toBe('discarded');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('waits with its one review until the project’s checks have looked and what they sent back is fixed', async () => {
     const { app, start, coordinator } = setup(true);
     const worker = await start(await coordinator(), { autoReview: true, task: 'Do it with a workaround' });

@@ -35,7 +35,8 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
       throw Error('Configure the private link before sending.');
     }
     const { coordinatorId } = request;
-    const parent = app.runtime(coordinatorId).meta;
+    const coordinator = app.runtime(coordinatorId);
+    const parent = coordinator.meta;
     if (parent.archived || parent.lane || parent.brigade || parent.chat) throw Error('Choose a project coordinator.');
     const inbox = async (): Promise<RemoteInbox> => ({
       machine: link.machine, peer: link.peer,
@@ -64,11 +65,18 @@ export function registerRemoteBrigade(app: App, link = desktopLink) {
           throw Error('Choose and approve a local provider and model.');
         }
         if (app.brigadeWorker(id)) throw Error('A worker already owns this request.');
+        // The network claim is part of this approval. A stop during it must count even if a previous stop is still latched.
+        const cwd = parent.cwd;
+        const stops = app.stopsOf(coordinator);
         starting.add(id);
         let claimed = false;
         try {
           const approved = await link.claim(id, request.task);
           claimed = true;
+          if (app.brigadeWorker(id)) throw Error('A worker already owns this request.');
+          if (app.runtime(coordinatorId) !== coordinator || coordinator.meta.cwd !== cwd || app.stopsOf(coordinator) !== stops) {
+            throw Error('The coordinator was stopped or changed during approval.');
+          }
           await app.startBrigade(coordinatorId, {
             name: (approved.role || approved.from).slice(0, 64) + ' · ' + id.slice(0, 8),
             task: approved.task, remoteId: id, paths: [], autoReview: false,

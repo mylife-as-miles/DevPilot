@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BrigadeLink, brigadeLinkFromEnv } from '../server/core/brigade-link'
 import { readDesktopLink, registerRemoteBrigade } from '../server/core/remote-brigade'
 import type { App } from "../server/app"
@@ -213,12 +213,14 @@ it('requires explicit local approval, binds a worker once, and shares only a man
   let worker: SessionMeta | undefined
   const queue: string[] = []
   const saved: string[] = []
+  const coordinator = { meta: { id: 'project', cwd: 'local-only' }, stopRequested: true }
   const app = {
     register(name: string, handler: typeof invoke) {
       expect(name).toBe('brigade.link')
       invoke = handler
     },
-    runtime(id: string) { return { meta: { id, cwd: 'local-only' }, queue } },
+    runtime(id: string) { return id === coordinator.meta.id ? coordinator : { meta: { id, cwd: 'local-only' }, queue } },
+    stopsOf() { return 1 },
     brigadeWorker() { return worker },
     canManageBrigadeWorker(parent: SessionMeta, current: SessionMeta) { return current.brigade?.coordinatorId === parent.id },
     async hydrateBrigadeWorker() {
@@ -269,6 +271,46 @@ it('requires explicit local approval, binds a worker once, and shares only a man
   expect(JSON.stringify(reply)).not.toContain('local-only')
 })
 
+it.each(['repeated stop', 'project move', 'replaced chat', 'new worker', 'lost claim'] as const)(
+  'revalidates a local approval after a %s during the claim', async change => {
+    const { sender, receiver } = await pair()
+    const { id, task } = await sender.send(unit)
+    const link = receiver()
+    type Route = RemoteBrigadeMethods['brigade.link']
+    let invoke!: (input: Route['params']) => Promise<Route['result']>
+    const coordinatorId = 'project'
+    let coordinator = { meta: { id: coordinatorId, cwd: 'local-only' }, stopRequested: true }
+    let stops = 1
+    let worker: SessionMeta | undefined
+    const startBrigade = vi.fn()
+    const app = {
+      register(_name: string, handler: typeof invoke) { invoke = handler },
+      runtime() { return coordinator },
+      stopsOf() { return stops },
+      brigadeWorker() { return worker },
+      startBrigade,
+    } as unknown as App
+    registerRemoteBrigade(app, link)
+    const claim = link.claim.bind(link)
+    vi.spyOn(link, 'claim').mockImplementationOnce(async (...args) => {
+      if (change === 'lost claim') await receiver().claim(id)
+      const approved = await claim(...args)
+      if (change === 'repeated stop') stops++
+      if (change === 'project move') coordinator.meta.cwd = 'other-local-only'
+      if (change === 'replaced chat') coordinator = { ...coordinator }
+      if (change === 'new worker') worker = { id: 'existing-worker' } as SessionMeta
+      return approved
+    })
+    const approval = invoke({ action: 'approve', id, task, coordinatorId, provider: 'demo', model: 'local', approved: true })
+    await expect(approval).rejects.toThrow()
+    expect(startBrigade).not.toHaveBeenCalled()
+    const [shared] = await sender.list()
+    expect(shared.status).toBe(change === 'new worker' || change === 'lost claim' ? 'running' : 'failed')
+    expect(shared.result).toBeUndefined()
+    expect(JSON.stringify(shared)).not.toContain('local-only')
+  },
+)
+
 it('does not close a linked task between claiming it and opening the local worker', async () => {
   const { sender, receiver } = await pair()
   const { id, task } = await sender.send(unit)
@@ -277,9 +319,11 @@ it('does not close a linked task between claiming it and opening the local worke
   let enter!: () => void, release!: () => void
   const entered = new Promise<void>(resolve => { enter = resolve })
   const wait = new Promise<void>(resolve => { release = resolve })
+  const coordinator = { meta: { cwd: 'local' }, queue: [] }
   const app = {
     register(_name: string, handler: typeof invoke) { invoke = handler },
-    runtime() { return { meta: { cwd: 'local' }, queue: [] } },
+    runtime() { return coordinator },
+    stopsOf() { return 0 },
     brigadeWorker() { return undefined },
     async startBrigade() {
       enter()

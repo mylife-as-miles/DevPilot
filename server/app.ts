@@ -643,6 +643,7 @@ export class App {
 
   private brigade = new Brigade({
     sessions: this.sessions,
+    stops: rt => this.stopsOf(rt),
     checks: this.checks,
     hydrate: rt => this.hydrateAsync(rt),
     open: async (parent, unit, brigade) => {
@@ -5429,7 +5430,7 @@ export class App {
   private stops = new Map<string, number>();
   /** Per chat, how often it was closed or let go: a move begun before does not go on. */
   private closes = new Map<string, number>();
-  private stopsOf(rt: SessionRuntime) {
+  stopsOf(rt: SessionRuntime) {
     return this.stops.get(rt.id) ?? 0;
   }
   private closesOf(rt: SessionRuntime) {
@@ -8030,7 +8031,10 @@ export class App {
       }
       // Muted is kept only while true: unmuting clears the field.
       if (typeof patch.muted === 'boolean') flags.muted = patch.muted || undefined;
-      this.runtime(sessionId).update(flags);
+      const rt = this.runtime(sessionId);
+      // A later turn after unarchiving must not spend this assignment’s unused review.
+      if (flags.archived && rt.meta.brigade?.autoReview) flags.brigade = { ...rt.meta.brigade, autoReview: false };
+      rt.update(flags);
       return { ok: true };
     });
 
