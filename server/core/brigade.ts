@@ -1,6 +1,9 @@
+import { existsSync } from 'node:fs';
+import { ScheduleQueue, type Reservation, type ScheduleOp } from '../../shared/scheduler';
 import { randomUUID } from 'node:crypto';
 import { canDispatch } from '../../shared/verification/index';
-import { brigadeReady, sameRevision, type BrigadeEvidence, type BrigadeMethods, type BrigadeRevision, type BrigadeTask, type BrigadeUnit } from '../../shared/brigade';
+import { changedAt } from '../../shared/proof';
+import { scheduledTask, brigadeReady, sameRevision, type BrigadeEvidence, type BrigadeMethods, type BrigadeRevision, type BrigadeTask, type BrigadeUnit } from '../../shared/brigade';
 import type { LaneLandResult, SessionLane, ToolItem, UserItem } from '../../shared/protocol';
 import { syntheticOf } from '../../shared/synthetic';
 import { repoRoot } from '../services/git';
@@ -10,6 +13,7 @@ import type { SessionRuntime } from './runtime';
 import { runCheck, type CheckRunner } from './until';
 
 interface Host {
+  scheduleFile?: () => string;
   sessions: Map<string, SessionRuntime>;
   stops?: (rt: SessionRuntime) => number;
   open: (coordinator: SessionRuntime, unit: BrigadeUnit, task: BrigadeTask) => Promise<SessionRuntime>;
@@ -27,7 +31,7 @@ const overlaps = (a: string[], b: string[]) => a.some(left => b.some(right => co
 /** Hosts can copy the assignment into session metadata when opening a worker. */
 function sameAssignment(current: BrigadeTask | undefined, task: BrigadeTask): current is BrigadeTask {
   return current?.coordinatorId === task.coordinatorId && current.name === task.name && current.remoteId === task.remoteId &&
-    current.provider === task.provider && current.autoReview === task.autoReview && current.paths.length === task.paths.length &&
+    current.scheduleRoot === task.scheduleRoot && current.scheduleKey === task.scheduleKey && current.provider === task.provider && current.autoReview === task.autoReview && current.paths.length === task.paths.length &&
     current.paths.every((scope, i) => scope === task.paths[i]);
 }
 
@@ -69,12 +73,58 @@ export class Brigade {
   private landing = new Set<string>();
   private scheduled = new Map<SessionRuntime, ReturnType<typeof setTimeout>>();
   private closed = false;
+  private beforeWork = new WeakMap<SessionRuntime, string>();
 
   constructor(private host: Host) {}
 
   private isCoordinator(parent: SessionRuntime) {
     const { lane, brigade, chat, archived } = parent.meta;
     return this.host.sessions.get(parent.id) === parent && !lane && !brigade && !chat && !archived;
+  }
+
+  private withSchedule<T>(use: (queue: ScheduleQueue) => T): T {
+    const file = this.host.scheduleFile?.();
+    if (!file || this.closed) throw Error('The scheduling service is unavailable.');
+    const sqlite = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
+    const db = new sqlite.DatabaseSync(file);
+    try {
+      db.exec('PRAGMA busy_timeout=250');
+      return use(new ScheduleQueue(db, canDispatch, 4));
+    } finally { db.close(); }
+  }
+
+  private reservations(root: string): Reservation[] {
+    const workers: Reservation[] = [];
+    const tickets = new Set<string>();
+    for (const { meta } of this.host.sessions.values()) {
+      const task = meta.brigade;
+      if (!task || (meta.lane?.root ?? task.scheduleRoot) !== root) continue;
+      if (task.scheduleKey) tickets.add(task.scheduleKey);
+      workers.push({ ticket: task.scheduleKey, paths: task.paths, state: task.outcome ?? 'busy' });
+    }
+    for (const [task, folder] of this.preparing) {
+      if (folder === root && (!task.scheduleKey || !tickets.has(task.scheduleKey))) {
+        workers.push({ ticket: task.scheduleKey, paths: task.paths, state: 'busy' });
+      }
+    }
+    return workers;
+  }
+
+  async schedule(coordinatorId: string, op?: ScheduleOp) {
+    const parent = this.host.sessions.get(coordinatorId);
+    if (!parent || !this.isCoordinator(parent)) throw Error('Open a local coordinator chat.');
+    const cwd = parent.meta.cwd;
+    const root = await repoRoot(cwd);
+    if (!root || this.closed || !this.isCoordinator(parent) || parent.meta.cwd !== cwd) throw Error('Open an active Git project.');
+    return this.withSchedule(queue => queue.board(root, this.reservations(root), op));
+  }
+
+  private signal(root: string, event: 'checks.passed' | 'change.saved', ticket?: string) {
+    const file = this.host.scheduleFile?.();
+    if (!file || this.closed || !existsSync(file)) return;
+    // An unavailable optional queue cannot invalidate a completed native check or landing.
+    try { this.withSchedule(queue => queue.signal(root, event, ticket)); }
+    catch { console.warn('[brigade] Could not record the scheduling event.'); }
   }
 
   async start(coordinatorId: string, input: BrigadeUnit) {
@@ -93,6 +143,7 @@ export class Brigade {
     const task: BrigadeTask = {
       coordinatorId, name: unit.name, paths: unit.paths, provider: unit.provider, autoReview: unit.autoReview,
       ...(unit.remoteId && { remoteId: unit.remoteId }),
+      ...(unit.scheduleKey && { scheduleKey: unit.scheduleKey, scheduleRoot: root }),
     };
     // Reserve before the first asynchronous launch. Two windows cannot claim the same scope.
     const reserve = (other: BrigadeTask, folder: string) => {
@@ -103,9 +154,24 @@ export class Brigade {
     };
     for (const [other, folder] of this.preparing) reserve(other, folder);
     for (const { meta } of this.host.sessions.values()) if (meta.brigade) reserve(meta.brigade, meta.lane?.root ?? '');
+    if (unit.scheduleKey !== undefined) {
+      if (!unit.scheduleKey || unit.remoteId !== undefined) throw Error('Choose a scheduled unit in the local backlog.');
+      this.withSchedule(queue => queue.claim(root, this.reservations(root), unit.scheduleKey!, job =>
+        job.name === unit.name && JSON.stringify(job.paths) === JSON.stringify(unit.paths) &&
+        unit.task === scheduledTask(job)));
+    }
     this.preparing.set(task, root);
     try {
-      const worker = await this.host.open(parent, unit, task);
+      let worker: SessionRuntime;
+      try {
+        worker = await this.host.open(parent, unit, task);
+      } catch (error) {
+        const key = task.scheduleKey;
+        if (key && !this.closed && ![...this.host.sessions.values()].some(rt => rt.meta.brigade?.scheduleKey === key)) {
+          this.withSchedule(queue => queue.failedBeforeOpen(root, key));
+        }
+        throw error;
+      }
       if (!worker.meta.lane || this.closed) throw Error('The worker could not enter a separate Git worktree.');
       const assignment = worker.meta.brigade;
       try {
@@ -141,12 +207,26 @@ export class Brigade {
     const task = rt.meta.brigade;
     if (!task || task.outcome) return;
     this.cancel(rt);
+    const file = this.host.scheduleFile?.();
+    if (file && existsSync(file)) this.beforeWork.set(rt, rt.items.at(-1)?.id ?? '');
     if (task.check || task.review || task.queuedAt) rt.update({ brigade: { ...task, check: undefined, review: undefined, queuedAt: undefined } });
   }
 
   /** A turn that failed, was stopped or has a message waiting behind it uses up the automatic review. Any other keeps it for `atRest`. */
   turnEnded(rt: SessionRuntime, failed: boolean) {
     const task = rt.meta.brigade;
+    const before = this.beforeWork.get(rt);
+    this.beforeWork.delete(rt);
+    if (before !== undefined && !failed && !rt.stopRequested && !this.closed && task && !task.outcome && rt.meta.lane) {
+      for (let i = rt.items.length - 1; i >= 0; i--) {
+        const step = rt.items[i];
+        if (step.id === before) break;
+        if (step.type === 'tool' && step.status === 'done' && changedAt(step) !== undefined) {
+          this.signal(rt.meta.lane.root, 'change.saved');
+          break;
+        }
+      }
+    }
     if (task?.autoReview && !task.outcome && (failed || rt.queue.length || rt.stopRequested || this.closed)) rt.update({ brigade: { ...task, autoReview: false } });
   }
 
@@ -294,6 +374,7 @@ export class Brigade {
       this.active.delete(rt);
       if (!this.closed && this.host.sessions.get(rt.id) === rt && !rt.meta.brigade?.outcome && rt.meta.brigade?.[kind]?.at === at) {
         save();
+        if (kind === 'check' && evidence.state === 'passed') this.signal(lane.root, 'checks.passed');
         if (checkOutput !== undefined) {
           const passed = evidence.state === 'passed';
           rt.notice(passed ? 'info' : 'error', passed ? 'Brigade check passed' : 'Brigade check failed', checkOutput);
@@ -346,6 +427,7 @@ export class Brigade {
               throw Error(result.error ?? 'The lane did not land.');
             }
             rt.update({ brigade: { ...task, outcome: 'landed', queuedAt: undefined } });
+            this.signal(lane.root, 'change.saved', task.scheduleKey);
             // The next worker on this branch needs fresh evidence against the new target.
             for (const other of queue.slice(1)) {
               const waiting = other.meta.brigade;

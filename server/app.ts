@@ -649,6 +649,7 @@ export class App {
   });
 
   private brigade = new Brigade({
+    scheduleFile: () => path.join(this.store.dir, 'autonomous-scheduling.sqlite'),
     sessions: this.sessions,
     stops: rt => this.stopsOf(rt),
     checks: this.checks,
@@ -8030,6 +8031,7 @@ export class App {
     this.register('git.worktrees', ({ cwd }) => gitWorktrees(cwd));
     this.register('git.draft', ({ sessionId, cwd }) => this.draftCommit(String(sessionId ?? ''), String(cwd ?? '')));
     registerRemoteBrigade(this);
+    this.register('brigade.schedule', ({ coordinatorId, op }) => this.brigade.schedule(coordinatorId, op));
     this.register('brigade.start', ({ coordinatorId, unit }) => {
       if (unit?.remoteId !== undefined) throw Error('Use the linked-computer inbox to accept remote work.');
       return this.startBrigade(coordinatorId, unit);

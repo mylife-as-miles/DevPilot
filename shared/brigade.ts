@@ -1,3 +1,4 @@
+import type { ScheduleOp, ScheduleView } from './scheduler';
 import type { ProviderId } from './protocol';
 
 /** A unit is authorized at launch. Only the receiving computer can attach a remote ID. */
@@ -11,6 +12,7 @@ export interface BrigadeUnit {
   /** One independent review of the first completed turn, never an automatic retry. */
   autoReview: boolean;
   remoteId?: string;
+  scheduleKey?: string;
 }
 
 /** A dirty lane is identified by its tree, not the timestamp of the temporary snapshot commit. */
@@ -37,6 +39,8 @@ export interface BrigadeTask {
   provider: ProviderId;
   autoReview: boolean;
   remoteId?: string;
+  scheduleKey?: string;
+  scheduleRoot?: string;
   review?: BrigadeEvidence;
   check?: BrigadeEvidence;
   queuedAt?: number;
@@ -45,7 +49,12 @@ export interface BrigadeTask {
 
 export type BrigadeAction = 'review' | 'check' | 'cancel' | 'queue' | 'withdraw' | 'land';
 
+export function scheduledTask(job: { task: string; criteria: string }) {
+  return job.task + '\n\nAcceptance criteria\n' + job.criteria;
+}
+
 export interface BrigadeMethods {
+  'brigade.schedule': { params: { coordinatorId: string; op?: ScheduleOp }; result: ScheduleView };
   'brigade.start': { params: { coordinatorId: string; unit: BrigadeUnit }; result: { sessionId: string } };
   'brigade.action': { params: { sessionId: string; action: BrigadeAction; command?: string }; result: { ok: boolean; error?: string } };
 }
