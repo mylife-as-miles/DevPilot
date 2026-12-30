@@ -8031,7 +8031,10 @@ export class App {
       }
       // Muted is kept only while true: unmuting clears the field.
       if (typeof patch.muted === 'boolean') flags.muted = patch.muted || undefined;
-      this.runtime(sessionId).update(flags);
+      const rt = this.runtime(sessionId);
+      // A later turn after unarchiving must not spend this assignment’s unused review.
+      if (flags.archived && rt.meta.brigade?.autoReview) flags.brigade = { ...rt.meta.brigade, autoReview: false };
+      rt.update(flags);
       return { ok: true };
     });
 

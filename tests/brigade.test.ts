@@ -118,6 +118,32 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     if (event === 'earlier coordinator stop') expect(app.runtime(id).stopRequested).toBe(true);
   });
 
+  it('does not spend an archived worker’s review on a later personal turn', async () => {
+    const { app, coordinator, start } = setup();
+    const brigade = app['brigade'];
+    const request = vi.spyOn(brigade, 'act');
+    const rest = vi.spyOn(brigade, 'atRest');
+    // Archive while the first turn is waiting for permission, before the demo answers it.
+    const unsubscribe = app.subscribe(e => {
+      if (e.type === 'permission.added') {
+        unsubscribe();
+        void app.call('session.update', { sessionId: e.request.sessionId, patch: { archived: true } });
+      }
+    });
+    const worker = await start(await coordinator(), { autoReview: true });
+    const rests = () => rest.mock.calls.filter(([chat]) => chat === worker).length;
+    await until(() => rests() > 0 && !brigade['scheduled'].has(worker), 'archived worker to settle');
+    expect(worker.meta.archived).toBe(true);
+    expect(request).not.toHaveBeenCalled();
+
+    const previous = rests();
+    await app.call('session.update', { sessionId: worker.id, patch: { archived: false } });
+    await app.call('session.send', { sessionId: worker.id, text: 'Explain the work' });
+    await until(() => rests() > previous && !brigade['scheduled'].has(worker), 'personal turn to settle');
+    expect(request).not.toHaveBeenCalled();
+    expect(worker.meta.brigade?.autoReview).toBe(false);
+  });
+
   it('does not request an automatic review for a discarded assignment even if already scheduled', async () => {
     const { app, coordinator, start } = setup();
     const worker = await start(await coordinator());
