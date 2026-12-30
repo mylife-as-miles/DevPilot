@@ -2,6 +2,8 @@
 
 Open **Brigade → Backlog** in a local Git project and turn on **Autonomous Scheduling**. The default is off. In supervised mode the scheduler prepares eligible jobs. Each worker launch still requires a separate decision. Opening a project, enabling the queue or importing a file cannot start an agent.
 
+![Brigade backlog showing an isolated worker and a dependent job waiting for landing](screenshots/autonomous-scheduling.png)
+
 ## Try two skills
 
 Choose **Add a skill**, then load or paste one Markdown file at a time. Review the text before adding it. Keep untrusted instructions out of worker requests.
