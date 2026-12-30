@@ -69,7 +69,7 @@ function setup(services = false, autoApprove = true) {
 }
 
 describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
-  it.each(['worker stop', 'coordinator stop', 'repeated coordinator stop', 'coordinator deletion', 'coordinator archive'] as const)(
+  it.each(['worker stop', 'worker model change', 'coordinator stop', 'repeated coordinator stop', 'coordinator deletion', 'coordinator archive'] as const)(
     'does not dispatch after %s while the worker is entering its lane', async event => {
       const { app, coordinator, start, approvals } = setup(false, false);
       const id = await coordinator();
@@ -78,7 +78,8 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
       const enter = lanes.enterNow.bind(lanes);
       // The app publishes the new chat before Git finishes creating its worktree.
       vi.spyOn(lanes, 'enterNow').mockImplementationOnce(async (worker, ...args) => {
-        if (event === 'coordinator deletion') await app.call('session.close', { sessionId: id, remove: true });
+        if (event === 'worker model change') await app.call('session.setModel', { sessionId: worker.id, model: 'demo-fast' });
+        else if (event === 'coordinator deletion') await app.call('session.close', { sessionId: id, remove: true });
         else if (event === 'coordinator archive') await app.call('session.update', { sessionId: id, patch: { archived: true } });
         else await app.call('session.interrupt', { sessionId: event === 'worker stop' ? worker.id : id, hold: true });
         return enter(worker, ...args);

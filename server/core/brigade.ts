@@ -114,7 +114,7 @@ export class Brigade {
           cancelled: cancelled() || worker.stopRequested || !!this.host.stops?.(worker) || !!assignment?.outcome,
           prerequisitesMet: this.isCoordinator(parent) && parent.meta.cwd === cwd && worker.meta.lane.root === root && !worker.meta.archived,
           ownsSlot: this.host.sessions.get(worker.id) === worker && this.preparing.get(task) === root,
-          approved: sameAssignment(assignment, task) && worker.meta.provider === unit.provider,
+          approved: sameAssignment(assignment, task) && worker.meta.provider === unit.provider && worker.meta.model === unit.model,
         })) throw Error('The worker was stopped or the assignment changed during startup.');
         await this.host.dispatch(worker, '/poteto-mode rigorous ' + unit.task, randomUUID());
       } catch (err) {
