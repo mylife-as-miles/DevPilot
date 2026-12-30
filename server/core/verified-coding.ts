@@ -1,4 +1,3 @@
-import { changedAt } from '../../shared/proof';
 import type { UserItem } from '../../shared/protocol';
 import type { CodingEvidence } from '../../shared/workflows';
 import { acceptEvidence, captureLaws, checkProof, type CapturedLaws, type ProofResult } from '../verification';
@@ -14,6 +13,13 @@ interface Run {
   phase: 'capturing' | 'ready' | 'running' | 'ended' | 'checking';
   initial?: CapturedLaws;
   before?: string;
+  completedSteps?: Set<string>;
+}
+
+// A background agent or process can still change the code that the commands checked.
+function settledChecks(rt: SessionRuntime, checks: CodingEvidence['checks']) {
+  const { background, commands, serving, tracked } = rt.meta;
+  return checks === 'passed' && (background || commands || serving || tracked) ? 'unverified' : checks;
 }
 
 function eligible(rt: SessionRuntime) {
@@ -81,42 +87,38 @@ export class VerifiedCoding {
     const run = this.runs.get(rt);
     if (!run) return;
     if (run.phase !== 'running' || consumed.length !== 1 || consumed[0] !== run.card.id || !this.current(rt, run)) return this.cancel(rt);
+    run.completedSteps = new Set();
+    for (let i = rt.items.length - 1; i >= 0; i--) {
+      const step = rt.items[i];
+      if (step.id === run.before) break;
+      if (step.type === 'tool' && step.status === 'done') run.completedSteps.add(step.id);
+    }
     run.phase = 'ended';
   }
 
   /** Only the project's own check loop can supply command results. Never start checks here. */
-  complete(rt: SessionRuntime, commands = 0, checks: CodingEvidence['checks'] = 'unverified') {
+  complete(rt: SessionRuntime, commands = 0, checks: CodingEvidence['checks'] = 'unverified', changes: readonly string[] = []) {
     const run = this.runs.get(rt);
     if (run?.phase !== 'ended') return;
     if (!this.current(rt, run) || rt.stopRequested || rt.turnActive) return this.cancel(rt);
     run.phase = 'checking';
-    // The check loop can batch earlier turns when a queue drains. A command triggered
-    // solely by an earlier edit is not evidence for a new turn that made no change.
-    if (commands) {
-      let changed = false;
-      for (let i = rt.items.length - 1; i >= 0; i--) {
-        const step = rt.items[i];
-        if (step.id === run.before) break;
-        if (step.type === 'tool' && changedAt(step) !== undefined && step.status === 'done') {
-          changed = true;
-          break;
-        }
-      }
-      if (!changed) {
-        commands = 0;
-        checks = 'unverified';
-      }
+    // A queued turn can inherit a batch of edits from earlier turns. File filters may
+    // have selected commands solely for those edits. Only credit a batch owned in full.
+    if (commands && (!changes.length || !changes.every(id => run.completedSteps?.has(id)))) {
+      commands = 0;
+      checks = 'unverified';
     }
-    const evidence = { ...run.card.verification!, checks, commands };
+    const evidence = { ...run.card.verification!, checks: settledChecks(rt, checks), commands };
     const finish = (result: ProofResult) => {
       if (this.runs.get(rt) !== run) return;
       if (!this.current(rt, run) || rt.stopRequested || rt.turnActive) return this.cancel(rt);
       this.runs.delete(rt);
       const passed = result.status === 'passed';
+      const finalChecks = settledChecks(rt, evidence.checks);
       const accepted = acceptEvidence({
-        completed: true, rulesIntact: passed, evidenceComplete: passed && commands > 0, checksPassed: checks === 'passed',
+        completed: true, rulesIntact: passed, evidenceComplete: passed && commands > 0, checksPassed: finalChecks === 'passed',
       });
-      rt.patch<UserItem>(run.card.id, { verification: { ...evidence, ...result, accepted } });
+      rt.patch<UserItem>(run.card.id, { verification: { ...evidence, ...result, checks: finalChecks, accepted } });
     };
     if (!run.initial) return finish({ status: 'unavailable', detail: 'Original laws unavailable.' });
     rt.patch<UserItem>(run.card.id, { verification: { ...evidence, detail: 'Checking the Bend proof locally.' } });

@@ -17,7 +17,7 @@ Choose **Verified Coding** in the desktop workflow menu for a single coding requ
 
 Sending this workflow authorizes a local check of the proof. DevPilot copies only the referenced Bend sources into a temporary directory and asks the independent kernel for its verdict. It never runs the program being proved. Missing tools, missing proofs, changed laws or changing inputs cannot give a passing proof. Stopping, restarting or replacing a pending turn cannot turn an unfinished check into a pass.
 
-[Project checks](checks.md) retain their existing settings, triggers and approvals. A passing proof can appear beside **project checks unverified** when no applicable command ran. A combined pass needs both the proof and successful project checks for that turn. There is no automatic merge or extra paid reviewer.
+[Project checks](checks.md) retain their existing settings, triggers and approvals. A combined pass needs both the proof and successful project checks for that turn. A passing proof can appear beside **project checks unverified** when no applicable command ran, the checks combined edits from multiple turns, or work is still running in the background. Finish that work and run a separate verified turn to collect fresh evidence. There is no automatic merge or extra paid reviewer.
 
 A proof establishes only the stated Bend properties. The laws in this example say nothing about currency conversion, payment storage or the correctness of an implementation in another language. Review the laws and their connection to the actual code, and keep running the project's tests.
 

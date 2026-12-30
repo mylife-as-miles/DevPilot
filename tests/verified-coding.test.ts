@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -84,6 +84,54 @@ it('requires approved project commands from this turn for a combined pass', asyn
   await send();
   end();
   await vi.waitFor(() => expect(card().verification).toMatchObject({ status: 'passed', checks: 'unverified', commands: 0, accepted: false }));
+});
+
+it('does not credit a queued verified docs edit for a source check triggered by the previous turn', async () => {
+  const { app, home, rt, send, card, end } = await fixture();
+  await app.call('checks.save', { cwd: home, check: {
+    id: 'sources', kind: 'command', files: ['src/**'], say: 'Check sources',
+    run: `node -e "require('node:fs').appendFileSync('checks.log', 'x')"`,
+  } });
+  const write = async (file: string) => {
+    const target = path.join(home, file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, 'content');
+    rt.add<ToolItem>({ type: 'tool', kind: 'write', title: file, name: 'Write', status: 'done', detail: { path: target, content: 'content' } });
+  };
+  await send('change the source');
+  await write('src/a.ts');
+  expect(await send(workflowDraft('verified', 'update the docs'))).toMatchObject({ queued: true });
+  end();
+  await vi.waitFor(() => expect(rt.turnActive && card()?.state === 'sent').toBe(true));
+  await write('docs/readme.md');
+  end();
+  await vi.waitFor(() => expect(card().verification?.status).toBe('passed'), { timeout: 5000 });
+  expect(await readFile(path.join(home, 'checks.log'), 'utf8')).toBe('x');
+  expect(card().verification).toMatchObject({ checks: 'unverified', commands: 0, accepted: false });
+});
+
+it.each(['unfinished edit', 'late background agent'])('withholds combined acceptance while work remains (%s)', async (kind) => {
+  const { app, home, rt, send, card, check, end } = await fixture();
+  await app.call('checks.save', { cwd: home, check: { id: 'tests', kind: 'command', say: 'Run tests', run: 'node -e "process.exit(0)"' } });
+  let finish!: () => void;
+  check.mockImplementation(() => new Promise(resolve => { finish = () => resolve(passed); }));
+  await send();
+  const target = path.join(home, 'source.ts');
+  await writeFile(target, 'updated');
+  rt.add<ToolItem>({ type: 'tool', kind: 'write', title: 'Source', name: 'Write', status: 'done', detail: { path: target, content: 'updated' } });
+  if (kind === 'unfinished edit') {
+    rt.add<ToolItem>({ type: 'tool', kind: 'write', title: 'Pending', name: 'Write', status: 'running', detail: { path: path.join(home, 'pending.ts') } });
+  }
+  end();
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1), { timeout: 5000 });
+  expect(card().verification?.commands).toBe(1);
+  if (kind === 'late background agent') {
+    rt.add<ToolItem>({ type: 'tool', kind: 'agent', title: 'More edits', name: 'Agent', status: 'done', detail: {}, result: { agent: { background: 'running' } } });
+    expect(rt.meta.background).toBe(1);
+  }
+  finish();
+  await vi.waitFor(() => expect(card().verification?.status).toBe('passed'));
+  expect(card().verification).toMatchObject({ checks: 'unverified', commands: 1, accepted: false });
 });
 
 it('does not start Bend from a phone, web desk, or plan turn', async () => {

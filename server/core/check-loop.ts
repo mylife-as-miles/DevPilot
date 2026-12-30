@@ -66,7 +66,7 @@ export interface CheckLoopHost {
   /** The turn's end goes on from here: nothing was found, or nothing more is sent. */
   next(rt: SessionRuntime): void;
   /** Only report commands that the project check runner was already authorized to run. */
-  evidence?(rt: SessionRuntime, commands: number, checks: 'passed' | 'failed' | 'unverified'): void;
+  evidence?(rt: SessionRuntime, commands: number, checks: 'passed' | 'failed' | 'unverified', changes: readonly string[]): void;
   /** The person's Stop ended a look: the chat rests as after any Stop, and nothing Devpilot decides by itself follows. */
   stopped(rt: SessionRuntime): void;
   log(...args: unknown[]): void;
@@ -131,6 +131,8 @@ interface Chat extends Partial<From> {
 }
 
 interface Span {
+  /** All edit, write and shell step IDs that could have triggered commands in this batch. */
+  changes: string[];
   steps: ToolItem[];
   /** Steps still running (a sub-agent in the background): for the next look. */
   open: Set<string>;
@@ -238,18 +240,22 @@ export class CheckLoop {
 
   /** The steps to look at. Walks back from the end to where the last look ended, never over the whole chat. */
   private span(rt: SessionRuntime, from: Pick<Chat, 'after' | 'open'>): Span {
-    const out: Span = { steps: [], open: new Set(), end: endOf(rt), personal: false, shell: false, touched: false };
+    const out: Span = { changes: [], steps: [], open: new Set(), end: endOf(rt), personal: false, shell: false, touched: false };
     const take = (it: ToolItem) => {
       if (it.kind === 'proof' && it.proof?.claims.some(proven)) out.proofAt = Math.max(out.proofAt ?? 0, it.proof.at);
       if (it.kind !== 'bash' && !writes(it)) return;
       if (it.kind === 'bash') {
         if (it.status !== 'done' && it.status !== 'error') return;
         out.touched ||= touches(it);
-        out.shell ||= changedAt(it) !== undefined;
+        if (changedAt(it) !== undefined) {
+          out.changes.push(it.id);
+          out.shell = true;
+        }
         return;
       }
       if (runs(it)) out.open.add(it.id);
       else if (it.status === 'done') {
+        out.changes.push(it.id);
         out.steps.push(it);
         out.touched ||= touches(it);
       }
@@ -520,7 +526,7 @@ export class CheckLoop {
     const noProof = !found && on.proof && !shown(span) && (await this.wrote(rt, written, snap?.root));
     live();
     this.host.evidence?.(rt, commands, found ? 'failed' :
-      !commands || incomplete || edited || problems.length || noProof ? 'unverified' : 'passed');
+      !commands || span.open.size || incomplete || edited || problems.length || noProof ? 'unverified' : 'passed', span.changes);
     const shorter = Math.max(400, Math.floor(OUTPUT_CHARS / Math.max(1, failed.length)));
     const untold = problems.filter((p) => !c.said.has(p));
     const round = () => c.sent + (c.asked ? 1 : 0);

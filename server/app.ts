@@ -507,7 +507,7 @@ export class App {
     checks: () => projectChecksOf(this),
     whole: (rt, item) => this.store.wholeItem(rt.id, item) as ToolItem,
     run: runCheck,
-    evidence: (rt, commands, checks) => this.verified.complete(rt, commands, checks),
+    evidence: (rt, commands, checks, changes) => this.verified.complete(rt, commands, checks, changes),
     // A round is Devpilot's own message: once the person stopped, or rewound what it is about, it neither goes nor waits.
     send: async (rt, text, mark, wanted) => {
       const stops = this.stopsOf(rt);
