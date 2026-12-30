@@ -99,7 +99,7 @@
 .schedule-panel article {
   padding: 10px;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--r-md);
 }
 .schedule-panel summary { cursor: pointer; }
 .schedule-panel p { font-size: 12px; line-height: 1.5; color: var(--text-2); white-space: pre-wrap; margin: 2px 0; }
@@ -108,7 +108,7 @@
   color: inherit;
   background: transparent;
   border: 1px solid var(--line-2);
-  border-radius: 6px;
+  border-radius: var(--r-ctl);
   padding: 5px 8px;
   font: inherit;
 }
