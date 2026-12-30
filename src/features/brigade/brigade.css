@@ -88,3 +88,32 @@
   flex: 1 1 160px;
   margin: 0;
 }
+
+.schedule-panel, .schedule-panel article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.schedule-panel article {
+  padding: 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+}
+.schedule-panel summary { cursor: pointer; }
+.schedule-panel p { font-size: 12px; line-height: 1.5; color: var(--text-2); white-space: pre-wrap; margin: 2px 0; }
+.schedule-panel .schedule-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+.schedule-panel button, .schedule-panel select, .schedule-panel textarea {
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+}
+.schedule-panel button:disabled { opacity: .5; }
+.schedule-panel button:not(:disabled):hover { background: var(--hover); }
+.schedule-panel input[type="file"], .schedule-panel textarea { display:block; width:100%; margin:8px 0; box-sizing: border-box; font-size:12px; }
+.schedule-panel textarea { font-family: monospace; resize: vertical; }
+.schedule-panel input[type="checkbox"] { accent-color: currentColor; vertical-align: middle; }

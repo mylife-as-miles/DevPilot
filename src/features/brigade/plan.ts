@@ -1,6 +1,6 @@
 import type { BrigadeUnit } from '@shared/brigade';
 
-export type Proposal = Pick<BrigadeUnit, 'name' | 'task' | 'paths'>;
+export type Proposal = Pick<BrigadeUnit, 'name' | 'task' | 'paths'> & { scheduleKey?: string };
 
 /** This text goes into the coordinator draft. Only the person can send it. */
 export function brigadePlan(goal: string) {

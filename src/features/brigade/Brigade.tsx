@@ -1,3 +1,8 @@
+import { useRef } from 'react';
+import type { ScheduleOp, ScheduleView, ScheduleItem } from '@shared/scheduler';
+import { scheduledTask } from '@shared/brigade';
+import { bridge } from '@/lib/bridge';
+import { SchedulePanel } from './SchedulePanel';
 import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { ModelInfo, ProviderId, SessionMeta } from '@shared/protocol';
@@ -44,7 +49,7 @@ function Board({ coordinator, sessionId, goal, close }: { coordinator: SessionMe
   const workers = useStore(useShallow(s => Object.values(s.sessions).filter(m => m.brigade?.coordinatorId === coordinator.id)));
   const queue = useStore(useShallow(s => Object.values(s.sessions).filter(m => m.lane && m.brigade?.queuedAt && !m.brigade.outcome)
     .sort((a, b) => a.brigade!.queuedAt! - b.brigade!.queuedAt!)));
-  const [tab, setTab] = useState<'workers' | 'new' | 'plan' | 'linked'>(goal ? 'plan' : workers.length ? 'workers' : 'new');
+  const [tab, setTab] = useState<'workers' | 'new' | 'plan' | 'linked' | 'schedule'>(goal ? 'plan' : workers.length ? 'workers' : 'new');
   const [proposal, setProposal] = useState<Proposal>();
   const enter = (id: string) => { close(); openSession(id); };
   return <div className="bg-board">
@@ -56,6 +61,7 @@ function Board({ coordinator, sessionId, goal, close }: { coordinator: SessionMe
         <Icon name="plus" size={13} /> New unit
       </button>
       {coordinator.id === sessionId && <button className="btn btn-sm" aria-pressed={tab === 'plan'} onClick={() => setTab('plan')}>Plan units</button>}
+      <button className="btn btn-sm" aria-pressed={tab === 'schedule'} onClick={() => setTab('schedule')}>Backlog</button>
       <button className="btn btn-sm" aria-pressed={tab === 'linked'} onClick={() => setTab('linked')}>Linked computers</button>
       {coordinator.id !== sessionId && <button className="btn btn-sm bg-end" onClick={() => enter(coordinator.id)}>Open coordinator</button>}
     </nav>
@@ -63,6 +69,10 @@ function Board({ coordinator, sessionId, goal, close }: { coordinator: SessionMe
     {tab === 'plan' && (coordinator.id === sessionId
       ? <Plan goal={goal} coordinator={coordinator} close={close} choose={p => { setProposal(p); setTab('new'); }} />
       : <p>Open the coordinator chat to plan new units.</p>)}
+    {tab === 'schedule' && <Backlog coordinatorId={coordinator.id} key={coordinator.cwd} choose={job => {
+      setProposal({ name: job.name, paths: job.paths, task: scheduledTask(job), scheduleKey: job.key });
+      setTab('new');
+    }} />}
     {tab === 'linked' && <RemoteBrigade coordinatorId={coordinator.id} />}
     {tab === 'workers' && <div>
       {!workers.length && <p className="bg-muted">Add a unit for each independent task. Each worker gets a separate Git worktree and chat.</p>}
@@ -71,6 +81,40 @@ function Board({ coordinator, sessionId, goal, close }: { coordinator: SessionMe
         <Worker key={m.id} worker={m} queue={queue.filter(w => w.lane?.root === m.lane?.root)} enter={enter} />)}
     </div>}
   </div>;
+}
+
+function Backlog({ coordinatorId, choose }: { coordinatorId: string; choose: (job: ScheduleItem) => void }) {
+  const [view, setView] = useState<ScheduleView>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const version = useRef(0);
+  const run = async (op?: ScheduleOp) => {
+    if (inFlight.current) return false;
+    const current = ++version.current;
+    if (op) { inFlight.current = true; setBusy(true); setError(''); }
+    try {
+      const board = await bridge.call('brigade.schedule', { coordinatorId, op });
+      if (version.current !== current) return false;
+      setView(board);
+      return true;
+    } catch (error) {
+      if (version.current === current) setError(message(error));
+      return false;
+    } finally {
+      if (op) { inFlight.current = false; setBusy(false); }
+    }
+  };
+  useEffect(() => {
+    void run();
+    const poll = setInterval(() => { if (!document.hidden) void run(); }, 5000);
+    return () => { clearInterval(poll); ++version.current; };
+  }, [coordinatorId]);
+  return <>
+    {error && <p role="alert">{error}</p>}
+    {!view && !error && <p>Loading backlog…</p>}
+    {view && <SchedulePanel view={view} busy={busy} maximum={4} run={run} choose={choose} />}
+  </>;
 }
 
 function Plan({ goal, coordinator, close, choose }: {
@@ -136,18 +180,18 @@ function Launch({ coordinator, started, proposal }: { coordinator: SessionMeta; 
     setBusy(true);
     setError('');
     try {
-      await startWorker(coordinator.id, { name, task, paths: paths.split(',').map(p => p.trim()).filter(Boolean), provider, model, autoReview });
+      await startWorker(coordinator.id, { name, task, paths: paths.split(',').map(p => p.trim()).filter(Boolean), provider, model, autoReview, ...(proposal?.scheduleKey && { scheduleKey: proposal.scheduleKey }) });
       started();
     } catch (err) { setError(message(err)); }
     finally { setBusy(false); }
   };
   const reviewer = reviewerFor(provider);
   return <div className="bg-form">
-    <label>Unit name<input className="field" value={name} maxLength={100} placeholder="Session expiry" onChange={e => setName(e.target.value)} /></label>
-    <label>Assignment<textarea className="field" rows={3} value={task} maxLength={12000}
+    <label>Unit name<input className="field" value={name} readOnly={!!proposal?.scheduleKey} maxLength={100} placeholder="Session expiry" onChange={e => setName(e.target.value)} /></label>
+    <label>Assignment<textarea className="field" rows={3} value={task} readOnly={!!proposal?.scheduleKey} maxLength={12000}
       placeholder="Describe the change and what the worker should verify." onChange={e => setTask(e.target.value)} /></label>
     <label>Reserved paths <span className="bg-muted">· Optional, relative to the repository</span>
-      <input className="field" value={paths} placeholder="src/session, tests/session.test.ts" onChange={e => setPaths(e.target.value)} />
+      <input className="field" value={paths} readOnly={!!proposal?.scheduleKey} placeholder="src/session, tests/session.test.ts" onChange={e => setPaths(e.target.value)} />
     </label>
     <div className="bg-row">
       <label>Agent<select className="field" value={provider}
