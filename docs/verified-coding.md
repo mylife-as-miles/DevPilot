@@ -21,6 +21,10 @@ Sending this workflow authorizes a local check of the proof. DevPilot copies onl
 
 A proof establishes only the stated Bend properties. The laws in this example say nothing about currency conversion, payment storage or the correctness of an implementation in another language. Review the laws and their connection to the actual code, and keep running the project's tests.
 
+In this desktop example, an approved command checks the public function signature. It still passes after the implementation starts allowing duplicate refunds. Bend catches the change because it violates the original law.
+
+![The same project check passes for both versions, while the second Bend proof fails](screenshots/verified-coding.png)
+
 ## Supported proof files
 
 Use a regular UTF-8 `LAWS.bend` with at least one top-level law, and a `PROOF.bend` importing it directly. Use `import Base` and local sibling imports such as `import ./Refund.bend as Refund`. Put each import on its own line. Use simple ASCII filenames. Remote imports, directory traversal, symbolic and hard links, and device files are refused. The check reads at most 32 files, 256 KiB each and 1 MiB in total.
