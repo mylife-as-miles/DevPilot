@@ -55,6 +55,7 @@ describe('the desktop’s tray: queued, or steered, nothing between', () => {
 
   it('acts: Steer only while a turn runs and the agent steers, then Edit and Remove; never a send of what was sent', () => {
     expect(trayActs(queued(), true, true)).toEqual(['steer', 'edit', 'remove']);
+    expect(trayActs(queued({ text: '/poteto-mode verified Fix it' }), true, true)).toEqual(['edit', 'remove']);
     expect(trayActs(queued(), true, false)).toEqual(['edit', 'remove']);
     expect(trayActs(queued(), false, true)).toEqual(['edit', 'remove']);
     // A message whose delivery is not known reads as any queued message: Sable sends it again by itself.

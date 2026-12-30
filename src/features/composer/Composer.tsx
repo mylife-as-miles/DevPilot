@@ -334,7 +334,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
   // between the last chat's suggestion going and this one's arriving.
   const [bornWith] = useState(() => suggestion);
   const popSide = variant === 'home' ? 'bottom' : 'top';
-  const steerable = !!caps?.features.steer;
+  const steerable = !!caps?.features.steer && workflow?.mode !== 'verified';
   const ultraOffered = offersUltra(choice.provider, caps);
   // A switch just made belongs to the agent and account it was made on: a switch of either forgets it.
   const ultraKey = `${choice.provider}|${choice.accountId ?? ''}`;
@@ -732,6 +732,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
       if (!workflow.task && !workflow.explicit) return void openComposerMenu('workflow');
       const issue = workflowError(workflow.task);
       if (issue) return void toast(issue, 'error');
+      if (workflow.mode === 'verified' && isRemote()) return void toast('Choose Verified Coding on the desktop.', 'error');
       if (workflow.mode === 'review') {
         const request = prepareReview(sessionId, workflow.task, attachments.length);
         if (request) setReview({ ...request, source: text });
@@ -1117,7 +1118,7 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
       {variant === 'session' && sessionId && <ResumeStrip sessionId={sessionId} />}
       {variant === 'session' && sessionId && <CustomStrip sessionId={sessionId} />}
       {variant === 'session' && sessionId && <ReviewBar sessionId={sessionId} />}
-      {variant === 'session' && sessionId && <QueueTray sessionId={sessionId} queue={queue} running={busy} steerable={steerable} onEdit={editQueued} onFocusComposer={focus} />}
+      {variant === 'session' && sessionId && <QueueTray sessionId={sessionId} queue={queue} running={busy} steerable={!!caps?.features.steer} onEdit={editQueued} onFocusComposer={focus} />}
 
       <div
         ref={card}
@@ -1185,6 +1186,13 @@ export const Composer = memo(function Composer({ sessionId, variant, autoFocus }
           )}
         </div>
 
+        {workflow?.mode === 'verified' && !isRemote() && (
+          <div className="cmp-verification">
+            {choice.mode?.tone === 'plan'
+              ? 'Plan and read-only turns skip the local Bend check.'
+              : 'Sending authorizes a local Bend check of PROOF.bend against the original LAWS.bend after this turn. Project checks keep their own approvals.'}
+          </div>
+        )}
         <div className="cmp-bar">
           <div className="cmp-side">
             {shell ? (

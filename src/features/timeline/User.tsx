@@ -258,6 +258,18 @@ export const UserMessage = memo(function UserMessage({ item, landingId = item.id
       )}
       <div className="user-card">
         {item.workflowMode && <span className="user-mark"><Icon name="stack" size={11} />{WORKFLOWS[item.workflowMode]}</span>}
+        {item.verification && (
+          <details className="user-verification">
+            <summary>
+              Bend proof {item.verification.status} · project checks {item.verification.checks}
+              {item.verification.accepted && ' · both passed'}
+            </summary>
+            <div>{item.verification.detail}</div>
+            <div>Approved commands run: {item.verification.commands}. The proof covers Bend laws only. Code correctness still requires review.</div>
+            {item.verification.lawsDigest && <div>Initial LAWS.bend <code>{item.verification.lawsDigest}</code></div>}
+            {item.verification.snapshot && <div>Proof snapshot <code>{item.verification.snapshot}</code></div>}
+          </details>
+        )}
         {item.phoneSender?.kind === 'web' ? (
           // Sent from a browser through web access: always said, steered or not (who acted on this computer).
           <WebOrigin deviceId={item.phoneSender.deviceId} />

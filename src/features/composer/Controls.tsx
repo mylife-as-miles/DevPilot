@@ -1,5 +1,5 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { mayCall, useDangerModes } from '@/lib/remote';
+import { isRemote, mayCall, useDangerModes } from '@/lib/remote';
 import { DropdownMenu as RM } from 'radix-ui';
 import { useShallow } from 'zustand/react/shallow';
 import { WORKFLOWS, type Workflow } from '@shared/workflows';
@@ -121,11 +121,12 @@ interface MenuProps {
   onClosed: () => void;
 }
 
-const workflowIcons = { standard: 'stack', rigorous: 'list', autonomous: 'path', optimization: 'gauge', review: 'file-search' } as const;
-const workflows = Object.keys(WORKFLOWS) as Workflow[];
+const workflowIcons = { standard: 'stack', rigorous: 'list', autonomous: 'path', optimization: 'gauge', verified: 'shield', review: 'file-search' } as const;
+const allWorkflows = Object.keys(WORKFLOWS) as Workflow[];
 
 /** A per-message workflow is independent of the provider's permission mode. */
 export function WorkflowMenu({ value, side, onPick, onClosed }: Omit<MenuProps, 'choice'> & { value: Workflow; onPick: (mode: Workflow) => void }) {
+  const workflows = isRemote() ? allWorkflows.filter(id => id !== 'verified') : allWorkflows;
   const [open, setOpen] = useMenuOpen('workflow');
   const guard = useReleaseGuard(open);
   const chip = useRef<HTMLButtonElement>(null);

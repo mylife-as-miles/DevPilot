@@ -1,4 +1,5 @@
 import type { QueuedMessage } from '@shared/protocol';
+import { parseWorkflow } from '../../../shared/workflows';
 import { waitReason } from '../timeline/steer-wait';
 
 export interface ExpectedRow {
@@ -66,9 +67,10 @@ export function rowActs(d: Pick<RowDelivery, 'again'>, steer: boolean): { send: 
  */
 export type TrayAct = 'steer' | 'send' | 'edit' | 'remove';
 
-export function trayActs(q: Pick<QueuedMessage, 'byHand' | 'steerWait'>, running: boolean, steerable: boolean, takeBack = true): TrayAct[] {
+export function trayActs(q: Partial<Pick<QueuedMessage, 'byHand' | 'steerWait' | 'text'>>, running: boolean, steerable: boolean, takeBack = true): TrayAct[] {
   const hand = !!q.byHand && !waitReason(q.steerWait);
-  const first: TrayAct[] = running && steerable ? ['steer'] : hand && !running ? ['send'] : [];
+  const separateTurn = q.text && parseWorkflow(q.text)?.mode === 'verified';
+  const first: TrayAct[] = running && steerable && !separateTurn ? ['steer'] : hand && !running ? ['send'] : [];
   // "Edit" takes the message back into the field; where that is not offered (a paired browser, src/lib/remote.ts) it is left out.
   return [...first, ...(takeBack ? (['edit'] as const) : []), 'remove'];
 }

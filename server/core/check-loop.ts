@@ -65,6 +65,8 @@ export interface CheckLoopHost {
   send(rt: SessionRuntime, text: string, mark: UntilMark, wanted: () => boolean): Promise<void>;
   /** The turn's end goes on from here: nothing was found, or nothing more is sent. */
   next(rt: SessionRuntime): void;
+  /** Only report commands that the project check runner was already authorized to run. */
+  evidence?(rt: SessionRuntime, commands: number, checks: 'passed' | 'failed' | 'unverified', changes: readonly string[]): void;
   /** The person's Stop ended a look: the chat rests as after any Stop, and nothing Devpilot decides by itself follows. */
   stopped(rt: SessionRuntime): void;
   log(...args: unknown[]): void;
@@ -129,6 +131,8 @@ interface Chat extends Partial<From> {
 }
 
 interface Span {
+  /** All edit, write and shell step IDs that could have triggered commands in this batch. */
+  changes: string[];
   steps: ToolItem[];
   /** Steps still running (a sub-agent in the background): for the next look. */
   open: Set<string>;
@@ -236,18 +240,22 @@ export class CheckLoop {
 
   /** The steps to look at. Walks back from the end to where the last look ended, never over the whole chat. */
   private span(rt: SessionRuntime, from: Pick<Chat, 'after' | 'open'>): Span {
-    const out: Span = { steps: [], open: new Set(), end: endOf(rt), personal: false, shell: false, touched: false };
+    const out: Span = { changes: [], steps: [], open: new Set(), end: endOf(rt), personal: false, shell: false, touched: false };
     const take = (it: ToolItem) => {
       if (it.kind === 'proof' && it.proof?.claims.some(proven)) out.proofAt = Math.max(out.proofAt ?? 0, it.proof.at);
       if (it.kind !== 'bash' && !writes(it)) return;
       if (it.kind === 'bash') {
         if (it.status !== 'done' && it.status !== 'error') return;
         out.touched ||= touches(it);
-        out.shell ||= changedAt(it) !== undefined;
+        if (changedAt(it) !== undefined) {
+          out.changes.push(it.id);
+          out.shell = true;
+        }
         return;
       }
       if (runs(it)) out.open.add(it.id);
       else if (it.status === 'done') {
+        out.changes.push(it.id);
         out.steps.push(it);
         out.touched ||= touches(it);
       }
@@ -475,6 +483,8 @@ export class CheckLoop {
     const hits: CheckHit[] = [];
     const failed: NonNullable<ChecksReport['commands']> = [];
     let edited = false;
+    let commands = 0;
+    let incomplete = false;
     if (on.checks && snap) {
       const now = service.now(snap);
       const bans = now.filter((k): k is BanCheck => k.kind === 'ban');
@@ -486,12 +496,19 @@ export class CheckLoop {
         hits.push(...newHits(got.hits, files, bans));
       }
       live();
+      const applies = (k: CommandCheck) => span.shell || changed.some(filesOf(k));
+      const allowed = (k: CommandCheck) => service.now(snap).some(n => n.kind === 'command' && n.id === k.id && n.run === k.run);
       for (const k of now) {
-        if (k.kind !== 'command' || !(span.shell || changed.some(filesOf(k)))) continue;
+        if (k.kind !== 'command' || !applies(k)) continue;
         // Taken back while another command ran.
-        if (!service.now(snap).some((n) => n.kind === 'command' && n.id === k.id && n.run === k.run)) continue;
+        if (!allowed(k)) {
+          incomplete = true;
+          continue;
+        }
         const o = await this.command(k, snap.root, signal);
         live();
+        if (!o.missing) commands++;
+        if (o.aborted) incomplete = true;
         if (o.missing) problems.push(`The check "${k.id}" could not run its command: ${k.run}`);
         else if (o.code !== 0 || o.timedOut) failed.push(result(k, o));
       }
@@ -499,6 +516,8 @@ export class CheckLoop {
         const is = await withDeadline(service.load(rt.meta.cwd), LOOK.readMs, 'Reading the checks');
         edited = service.differs(was ?? snap, is);
       }
+      // A withheld or revoked check is not a successful check, even if another command passed.
+      if (commands && snap.checks.some(k => k.kind === 'command' && applies(k) && !allowed(k))) incomplete = true;
       for (const k of now) says.set(k.id, k.say);
     }
     live();
@@ -506,6 +525,8 @@ export class CheckLoop {
     const found = hits.length > 0 || failed.length > 0;
     const noProof = !found && on.proof && !shown(span) && (await this.wrote(rt, written, snap?.root));
     live();
+    this.host.evidence?.(rt, commands, found ? 'failed' :
+      !commands || span.open.size || incomplete || edited || problems.length || noProof ? 'unverified' : 'passed', span.changes);
     const shorter = Math.max(400, Math.floor(OUTPUT_CHARS / Math.max(1, failed.length)));
     const untold = problems.filter((p) => !c.said.has(p));
     const round = () => c.sent + (c.asked ? 1 : 0);

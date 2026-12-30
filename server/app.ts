@@ -4,6 +4,8 @@ import type { BrigadeRevision, BrigadeTask, BrigadeUnit } from '../shared/brigad
 import { Brigade, workerGuidance } from './core/brigade';
 import { registerRemoteBrigade } from './core/remote-brigade';
 import { agentWorkflow, workflowInstructions } from './core/workflows';
+import { VerificationBlocked, VerifiedCoding } from './core/verified-coding';
+import { parseWorkflow } from '../shared/workflows';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -224,10 +226,12 @@ interface MoveOptions {
 }
 
 /** A message's words and pictures as a send or a queue edit takes them: words a string, pictures a list or nothing. */
-function validMessage(text: unknown, attachments: unknown) {
+function validMessage(text: unknown, attachments: unknown, ctx: CallContext) {
   if (typeof text !== 'string') throw new Error('A message needs its words.');
-  agentWorkflow(text); // Reject an incomplete command or a review before it can enter the queue.
+  const request = agentWorkflow(text); // Reject an incomplete command or a review before it can enter the queue.
+  if (request?.mode === 'verified' && (ctx.phoneSender || ctx.allowed)) throw new Error('Choose Verified Coding on the desktop.');
   if (attachments !== undefined && attachments !== null && !Array.isArray(attachments)) throw new Error('Those attachments cannot go with a message.');
+  return request;
 }
 
 type Handler<M extends RpcName> = (params: RpcMethods[M]['params'], ctx: CallContext) => Promise<RpcMethods[M]['result']> | RpcMethods[M]['result'];
@@ -491,6 +495,7 @@ export class App {
     if (item?.type === 'user' && item.state !== 'queued') return 'sent';
     return item || rt.queue.some((q) => q.id === submitId) ? 'waiting' : 'gone';
   }
+  private verified = new VerifiedCoding();
   /** The project's own checks (`.devpilot/checks.json`), run over what each turn changed (server/core/check-loop.ts). */
   private checkLoop = new CheckLoop({
     enabled: (rt) => !rt.meta.custom && !rt.meta.options?.readOnly && !rt.id.startsWith('sub-'),
@@ -502,6 +507,7 @@ export class App {
     checks: () => projectChecksOf(this),
     whole: (rt, item) => this.store.wholeItem(rt.id, item) as ToolItem,
     run: runCheck,
+    evidence: (rt, commands, checks, changes) => this.verified.complete(rt, commands, checks, changes),
     // A round is Devpilot's own message: once the person stopped, or rewound what it is about, it neither goes nor waits.
     send: async (rt, text, mark, wanted) => {
       const stops = this.stopsOf(rt);
@@ -509,6 +515,7 @@ export class App {
     },
     next: (rt) => {
       if (this.disposed || this.sessions.get(rt.id) !== rt || rt.turnActive) return;
+      this.verified.complete(rt);
       if (rt.queue.length) return this.sendNextQueued(rt);
       this.until.turnEnded(rt);
       if (!rt.meta.until) this.afterRest(rt);
@@ -2171,6 +2178,7 @@ export class App {
       arm(false, exhausted ? 'Automatic interruption limit reached.' : undefined);
     };
     rt.onReturnUntaken = item => {
+      this.verified.cancel(rt, item);
       const sender = this.steerSenders.get(item);
       if (!item.phoneSender && sender?.allowed) rt.transientQueueGuards.set(item.id, sender.allowed);
     };
@@ -2188,6 +2196,7 @@ export class App {
       }, 0);
     };
     rt.onTurnStart = (r) => {
+      this.verified.turnStarted(r);
       // The chat goes on: a paused queue goes with it at this turn's end.
       if (r.meta.queuePaused) r.update({ queuePaused: undefined });
       // A compaction before a move is no round of an until loop, nor a turn Spare started.
@@ -2539,6 +2548,10 @@ export class App {
   private async dispatchNow(rt: SessionRuntime, text: string, attachments?: UserItem['attachments'], extra?: DeliveryFields, ctx?: CallContext, explicit = false) {
     // The queue and submission fingerprint retain the editable command until dispatch.
     const request = extra?.until ? undefined : agentWorkflow(text);
+    if (request?.mode === 'verified') {
+      if (ctx?.phoneSender || ctx?.allowed || (!explicit && !extra?.id)) throw new VerificationBlocked('Choose Verified Coding on the desktop.');
+      if (rt.turnActive || extra?.steerNow) throw new NotNow('Verified Coding needs a separate turn. Wait for the current turn to finish.');
+    }
     const task = request?.task ?? text;
     const addUser = () => {
       if (rt.meta.titleSource === 'auto' && !rt.items.some((i) => i.type === 'user')) {
@@ -2675,6 +2688,12 @@ export class App {
       if (ctx?.phoneSender) sender = this.senderGuard(ctx.phoneSender, rt.id);
     } catch (err) {
       unhand();
+      if (err instanceof VerificationBlocked) {
+        rt.remove(item.id);
+        if (!rt.turnActive && rt.meta.status === 'starting') rt.update({ status: 'idle' });
+        if (extra?.id) rt.holdQueued(extra.id);
+        throw err;
+      }
       if (extra?.steerNow || extra?.steerAttempts) {
         rt.remove(item.id);
         rt.unreadQueueHeld = true;
@@ -3394,6 +3413,10 @@ export class App {
       const base = (knowledge?.text ?? '') + (codeContext?.text ?? '');
       if (candidate?.valid() && Buffer.byteLength((structured?.text ?? '') + base + candidate.text) <= (structured?.maxBytes ?? 16_384)) advisory = candidate;
       maySend();
+      if (personal && card.workflowMode === 'verified' && card.text === item.text) {
+        await this.verified.prepare(rt, card);
+        maySend();
+      }
       const context = base + (advisory?.text ?? '');
       if (context) out.item = { ...out.item, text: out.item.text + context };
       if (!confirms) issueReport?.();
@@ -3405,6 +3428,7 @@ export class App {
       if (codeContext) this.intelligence.deliveredCode(rt, codeContext);
       if (!confirms) taken?.();
     } catch (err) {
+      if (card?.workflowMode === 'verified') this.verified.cancel(rt, card);
       release?.();
       throw err;
     } finally {
@@ -5442,6 +5466,7 @@ export class App {
     this.lossWakeTimers.delete(rt);
   }
   private stopped(rt: SessionRuntime) {
+    this.verified.cancel(rt);
     this.steerControls.get(rt)?.abort(new NotNow('The chat was stopped or closed.'));
     this.clearPreparedReports(rt);
     rt.stopDelegates(true);
@@ -6280,6 +6305,7 @@ export class App {
     this.until.turnOver(rt);
     // What the turn took (nothing of a failed or stopped one, nor of one whose end is not known).
     const consumed = this.consumed(rt, !error && !rt.stopRequested && !hold);
+    this.verified.turnEnded(rt, backgroundLimit ? [] : consumed);
     if (consumed.length) rt.patch<UserItem>(consumed[consumed.length - 1], { completedPersonalTurn: true });
     // A limit decided while a turn ran (a wake began during its wait) did not move: decided again now, at
     // rest. Not after a turn of the person's that went through: the account evidently has room.
@@ -6329,7 +6355,9 @@ export class App {
 
   /** The turn's end said the project's checks look (`owesCheck`) and none does: the chat is at rest. */
   private checksSettled(rt: SessionRuntime) {
-    if (rt.meta.checking && !this.checkLoop.looking(rt)) rt.update({ checking: undefined });
+    if (this.checkLoop.looking(rt)) return;
+    this.verified.complete(rt);
+    if (rt.meta.checking) rt.update({ checking: undefined });
   }
 
   /** A turn ended and nothing more goes out by itself. */
@@ -7657,7 +7685,7 @@ export class App {
     // A retry of a submission the bridge already took (its window lost the answer) is answered, not sent again.
     this.register('session.send', ({ sessionId, text, attachments, steer, submitId }, ctx) => this.submissions.run(sessionId, submitId, async () => {
       // A message is words (maybe empty, with pictures) before anything holds it: the queue, the timeline, the agent.
-      validMessage(text, attachments);
+      const workflow = validMessage(text, attachments, ctx);
       const rt = this.runtime(sessionId);
       // A chat not read yet (a phone's message after a restart): read off the main thread, as a snapshot is;
       // a big one read here synchronously held the window for most of a second.
@@ -7707,7 +7735,7 @@ export class App {
       }
       // While the agent works the bridge holds the message until the turn ends, unless it is
       // steered into the running turn (and the agent can take one).
-      const wait = this.steerEnds.has(rt) || (rt.turnActive && !(steer && rt.caps?.features.steer !== false));
+      const wait = this.steerEnds.has(rt) || (rt.turnActive && (workflow?.mode === 'verified' || !(steer && rt.caps?.features.steer !== false)));
       if (identity && ctx.phoneSender) return this.acceptPhoneInput(rt, identity, text, attachments, ctx, wait);
       if (wait) {
         if (identity) this.enqueueSubmission = { rt, id: identity };
@@ -7736,7 +7764,7 @@ export class App {
 
     this.register('queue.update', async ({ sessionId, id, text, attachments, operationId, expected }, ctx) => {
       // Omitted attachments keep the message's; an empty list removes them.
-      validMessage(text, attachments);
+      validMessage(text, attachments, ctx);
       const rt = this.runtime(sessionId);
       // The message as this edit finds it, in the same step: the desktop's swap takes it into its
       // field, so an edit another window made just before is never lost (review wave 10, #8).
@@ -7811,7 +7839,7 @@ export class App {
         }
         return { ok };
       } catch (err) {
-        rt.queueReason(id, (err as Error).message);
+        if (!(err instanceof VerificationBlocked)) rt.queueReason(id, (err as Error).message);
         throw err;
       }
     });
@@ -7824,6 +7852,7 @@ export class App {
         await this.hydrateAsync(rt);
         still(ctx);
       }
+      if ((ctx.phoneSender || ctx.allowed) && rt.queue.some(q => parseWorkflow(q.text)?.mode === 'verified')) throw new Error('Resume Verified Coding on the desktop.');
       if (rt.meta.queuePaused) rt.update({ queuePaused: undefined });
       rt.unreadQueueHeld = false;
       // After a Stop of every chat (a held Stop) the person's Resume is what lets the queue go.
@@ -8033,6 +8062,7 @@ export class App {
       if (typeof patch.muted === 'boolean') flags.muted = patch.muted || undefined;
       const rt = this.runtime(sessionId);
       // A later turn after unarchiving must not spend this assignment’s unused review.
+      if (flags.archived) this.verified.cancel(rt);
       if (flags.archived && rt.meta.brigade?.autoReview) flags.brigade = { ...rt.meta.brigade, autoReview: false };
       rt.update(flags);
       return { ok: true };
@@ -8125,6 +8155,7 @@ export class App {
       const rounds = done.ok ? rt.queue.filter((q) => q.until?.project) : [];
       for (const q of rounds) rt.takeQueued(q.id);
       this.checkLoop.pruned(rt, rounds.length > 0);
+      if (done.ok) this.verified.cancel(rt);
       return done;
     });
     // Fork at an answer: a new session with the same agent and settings that continues from the
@@ -8320,6 +8351,7 @@ export class App {
 
   async dispose(saved?: () => void) {
     this.disposed = true;
+    this.verified.dispose();
     this.closeWebIngress?.();
     // Tracked rows stay as they are on disk: the next start looks at their processes again.
     this.tracker.dispose();

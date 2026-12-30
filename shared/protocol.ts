@@ -13,7 +13,7 @@ import type { MemoryDetail, MemoryInput, MemoryMatch, MemoryPolicy, MemorySearch
 import type { CodeFileResult, CodeSearchResult } from './codebase';
 import type { BrigadeMethods, BrigadeTask } from './brigade';
 import type { RemoteBrigadeMethods } from './remote-brigade';
-import type { AgentWorkflow } from './workflows';
+import type { AgentWorkflow, CodingEvidence } from './workflows';
 import type {
   CodeContextDelivery, CodeExplore, CodeFileInspectionResult, CodeHistoryWindow, CodeImpactResult, CodeIndexPolicy,
   CodeMemoryFreshness, CodeMode, CodeProductionStatus, CodeSymbolInspection,
@@ -969,6 +969,7 @@ export interface SteerDestination {
 export interface UserItem extends BaseItem {
   /** Per-turn guidance selected by the author. The task stays in text. */
   workflowMode?: AgentWorkflow;
+  verification?: CodingEvidence;
   /** A native RPC may have received this input. A restart without a receipt requires a decision. */
   awaitingNativeReceipt?: true;
   /** Held before dispatch by the account's credit policy. The limit card owns its continuation. */
@@ -2868,6 +2869,8 @@ export interface SessionSnapshot {
  * timeline yet) and sends it when the turn ends normally, one per turn end.
  */
 export interface QueuedMessage {
+  /** Preserve the original desktop baseline across a retry of an unconfirmed delivery. */
+  lawsDigest?: string;
   /** A positive receipt restores an ordinary send in its original role. Older UUIDs were steers. */
   issuedAtRest?: true;
   until?: UntilMark;
