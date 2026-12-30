@@ -5430,7 +5430,7 @@ export class App {
   private stops = new Map<string, number>();
   /** Per chat, how often it was closed or let go: a move begun before does not go on. */
   private closes = new Map<string, number>();
-  private stopsOf(rt: SessionRuntime) {
+  stopsOf(rt: SessionRuntime) {
     return this.stops.get(rt.id) ?? 0;
   }
   private closesOf(rt: SessionRuntime) {
