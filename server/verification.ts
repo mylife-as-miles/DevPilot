@@ -55,6 +55,7 @@ async function source(root: string, name: string, signal: AbortSignal): Promise<
 // the snapshot of Base imports and local sibling modules. Never execute or compile a project program.
 function imports(text: string): string[] {
   const files = [];
+  if (/\r(?!\n)|\0/.test(text)) throw new InvalidInput('Use UTF-8 Bend source with LF or CRLF line endings.');
   for (const line of text.split(/\r?\n/)) {
     if (/^\s*#/.test(line) || !/\bimport\b/.test(line)) continue;
     const match = /^import[ \t]+(?:Base|\.\/([a-zA-Z_][a-zA-Z_0-9-]{0,80}\.bend))(?:[ \t]+as[ \t]+[a-zA-Z_][a-zA-Z_0-9]*)?[ \t]*(?:#.*)?$/.exec(line);
@@ -126,6 +127,20 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
   });
 }
 
+// Bend builds its bundled kernel with lean and leanc on first use. Exclude symlinked
+// project tools as well as relative search paths, including when the chat is in a subfolder.
+async function toolPath(outside: string[]) {
+  const dirs = trustedPathDirs(process.env.PATH ?? '', process.platform, outside);
+  const names = process.platform === 'win32' ? ['lean.exe', 'leanc.exe'] : ['lean', 'leanc'];
+  const safe = await Promise.all(dirs.map(async dir => {
+    const paths = await Promise.all([dir, ...names.map(name => path.join(dir, name))].map(
+      entry => realpath(entry).catch(() => undefined),
+    ));
+    return paths[0] && !paths.some(file => file && outside.some(folder => inside(folder, file))) ? dir : undefined;
+  }));
+  return safe.filter(Boolean).join(path.delimiter);
+}
+
 export async function checkProof(initial: CapturedLaws, signal: AbortSignal): Promise<ProofResult> {
   let dir: string | undefined;
   try {
@@ -135,8 +150,7 @@ export async function checkProof(initial: CapturedLaws, signal: AbortSignal): Pr
     const unavailable = { status: 'unavailable', detail: 'Use Bend 2.0.41 with Lean 4.34.0 on your local PATH.' } as const;
     if (!bend) return unavailable;
     // Use the installed checker, never a project-supplied executable, BENDTT override or shell.
-    const dirs = trustedPathDirs(process.env.PATH ?? '', process.platform, outside);
-    const env: NodeJS.ProcessEnv = { PATH: dirs.join(path.delimiter), BEND_NO_TELEMETRY: '1' };
+    const env: NodeJS.ProcessEnv = { PATH: await toolPath(outside), BEND_NO_TELEMETRY: '1' };
     for (const key of ['HOME', 'USERPROFILE', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'LANG']) {
       if (process.env[key]) env[key] = process.env[key];
     }

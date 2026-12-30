@@ -78,3 +78,34 @@ it.runIf(process.env.DEVPILOT_TEST_BEND === '1')('checks the example with the re
   expect(fail.status).toBe('failed');
   expect(fail.snapshot).not.toBe(pass.snapshot);
 }, 110_000);
+
+// A controllable native-process boundary for race tests. The real kernel is exercised above.
+it.skipIf(process.platform === 'win32')('uses only trusted compiler paths and never accepts stale proof inputs', async () => {
+  const { root, folder, model } = await fixture();
+  const { mkdir, symlink } = await import('node:fs/promises');
+  const bin = path.join(folder, 'tools');
+  const alias = path.join(folder, 'linked');
+  await mkdir(bin);
+  await symlink(root, alias, 'dir');
+  const initial = await captureLaws(root, signal);
+  const marker = path.join(folder, 'checker-started');
+  await writeFile(path.join(bin, 'bend'), `#!/usr/bin/env node
+const fs = require("node:fs");
+if (process.argv[2] === "version") console.log("bend 2.0.41");
+else {
+  fs.writeFileSync(${JSON.stringify(marker)}, process.env.PATH);
+  setTimeout(() => console.log("ALL PROOFS CHECK"), 400);
+}
+`, { mode: 0o700 });
+  vi.stubEnv('PATH', [alias, bin, path.dirname(process.execPath)].join(path.delimiter));
+  const checking = checkProof(initial, signal);
+  await vi.waitFor(async () => expect(await readFile(marker, 'utf8')).not.toContain(alias), { timeout: 7000 });
+  await writeFile(model, 'changed');
+  expect(await checking).toMatchObject({ status: 'failed', detail: expect.stringContaining('changed during verification') });
+  await rm(marker);
+  const ctrl = new AbortController();
+  const cancelled = checkProof(initial, ctrl.signal);
+  await vi.waitFor(() => readFile(marker, 'utf8'), { timeout: 7000 });
+  ctrl.abort();
+  expect(await cancelled).toMatchObject({ status: 'unavailable', detail: 'Proof check cancelled.' });
+}, 20_000);
