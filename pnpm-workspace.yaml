@@ -5,6 +5,7 @@
 packages:
   - apps/*
   - packages/*
+  - shared/verification
 
 allowBuilds:
   electron: true
