@@ -69,6 +69,48 @@ function setup(services = false, autoApprove = true) {
 }
 
 describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
+  it('claims one reviewed skill, keeps its worktree across restart and requeues only a discarded lane', async () => {
+    const { app, coordinator, start, open } = setup(false, false);
+    const coordinatorId = await coordinator();
+    const initial = await app.call('brigade.schedule', { coordinatorId });
+    expect(initial).toEqual({ enabled: false, limit: 2, items: [] });
+    await app.call('brigade.schedule', { coordinatorId, op: { kind: 'configure', enabled: true, limit: 2 } });
+    const markdown = '---\nname: Store\nschedule: backlog.ready\npaths: src\ncriteria: Tests pass\n---\n' + TASK;
+    const added = await app.call('brigade.schedule', { coordinatorId, op: { kind: 'import', markdown } });
+    const scheduleKey = added.items[0].key;
+    const unit = { scheduleKey, paths: ['src'], task: TASK + '\n\nAcceptance criteria\nTests pass' };
+    const dispatch = vi.spyOn(app['brigade']['host'], 'dispatch').mockResolvedValue(undefined);
+    await expect(start(coordinatorId, { ...unit, paths: [] })).rejects.toThrow(/changed/);
+    expect(dispatch).not.toHaveBeenCalled();
+    const results = await Promise.allSettled([start(coordinatorId, unit), start(coordinatorId, unit)]);
+    const success = results.find(r => r.status === 'fulfilled');
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    if (!success || success.status !== 'fulfilled') throw Error('No worker opened');
+    const workerId = success.value.id;
+    expect(dispatch).toHaveBeenCalledOnce();
+    expect(success.value.meta.lane?.root).toBeTruthy();
+    const watch = markdown.replace('Store', 'Docs').replace('paths: src', 'paths: docs').replace('backlog.ready', 'change.saved');
+    const waiting = await app.call('brigade.schedule', { coordinatorId, op: { kind: 'import', markdown: watch } });
+    expect(waiting.items.find(j => j.name === 'Docs')?.state).toBe('waiting');
+    const worker = success.value;
+    worker.beginTurn();
+    worker.add({ type: 'tool', kind: 'write', name: 'Write', title: 'Edit', status: 'done', detail: { path: 'src/a.ts' } } as import('../shared/protocol').ToolItem);
+    worker.endTurn();
+    const armed = await app.call('brigade.schedule', { coordinatorId });
+    expect(armed.items.find(j => j.name === 'Docs')?.state).toBe('ready');
+    expect(dispatch).toHaveBeenCalledOnce();
+    await app.dispose();
+    apps.splice(apps.indexOf(app), 1);
+    const restored = open();
+    const board = () => restored.call('brigade.schedule', { coordinatorId });
+    expect((await board()).items.find(j => j.name === 'Store')).toMatchObject({ key: scheduleKey, state: 'active' });
+    await expect(restored.call('brigade.start', { coordinatorId, unit: { ...unit, name:'Store', model:'demo-large', provider:'demo', autoReview:false } })).rejects.toThrow();
+    expect(await restored.call('lane.discard', { sessionId: workerId })).toEqual({ ok: true });
+    expect((await board()).items.find(j => j.name === 'Store')?.state).toBe('retry');
+    const retry = await restored.call('brigade.schedule', { coordinatorId, op: { kind: 'retry', key: scheduleKey } });
+    expect(retry.items.find(j => j.name === 'Store')).toMatchObject({ state: 'ready', key: expect.not.stringMatching(scheduleKey) });
+  });
+
   it.each(['worker stop', 'worker model change', 'coordinator stop', 'repeated coordinator stop', 'coordinator deletion', 'coordinator archive'] as const)(
     'does not dispatch after %s while the worker is entering its lane', async event => {
       const { app, coordinator, start, approvals } = setup(false, false);

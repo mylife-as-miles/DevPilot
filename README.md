@@ -133,6 +133,10 @@ The bridge supplies instructions for one turn. The agent performs the experiment
 
 ## Brigade
 
+[Autonomous Scheduling](docs/autonomous-scheduling.md) is off by default. In **Brigade → Backlog**,
+add Markdown skills to a local backlog. Review eligible jobs by priority and approve each worker
+in the usual launch form. Dependencies require a successful local landing.
+
 Open a project chat in a Git checkout. Choose the tree icon beside the workflow menu or type `/brigade`. Use **Plan units** to draft suggestions in the coordinator chat, or create a named unit for each independent assignment and choose its agent and model. Each worker has a separate worktree and a normal chat for questions, approvals and follow-ups.
 
 The board tracks work, review findings and local test results across restarts. You can opt into one automatic read-only review, then queue a verified change for local landing. [Set up two computers, review a unit and manage the queue](docs/brigade.md).

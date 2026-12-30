@@ -3215,6 +3215,7 @@ export interface RpcMethods {
    * Answers both chats, or why not (`error`).
    */
   'brigade.link': RemoteBrigadeMethods['brigade.link'];
+  'brigade.schedule': BrigadeMethods['brigade.schedule'];
   'brigade.start': BrigadeMethods['brigade.start'];
   'brigade.action': BrigadeMethods['brigade.action'];
   'race.start': { params: { cwd: string; task: string; provider?: ProviderId; modes?: Partial<Record<ProviderId, string>> }; result: { ok: boolean; error?: string; raceId?: string; sessions?: SessionSnapshot[] } };
