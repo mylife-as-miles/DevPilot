@@ -124,8 +124,15 @@ function harness(o: Options = {}) {
     if (!looks && rt.meta.checking) rt.update({ checking: undefined });
     return { owed, looks };
   };
-  /** The checks are read as a turn begins; a real turn takes longer than that. */
-  const settled = () => sleep(25);
+  // Wait for the real read started at the head of a turn. The short-turn test
+  // deliberately holds the call before it reaches this service.
+  const load = service.load.bind(service);
+  let reading: ReturnType<typeof load> | undefined;
+  service.load = cwd => {
+    reading = load(cwd);
+    return reading;
+  };
+  const settled = async () => { await reading; };
   const turn = async (message: string | undefined, work: () => void) => {
     begin(message);
     await settled();
