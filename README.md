@@ -115,9 +115,10 @@ Choose the stack icon beside the permission control, or type `/poteto-mode <task
 | Rigorous | Ask the agent to inspect relevant project context and dependencies, reproduce the issue, plan a change, check regressions and leave evidence for the next session. |
 | Autonomous | Ask for up to three reversible steps in the current turn, with a checkpoint after each. Stop on success, a blocker, a lack of progress or the iteration limit. |
 | Optimization | Ask for a reproducible baseline, fixed constraints and up to three measured candidates. Reject regressions and report the best verified result with the evidence still needed. |
+| [Verified Coding](docs/verified-coding.md) | Check a local Bend proof against the original project laws after a coding turn. See approved project checks separately. |
 | Independent Review | Use `/poteto-mode review Check the last change for missing tests` in a chat with finished edits. Confirm before a separate read-only agent reviews those changes. Claude Code and Codex check each other. OpenCode has no independent reviewer here. Demo uses a scripted reviewer. |
 
-These workflows adapt [Pstack](https://github.com/cursor/plugins/tree/main/pstack) without installing an agent plugin. The selection follows the draft through queueing and retries. Only your task and the workflow name appear on the message. Project memory, handover and prior failure context still follow your project settings.
+These workflows adapt [Pstack](https://github.com/cursor/plugins/tree/main/pstack) without installing an agent plugin. The selection follows the draft through queueing and retries. The message shows your task and workflow name. Verified Coding adds an expandable record of the proof and project checks. Project memory, handover and prior failure context still follow your project settings.
 
 The bridge supplies instructions for one turn. The agent performs the experiments and reports measurements. DevPilot does not enforce the experiment count inside a model response, run a benchmark by itself, change permissions or start a second agent automatically. For a separate, enforced test loop, explicitly send a trusted check such as `/until --rounds 3 pnpm test` in the chat. That runs the command locally and can spend agent credits on follow-up turns. Stop it with `/until off`.
 

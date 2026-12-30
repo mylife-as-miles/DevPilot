@@ -4,13 +4,25 @@ export const WORKFLOWS = {
   rigorous: 'Rigorous',
   autonomous: 'Autonomous',
   optimization: 'Optimization',
+  verified: 'Verified Coding',
   review: 'Independent Review',
 } as const;
+
+/** Evidence bound to one submitted message. The proof concerns the Bend laws only. */
+export interface CodingEvidence {
+  status: 'pending' | 'interrupted' | 'passed' | 'failed' | 'unavailable';
+  detail: string;
+  lawsDigest?: string;
+  snapshot?: string;
+  checks: 'unverified' | 'passed' | 'failed';
+  commands: number;
+  accepted: boolean;
+}
 
 export type Workflow = keyof typeof WORKFLOWS;
 export type AgentWorkflow = Exclude<Workflow, 'standard' | 'review'>;
 export const WORKFLOW_COMMAND = 'poteto-mode';
-export const WORKFLOW_USAGE = 'Use /poteto-mode [standard|rigorous|autonomous|optimization|review] <task>';
+export const WORKFLOW_USAGE = 'Use /poteto-mode [standard|rigorous|autonomous|optimization|verified|review] <task>';
 export const REVIEW_FOCUS_LIMIT = 3000;
 
 function route(task: string): Workflow {

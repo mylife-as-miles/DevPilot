@@ -1142,6 +1142,19 @@ button:hover > .row-caret {
   white-space: nowrap;
 }
 
+.user-verification {
+  margin-bottom: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.user-verification summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
 .user-mark svg {
   color: var(--text-4);
 }

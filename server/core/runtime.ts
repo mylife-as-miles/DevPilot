@@ -517,6 +517,9 @@ export class SessionRuntime {
         lost?.agents.push(taskName(i));
       }
       let s = stoppedBackground(i);
+      if (s.type === 'user' && s.verification?.status === 'pending') {
+        s = { ...s, verification: { ...s.verification, status: 'interrupted', accepted: false, detail: 'DevPilot restarted before verification finished.' } };
+      }
       if (s.type === 'tool' && s.delegateReport === 'stopping') s = { ...s, status: 'cancelled', delegateReport: 'stopped' };
       if (s.type === 'tool' && s.delegateCaller !== undefined) {
         s = { ...s, delegateCaller: undefined, delegateReport: s.delegateAttempt?.tool ? 'pending' : 'working' };
@@ -1093,6 +1096,15 @@ export class SessionRuntime {
     return true;
   }
 
+  /** A blocked workflow stays editable and waits for an explicit retry. */
+  holdQueued(id: string) {
+    const entry = this.queue.find(q => q.id === id);
+    if (!entry) return;
+    entry.byHand = true;
+    delete entry.steerWait;
+    this.queueChanged();
+  }
+
   queueReason(id: string, reason: string) {
     const entry = this.queue.find(q => q.id === id);
     if (!entry) return;
@@ -1222,6 +1234,7 @@ export class SessionRuntime {
     const returned: QueuedMessage[] = untaken.map(u => ({
       id: u.id, text: u.workflowMode ? workflowDraft(u.workflowMode, u.text) : u.text, attachments: u.attachments, createdAt: u.ts,
       ...(u.submitPrint && { submitPrint: u.submitPrint }), ...(u.phoneSender && { phoneSender: u.phoneSender }),
+      ...(u.verification?.lawsDigest && { lawsDigest: u.verification.lawsDigest }),
       ...(u.steerOrder && { steerOrder: u.steerOrder }), ...(u.steerAttempts && { steerAttempts: u.steerAttempts }),
       ...(u.until && { until: u.until }),
       ...(u.issuedUuid && { issuedUuid: u.issuedUuid, ...(!u.steered && { issuedAtRest: true as const }), issuedTo: u.issuedTo }),

@@ -740,6 +740,13 @@
    corner (a disc of 14 in a corner of 20) as the key nests in the cove, and its centre line is
    the key's. It ends 6 before the cove, the width of the channel. */
 
+.cmp-verification {
+  margin: 2px 14px 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
 .cmp-bar {
   display: flex;
   align-items: center;
