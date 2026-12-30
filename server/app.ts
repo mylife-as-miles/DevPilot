@@ -643,6 +643,7 @@ export class App {
 
   private brigade = new Brigade({
     sessions: this.sessions,
+    stops: rt => this.stopsOf(rt),
     checks: this.checks,
     hydrate: rt => this.hydrateAsync(rt),
     open: async (parent, unit, brigade) => {

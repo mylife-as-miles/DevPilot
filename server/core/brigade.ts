@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { canDispatch } from '../../shared/verification/index';
 import { brigadeReady, sameRevision, type BrigadeEvidence, type BrigadeMethods, type BrigadeRevision, type BrigadeTask, type BrigadeUnit } from '../../shared/brigade';
 import type { LaneLandResult, SessionLane, ToolItem, UserItem } from '../../shared/protocol';
 import { syntheticOf } from '../../shared/synthetic';
@@ -10,6 +11,7 @@ import { runCheck, type CheckRunner } from './until';
 
 interface Host {
   sessions: Map<string, SessionRuntime>;
+  stops?: (rt: SessionRuntime) => number;
   open: (coordinator: SessionRuntime, unit: BrigadeUnit, task: BrigadeTask) => Promise<SessionRuntime>;
   hydrate: (worker: SessionRuntime) => Promise<void>;
   dispatch: (worker: SessionRuntime, text: string, id: string) => Promise<void>;
@@ -21,6 +23,13 @@ interface Host {
 const failure = (error: unknown) => error instanceof Error ? error.message : String(error);
 const contains = (scope: string, file: string) => file === scope || file.startsWith(scope + '/');
 const overlaps = (a: string[], b: string[]) => a.some(left => b.some(right => contains(left.toLowerCase(), right.toLowerCase()) || contains(right.toLowerCase(), left.toLowerCase())));
+
+/** Hosts can copy the assignment into session metadata when opening a worker. */
+function sameAssignment(current: BrigadeTask | undefined, task: BrigadeTask): current is BrigadeTask {
+  return current?.coordinatorId === task.coordinatorId && current.name === task.name && current.remoteId === task.remoteId &&
+    current.provider === task.provider && current.autoReview === task.autoReview && current.paths.length === task.paths.length &&
+    current.paths.every((scope, i) => scope === task.paths[i]);
+}
 
 function validate(unit: BrigadeUnit) {
   const word = (value: string, size: number) => typeof value === 'string' && value.trim() && value.length <= size && !value.includes('\0');
@@ -63,14 +72,24 @@ export class Brigade {
 
   constructor(private host: Host) {}
 
+  private isCoordinator(parent: SessionRuntime) {
+    const { lane, brigade, chat, archived } = parent.meta;
+    return this.host.sessions.get(parent.id) === parent && !lane && !brigade && !chat && !archived;
+  }
+
   async start(coordinatorId: string, input: BrigadeUnit) {
     const unit = validate(input);
     const parent = this.host.sessions.get(coordinatorId);
-    if (!parent || parent.meta.lane || parent.meta.brigade || parent.meta.chat || parent.meta.archived) {
+    if (!parent || !this.isCoordinator(parent)) {
       throw Error('Open a project chat outside a worktree to coordinate workers.');
     }
-    const root = await repoRoot(parent.meta.cwd);
-    if (!root || this.closed || !this.host.sessions.has(parent.id)) throw Error('Open a project with an active Git checkout.');
+    const cwd = parent.meta.cwd;
+    // A previous stop can remain latched until the next personal turn. Only a new stop revokes this request.
+    const stops = this.host.stops?.(parent);
+    const held = parent.stopRequested;
+    const cancelled = () => this.closed || this.host.stops?.(parent) !== stops || !held && parent.stopRequested;
+    const root = await repoRoot(cwd);
+    if (!root || cancelled() || !this.isCoordinator(parent) || parent.meta.cwd !== cwd) throw Error('Open a project with an active Git checkout.');
     const task: BrigadeTask = {
       coordinatorId, name: unit.name, paths: unit.paths, provider: unit.provider, autoReview: unit.autoReview,
       ...(unit.remoteId && { remoteId: unit.remoteId }),
@@ -88,12 +107,22 @@ export class Brigade {
     try {
       const worker = await this.host.open(parent, unit, task);
       if (!worker.meta.lane || this.closed) throw Error('The worker could not enter a separate Git worktree.');
+      const assignment = worker.meta.brigade;
       try {
+        // The worker is visible while its lane opens. A stop or a change to either chat can revoke this launch.
+        if (!canDispatch({
+          cancelled: cancelled() || worker.stopRequested || !!this.host.stops?.(worker) || !!assignment?.outcome,
+          prerequisitesMet: this.isCoordinator(parent) && parent.meta.cwd === cwd && worker.meta.lane.root === root && !worker.meta.archived,
+          ownsSlot: this.host.sessions.get(worker.id) === worker && this.preparing.get(task) === root,
+          approved: sameAssignment(assignment, task) && worker.meta.provider === unit.provider,
+        })) throw Error('The worker was stopped or the assignment changed during startup.');
         await this.host.dispatch(worker, '/poteto-mode rigorous ' + unit.task, randomUUID());
       } catch (err) {
         // The worker exists. Keep the launch discoverable instead of asking for a duplicate spend.
-        worker.update({ brigade: { ...task, autoReview: false } });
-        worker.notice('error', 'Could not deliver the assignment. Check this chat before retrying.', failure(err));
+        if (this.host.sessions.get(worker.id) === worker && worker.meta.brigade === assignment && sameAssignment(assignment, task) && !assignment.outcome) {
+          worker.update({ brigade: { ...assignment, autoReview: false } });
+          worker.notice('error', 'Could not deliver the assignment. Check this chat before retrying.', failure(err));
+        }
       }
       return { sessionId: worker.id };
     } finally {
@@ -127,12 +156,18 @@ export class Brigade {
    * to change, and end with the turn that changes it.
    */
   atRest(rt: SessionRuntime) {
-    if (!rt.meta.brigade?.autoReview || rt.meta.brigade.outcome || !rt.meta.lane || this.scheduled.has(rt)) return;
+    const { brigade: task, lane } = rt.meta;
+    if (!task?.autoReview || task.outcome || !lane || this.scheduled.has(rt)) return;
     // Wait for the host to settle its status.
     this.scheduled.set(rt, setTimeout(() => {
       this.scheduled.delete(rt);
-      const task = rt.meta.brigade;
-      if (!task?.autoReview || this.closed || this.host.sessions.get(rt.id) !== rt || rt.turnActive || rt.stopRequested) return;
+      const current = rt.meta.brigade;
+      if (!canDispatch({
+        cancelled: this.closed || rt.stopRequested || !!current?.outcome,
+        prerequisitesMet: rt.meta.lane?.path === lane.path && !rt.turnActive && !rt.meta.checking && !rt.queue.length && !rt.meta.archived,
+        ownsSlot: this.host.sessions.get(rt.id) === rt && current === task,
+        approved: current?.autoReview === true,
+      })) return;
       // Used up before any provider call.
       rt.update({ brigade: { ...task, autoReview: false } });
       if (!task.review) void this.act({ sessionId: rt.id, action: 'review' });
