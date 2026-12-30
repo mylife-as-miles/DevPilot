@@ -33,3 +33,36 @@ def Laws.missing_approval_blocks(cancelled, prerequisitesMet, ownsSlot):
 
 def Laws.eligible_worker_dispatches():
   {==}
+
+def Laws.unfinished_blocks(rulesIntact, evidenceComplete, checksPassed):
+  {==}
+
+def Laws.changed_rules_block(completed, evidenceComplete, checksPassed):
+  match completed:
+    case False{}:
+      {==}
+    case True{}:
+      {==}
+
+def Laws.incomplete_evidence_blocks(completed, rulesIntact, checksPassed):
+  match completed rulesIntact:
+    case False{} _:
+      {==}
+    case True{} False{}:
+      {==}
+    case True{} True{}:
+      {==}
+
+def Laws.failed_checks_block(completed, rulesIntact, evidenceComplete):
+  match completed rulesIntact evidenceComplete:
+    case False{} _ _:
+      {==}
+    case True{} False{} _:
+      {==}
+    case True{} True{} False{}:
+      {==}
+    case True{} True{} True{}:
+      {==}
+
+def Laws.valid_evidence_accepted():
+  {==}
