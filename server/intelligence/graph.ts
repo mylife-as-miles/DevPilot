@@ -5,7 +5,7 @@ import type { MemoryDetail, MemoryEvidence, MemoryInput, MemoryMatch, ProjectMem
 import { CodeGraph } from './code-graph';
 import { CodeHistoryGraph, type CodeHistoryRequest } from './code-history-graph';
 import { linkMemorySymbols, memorySymbolIds, pruneOrphanMemorySymbols } from './code-symbol-memory';
-import { HandoverGraph, type HandoverGraphRequest, type HandoverGraphResult } from './handover-graph';
+import type { HandoverGraphRequest, HandoverGraphResult } from './handover-graph';
 import { FailureGraph, type FailureGraphRequest, type FailureGraphResult } from './failure-graph';
 import { SemanticGraph } from './code-semantic-graph';
 import { digest, visibleText, type ProjectScope } from './scope';
@@ -167,9 +167,14 @@ export class ProjectGraph {
       case 'code.semanticStatus': case 'code.semanticSearch': case 'code.inspect': case 'code.symbol': case 'code.impact':
         return new SemanticGraph(this.db, this.scope, SCOPE).read(request);
       case 'handover.overview': case 'handover.memory':
-        return new HandoverGraph(this.db, this.scope, SCOPE).read(request);
-      case 'handover.task': case 'handover.checkpoint': case 'handover.prepare': case 'handover.transition': case 'handover.owner':
-        return this.atomic(() => new HandoverGraph(this.db, this.scope, SCOPE).write(request));
+      case 'handover.task': case 'handover.checkpoint': case 'handover.prepare': case 'handover.transition': case 'handover.owner': {
+        // Keep schema initialization out of the first memory lookup's deadline.
+        // Load before opening a write transaction, then reuse the module in this owner.
+        const { HandoverGraph } = await import('./handover-graph');
+        const handover = new HandoverGraph(this.db, this.scope, SCOPE);
+        if (request.type === 'handover.overview' || request.type === 'handover.memory') return handover.read(request);
+        return this.atomic(() => handover.write(request));
+      }
       case 'failure.search': case 'failure.detail':
         return new FailureGraph(this.db, this.scope).execute(request);
       case 'failure.observe': case 'failure.attempt': case 'failure.edit': case 'failure.clear':

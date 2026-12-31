@@ -1,3 +1,4 @@
+import {AgentMemory, type MemoryAction} from '../../shared/agent-memory';
 import { existsSync } from 'node:fs';
 import { ScheduleQueue, type Reservation, type ScheduleOp } from '../../shared/scheduler';
 import { randomUUID } from 'node:crypto';
@@ -13,6 +14,7 @@ import type { SessionRuntime } from './runtime';
 import { runCheck, type CheckRunner } from './until';
 
 interface Host {
+  memoryFile?: () => string;
   scheduleFile?: () => string;
   sessions: Map<string, SessionRuntime>;
   stops?: (rt: SessionRuntime) => number;
@@ -80,6 +82,42 @@ export class Brigade {
   private isCoordinator(parent: SessionRuntime) {
     const { lane, brigade, chat, archived } = parent.meta;
     return this.host.sessions.get(parent.id) === parent && !lane && !brigade && !chat && !archived;
+  }
+
+  private withMemory<T>(root: string, fn: (memory: AgentMemory) => T): T {
+    const file = this.host.memoryFile?.();
+    if (!file || this.closed) throw Error('Project memory unavailable.');
+    const sqlite = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
+    const db = new sqlite.DatabaseSync(file);
+    try { db.exec('PRAGMA busy_timeout=250'); return fn(new AgentMemory(db, 'DevPilot', root)); }
+    finally { db.close(); }
+  }
+
+  async memory(coordinatorId: string, op: MemoryAction) {
+    const parent = this.host.sessions.get(coordinatorId);
+    if (!parent || !this.isCoordinator(parent)) throw Error('Open a local coordinator chat.');
+    const cwd = parent.meta.cwd;
+    const root = await repoRoot(cwd);
+    if (!root || !this.isCoordinator(parent) || parent.meta.cwd !== cwd) throw Error('Open an active Git project.');
+    return this.withMemory(root, memory => memory.manage(op));
+  }
+
+  private recall(root: string, unit: BrigadeUnit) {
+    try {
+      const file = this.host.memoryFile?.();
+      if (file && !unit.remoteId && existsSync(file))
+        return this.withMemory(root, memory => memory.recall(unit.name + ' ' + unit.task));
+    } catch { /* Memory is optional. */ }
+    return '';
+  }
+
+  private reflect(rt: SessionRuntime, stage: 'Check'|'Review'|'Landing'|'Worker', diagnostic: string, revision = '', root = rt.meta.lane?.root) {
+    try {
+      const { brigade } = rt.meta;
+      const file = this.host.memoryFile?.();
+      if (!file || !existsSync(file) || !brigade || !root || brigade.remoteId) return;
+      this.withMemory(root, memory => memory.observe({ run: rt.id, topic: brigade.name, stage, diagnostic, revision }));
+    } catch { /* Recording cannot invalidate a native result. */ }
   }
 
   private withSchedule<T>(use: (queue: ScheduleQueue) => T): T {
@@ -182,7 +220,7 @@ export class Brigade {
           ownsSlot: this.host.sessions.get(worker.id) === worker && this.preparing.get(task) === root,
           approved: sameAssignment(assignment, task) && worker.meta.provider === unit.provider && worker.meta.model === unit.model,
         })) throw Error('The worker was stopped or the assignment changed during startup.');
-        await this.host.dispatch(worker, '/poteto-mode rigorous ' + unit.task, randomUUID());
+        await this.host.dispatch(worker, '/poteto-mode rigorous ' + unit.task + this.recall(root, unit), randomUUID());
       } catch (err) {
         // The worker exists. Keep the launch discoverable instead of asking for a duplicate spend.
         if (this.host.sessions.get(worker.id) === worker && worker.meta.brigade === assignment && sameAssignment(assignment, task) && !assignment.outcome) {
@@ -213,8 +251,10 @@ export class Brigade {
   }
 
   /** A turn that failed, was stopped or has a message waiting behind it uses up the automatic review. Any other keeps it for `atRest`. */
-  turnEnded(rt: SessionRuntime, failed: boolean) {
+  turnEnded(rt: SessionRuntime, failed: boolean, diagnostic?: string) {
     const task = rt.meta.brigade;
+    if (failed && diagnostic && !rt.stopRequested && task && !task.outcome && rt.meta.lane)
+      this.reflect(rt, 'Worker', diagnostic);
     const before = this.beforeWork.get(rt);
     this.beforeWork.delete(rt);
     if (before !== undefined && !failed && !rt.stopRequested && !this.closed && task && !task.outcome && rt.meta.lane) {
@@ -374,6 +414,8 @@ export class Brigade {
       this.active.delete(rt);
       if (!this.closed && this.host.sessions.get(rt.id) === rt && !rt.meta.brigade?.outcome && rt.meta.brigade?.[kind]?.at === at) {
         save();
+        if (evidence.state === 'failed' && !pending.ctrl.signal.aborted)
+          this.reflect(rt, kind === 'check' ? 'Check' : 'Review', evidence.detail + ' ' + (checkOutput ?? ''), evidence.revision?.tree);
         if (kind === 'check' && evidence.state === 'passed') this.signal(lane.root, 'checks.passed');
         if (checkOutput !== undefined) {
           const passed = evidence.state === 'passed';
@@ -427,6 +469,7 @@ export class Brigade {
               throw Error(result.error ?? 'The lane did not land.');
             }
             rt.update({ brigade: { ...task, outcome: 'landed', queuedAt: undefined } });
+            this.reflect(rt, 'Landing', '', revision.tree, lane.root);
             this.signal(lane.root, 'change.saved', task.scheduleKey);
             // The next worker on this branch needs fresh evidence against the new target.
             for (const other of queue.slice(1)) {

@@ -1,0 +1,79 @@
+.lesson-panel,
+.lesson-panel .lesson-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.45;
+  color: inherit;
+}
+.lesson-panel {
+  padding: 12px 0;
+}
+.lesson-panel .lesson-card {
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: var(--r-md);
+}
+.lesson-panel .lesson-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.lesson-panel .lesson-row strong {
+  margin-right: auto;
+}
+.lesson-panel :is(p, small) {
+  margin: 0;
+  opacity: 0.8;
+  white-space: pre-wrap;
+}
+.lesson-panel summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.lesson-panel :is(button, textarea, input:not([type='checkbox'])) {
+  background: transparent;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: var(--r-ctl);
+  font: inherit;
+  padding: 6px 9px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.lesson-panel button {
+  cursor: pointer;
+}
+.lesson-panel input[type='search'] {
+  flex: 1 1 165px;
+}
+.lesson-panel button:is(:hover, [aria-pressed='true']) {
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.lesson-panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.lesson-panel label {
+  display: block;
+}
+.lesson-panel .lesson-card :is(input, textarea) {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  resize: vertical;
+}
+.lesson-panel input[type='checkbox'] {
+  vertical-align: middle;
+  accent-color: currentColor;
+}
+.lesson-panel :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

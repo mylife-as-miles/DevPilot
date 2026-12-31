@@ -649,6 +649,7 @@ export class App {
   });
 
   private brigade = new Brigade({
+    memoryFile: () => path.join(this.store.dir, 'agent-memory.sqlite'),
     scheduleFile: () => path.join(this.store.dir, 'autonomous-scheduling.sqlite'),
     sessions: this.sessions,
     stops: rt => this.stopsOf(rt),
@@ -2143,7 +2144,7 @@ export class App {
         this.intelligence.handover.settle(r, opts?.backgroundLimit ? 'limit' : r.stopRequested ? 'interrupted' : error ? 'failed' : 'turn');
       }
       this.afterTurn(r, error, opts?.hold, opts?.backgroundLimit);
-      if (r.meta.brigade && !this.compacting.has(r.id)) this.brigade.turnEnded(r, !!(error || opts?.hold || opts?.backgroundLimit));
+      if (r.meta.brigade && !this.compacting.has(r.id)) this.brigade.turnEnded(r, !!(error || opts?.hold || opts?.backgroundLimit), error);
     };
     // Background work met a plan limit with no turn running: the chat's limit, decided once (limit-policy.ts).
     rt.onBackgroundLimit = (r, hit) => this.limitInBackground(r, hit);
@@ -8031,6 +8032,7 @@ export class App {
     this.register('git.worktrees', ({ cwd }) => gitWorktrees(cwd));
     this.register('git.draft', ({ sessionId, cwd }) => this.draftCommit(String(sessionId ?? ''), String(cwd ?? '')));
     registerRemoteBrigade(this);
+    this.register('brigade.memory', ({ coordinatorId, op }) => this.brigade.memory(coordinatorId, op));
     this.register('brigade.schedule', ({ coordinatorId, op }) => this.brigade.schedule(coordinatorId, op));
     this.register('brigade.start', ({ coordinatorId, unit }) => {
       if (unit?.remoteId !== undefined) throw Error('Use the linked-computer inbox to accept remote work.');

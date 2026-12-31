@@ -137,6 +137,28 @@ The bridge supplies instructions for one turn. The agent performs the experiment
 add Markdown skills to a local backlog. Review eligible jobs by priority and approve each worker
 in the usual launch form. Dependencies require a successful local landing.
 
+**Project memory** starts off and works independently of scheduling. From a local project
+chat, open **Brigade → Memory** or **Settings → Memory**.
+Enable learning to keep up to 200 entries per project in the local profile’s `agent-memory.sqlite`.
+The inbox records the unit name, the assignment ID,
+a failure category or a revision, and a suggested follow-up. Raw diagnostics stay out
+of this store. Keep sensitive information out of titles and lessons.
+
+- Failures are observations. A successful local landing proposes guidance linked to
+  the checked Git tree that landed. A failure on the same assignment can supply a suggested check.
+  Verify the proposed change against the original worker and reviewer evidence.
+- Use **Add lesson** to import a previous finding with a citation. Check the source yourself.
+  Compare competing versions under the same topic, edit the proposed guidance and approve
+  only what you want shared with future workers and their configured providers.
+- **In use** lists approved lessons. Search uses local concept vectors and word overlap.
+  Try `force` for a note about pressure or `login` for authentication. Vocabulary is bounded.
+  Up to three relevant lessons accompany new local worker assignments as advisory text.
+  The original skill, launch permissions, acceptance tests and review gates stay intact.
+- In **History**, restore an earlier version. **Forget** removes an entry after confirmation.
+  Turning learning off pauses capture and recall. Previously sent prompts remain in chat history.
+  Refresh to see changes from other windows. No extra model calls or vector service are required.
+
+
 Open a project chat in a Git checkout. Choose the tree icon beside the workflow menu or type `/brigade`. Use **Plan units** to draft suggestions in the coordinator chat, or create a named unit for each independent assignment and choose its agent and model. Each worker has a separate worktree and a normal chat for questions, approvals and follow-ups.
 
 The board tracks work, review findings and local test results across restarts. You can opt into one automatic read-only review, then queue a verified change for local landing. [Set up two computers, review a unit and manage the queue](docs/brigade.md).

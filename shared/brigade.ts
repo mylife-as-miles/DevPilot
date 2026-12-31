@@ -1,3 +1,4 @@
+import type {MemoryAction,MemoryView} from './agent-memory';
 import type { ScheduleOp, ScheduleView } from './scheduler';
 import type { ProviderId } from './protocol';
 
@@ -54,6 +55,7 @@ export function scheduledTask(job: { task: string; criteria: string }) {
 }
 
 export interface BrigadeMethods {
+  'brigade.memory': {params:{coordinatorId:string;op:MemoryAction};result:MemoryView};
   'brigade.schedule': { params: { coordinatorId: string; op?: ScheduleOp }; result: ScheduleView };
   'brigade.start': { params: { coordinatorId: string; unit: BrigadeUnit }; result: { sessionId: string } };
   'brigade.action': { params: { sessionId: string; action: BrigadeAction; command?: string }; result: { ok: boolean; error?: string } };
