@@ -62,9 +62,7 @@ function vector(input: string) {
   }
   return weights
 }
-export function relevance(query: string, entry: MemoryEntry) {
-  const q = vector(query),
-    v = vector(entry.topic + ' ' + entry.text)
+function similarity(q: Map<string, number>, v: Map<string, number>) {
   let dot = 0,
     a = 0,
     b = 0
@@ -75,10 +73,28 @@ export function relevance(query: string, entry: MemoryEntry) {
   for (const x of v.values()) b += x * x
   return dot / Math.sqrt(a * b || 1)
 }
+
 export function ranked(entries: MemoryEntry[], query: string) {
-  return entries
-    .map((entry) => ({ entry, score: relevance(query, entry) }))
-    .filter((x) => !query.trim() || x.score > 0)
+  if (!query.trim()) return entries.map((entry) => ({ entry, score: 0 }))
+  const words = vector(query)
+  const candidates = entries.map((entry) => {
+    const features = vector(entry.topic + ' ' + entry.text)
+    return { entry, features, score: similarity(words, features) }
+  })
+  // Learn local vocabulary from approved connections only. A query for a
+  // component can find a second note referring to its project-specific name.
+  // One hop and a discount keep indirectly related results below direct hits.
+  const related = candidates
+    .filter((x) => x.score >= 0.24 && x.entry.state === 'active' && x.entry.source !== 'failure')
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map((x) => ({ topic: vector(x.entry.topic), strength: Math.min(0.52, x.score * 0.85) }))
+  return candidates
+    .map(({ entry, features, score }) => ({
+      entry,
+      score: Math.max(score, ...related.map((r) => r.strength * similarity(r.topic, features))),
+    }))
+    .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || b.entry.at - a.entry.at)
 }
 
@@ -140,7 +156,7 @@ function validate(value: string, limit: number) {
     typeof value !== 'string' ||
     !value.trim() ||
     value.length > limit ||
-    /[\u0000-\u001f]/u.test(value.replace(/[\t\n\r]/g, ''))
+    Array.from(value).some((ch) => ch.charCodeAt(0) < 32 && !'\t\n\r'.includes(ch))
   )
     throw Error('Enter nonempty text within the field limits.')
   if (
@@ -276,15 +292,34 @@ export class AgentMemory {
       const topic = validate(event.topic.replace(/\s+/g, ' ').slice(0, 100), 100)
       if (stage === 'Landing') {
         if (!/^[a-f0-9]{7,64}$/i.test(revision)) return
-        const previous = view.entries.find((e) => e.source === 'failure' && e.run === run)
-        const guidance =
-          previous?.text ??
-          'Repeat the acceptance checks and independent review on the exact revision being delivered.'
+        const failures = view.entries.filter((e) => e.source === 'failure' && e.run === run)
+        const prior = view.entries.find(
+          (e) => e.state === 'active' && topicKey(e.topic) === topicKey(topic),
+        )
+        const steps = [...new Set(failures.map((f) => f.text))].slice(0, 2)
+        if (!steps.length)
+          steps.push(
+            'Repeat the acceptance checks and independent review on the exact revision being delivered.',
+          )
+        const additions = steps.filter((step) => !prior?.text.includes(step)).join(' ')
+        // A checked landing is evidence of delivery, not of a particular cause.
+        // Keep the original guidance intact even when a proposed addition is too long.
+        const merged = [prior?.text, additions].filter(Boolean).join(' ')
+        const guidance = merged.length <= 600 ? merged : prior!.text
         this.add(view, {
           topic,
           run,
           source: 'landing',
-          evidence: 'Reviewed and landed · ' + revision,
+          evidence:
+            'Reviewed and landed · ' +
+            revision +
+            (failures.length
+              ? ' · Earlier findings: ' +
+                failures
+                  .slice(0, 2)
+                  .map((f) => f.evidence.split(' · ')[1])
+                  .join(', ')
+              : ''),
           text: guidance,
         })
       } else {

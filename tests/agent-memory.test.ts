@@ -108,3 +108,39 @@ it('limits context to three current lessons', () => {
   }
   expect(mem.recall('sag').match(/Read displacement/g)).toHaveLength(3)
 })
+
+it('learns local topic associations only from approved versions and forgets them on removal', () => {
+  const { mem, enable } = open()
+  enable()
+  function propose(topic: string, text: string) {
+    return mem.manage({ kind: 'note', topic, text, evidence: 'Case 6' }).entries[0]!
+  }
+  const alias = propose('Gimbal', 'Inspect the spindle')
+  const second = propose('Assembly', 'Align the gimbal')
+  mem.manage({ kind: 'approve', id: second.id, text: second.text, replace: '' })
+  expect(mem.recall('spindle')).toBe('')
+  mem.manage({ kind: 'approve', id: alias.id, text: alias.text, replace: '' })
+  expect(mem.recall('spindle')).toContain(second.text)
+  mem.manage({ kind: 'forget', id: alias.id })
+  expect(mem.recall('spindle')).toBe('')
+})
+
+it('proposes a revision using the current guidance plus checks from the same assignment', () => {
+  const { mem, enable } = open()
+  enable()
+  const initial = mem.manage({
+    kind: 'note',
+    topic: failure.topic,
+    text: 'Inspect displacement',
+    evidence: 'Table 2',
+  }).entries[0]!
+  mem.manage({ kind: 'approve', id: initial.id, text: initial.text, replace: '' })
+  mem.observe({ ...failure, run: 'another', diagnostic: 'timeout' })
+  mem.observe(failure)
+  mem.observe({ ...failure, stage: 'Landing' })
+  const draft = mem.manage({ kind: 'read' }).entries[0]!
+  expect(draft.text).toContain(initial.text)
+  expect(draft.text).toContain('boundary conditions')
+  expect(draft.text).not.toContain('slow step')
+  expect(mem.recall('solver')).not.toContain('boundary conditions')
+})
