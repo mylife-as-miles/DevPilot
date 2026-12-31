@@ -37,6 +37,7 @@ function labels(files: MemoryFile[], cwd: string): Record<string, string> {
 
 export function Memory() {
   const { provider, cwd, sessionId } = useContextTarget();
+  const [showLessons, setShowLessons] = useState(false);
   const active = useStore(s => sessionId ? s.sessions[sessionId] : undefined);
   const setUi = useStore((s) => s.setUi);
   if (!cwd) {
@@ -55,10 +56,11 @@ export function Memory() {
     );
   }
   return <>
-    <details className="card set-card"><summary>Project memory · {baseName(cwd)}</summary>
-      {active && !active.brigade && !active.lane && !active.chat && !active.archived
+    <details className="card set-card" open={showLessons} onToggle={event => setShowLessons(event.currentTarget.open)}>
+      <summary>Project memory · {baseName(cwd)}</summary>
+      {showLessons && (active && !active.brigade && !active.lane && !active.chat && !active.archived
         ? <LessonPanel key={active.id + cwd} chat={active.id} />
-        : <p>Open a project coordinator chat to review local lessons.</p>}
+        : <p>Open a project coordinator chat to review local lessons.</p>)}
     </details>
     <MemoryEditor key={`${provider}:${cwd}`} provider={provider} cwd={cwd} />
   </>;
