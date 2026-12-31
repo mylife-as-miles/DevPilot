@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import type { ScheduleOp, ScheduleView, ScheduleItem } from '@shared/scheduler';
 import { scheduledTask } from '@shared/brigade';
 import { bridge } from '@/lib/bridge';
+import { LessonPanel } from './LessonPanel';
 import { SchedulePanel } from './SchedulePanel';
 import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -49,7 +50,7 @@ function Board({ coordinator, sessionId, goal, close }: { coordinator: SessionMe
   const workers = useStore(useShallow(s => Object.values(s.sessions).filter(m => m.brigade?.coordinatorId === coordinator.id)));
   const queue = useStore(useShallow(s => Object.values(s.sessions).filter(m => m.lane && m.brigade?.queuedAt && !m.brigade.outcome)
     .sort((a, b) => a.brigade!.queuedAt! - b.brigade!.queuedAt!)));
-  const [tab, setTab] = useState<'workers' | 'new' | 'plan' | 'linked' | 'schedule'>(goal ? 'plan' : workers.length ? 'workers' : 'new');
+  const [tab, setTab] = useState<'workers' | 'new' | 'plan' | 'linked' | 'schedule' | 'memory'>(goal ? 'plan' : workers.length ? 'workers' : 'new');
   const [proposal, setProposal] = useState<Proposal>();
   const enter = (id: string) => { close(); openSession(id); };
   return <div className="bg-board">
@@ -62,6 +63,7 @@ function Board({ coordinator, sessionId, goal, close }: { coordinator: SessionMe
       </button>
       {coordinator.id === sessionId && <button className="btn btn-sm" aria-pressed={tab === 'plan'} onClick={() => setTab('plan')}>Plan units</button>}
       <button className="btn btn-sm" aria-pressed={tab === 'schedule'} onClick={() => setTab('schedule')}>Backlog</button>
+      <button className="btn btn-sm" aria-pressed={tab === 'memory'} onClick={() => setTab('memory')}>Memory</button>
       <button className="btn btn-sm" aria-pressed={tab === 'linked'} onClick={() => setTab('linked')}>Linked computers</button>
       {coordinator.id !== sessionId && <button className="btn btn-sm bg-end" onClick={() => enter(coordinator.id)}>Open coordinator</button>}
     </nav>
@@ -69,6 +71,7 @@ function Board({ coordinator, sessionId, goal, close }: { coordinator: SessionMe
     {tab === 'plan' && (coordinator.id === sessionId
       ? <Plan goal={goal} coordinator={coordinator} close={close} choose={p => { setProposal(p); setTab('new'); }} />
       : <p>Open the coordinator chat to plan new units.</p>)}
+    {tab === 'memory' && <LessonPanel key={coordinator.cwd} chat={coordinator.id} />}
     {tab === 'schedule' && <Backlog coordinatorId={coordinator.id} key={coordinator.cwd} choose={job => {
       setProposal({ name: job.name, paths: job.paths, task: scheduledTask(job), scheduleKey: job.key });
       setTab('new');

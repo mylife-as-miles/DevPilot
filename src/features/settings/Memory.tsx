@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import type { MemoryFile, ProviderId } from '@shared/protocol';
 import { PROVIDER_NAME } from '@/art/Logo';
 import { Icon } from '@/icons';
+import { LessonPanel } from '../brigade/LessonPanel';
 import { bridge } from '@/lib/bridge';
 import { baseName, relPath } from '@/lib/format';
 import { useStore } from '@/state/store';
@@ -35,7 +36,8 @@ function labels(files: MemoryFile[], cwd: string): Record<string, string> {
 }
 
 export function Memory() {
-  const { provider, cwd } = useContextTarget();
+  const { provider, cwd, sessionId } = useContextTarget();
+  const active = useStore(s => sessionId ? s.sessions[sessionId] : undefined);
   const setUi = useStore((s) => s.setUi);
   if (!cwd) {
     return (
@@ -52,7 +54,14 @@ export function Memory() {
       </div>
     );
   }
-  return <MemoryEditor key={`${provider}:${cwd}`} provider={provider} cwd={cwd} />;
+  return <>
+    <details className="card set-card"><summary>Project memory · {baseName(cwd)}</summary>
+      {active && !active.brigade && !active.lane && !active.chat && !active.archived
+        ? <LessonPanel key={active.id + cwd} chat={active.id} />
+        : <p>Open a project coordinator chat to review local lessons.</p>}
+    </details>
+    <MemoryEditor key={`${provider}:${cwd}`} provider={provider} cwd={cwd} />
+  </>;
 }
 
 function MemoryEditor({ provider, cwd }: { provider: ProviderId; cwd: string }) {
