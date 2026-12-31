@@ -69,6 +69,26 @@ function setup(services = false, autoApprove = true) {
 }
 
 describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
+  it('recalls only approved advice on local dispatch and keeps memory failures optional', async () => {
+    const { app, coordinator, start } = setup();
+    const coordinatorId = await coordinator();
+    const memory = (op: import('../shared/agent-memory').MemoryAction) => app.call('brigade.memory', { coordinatorId, op });
+    expect((await memory({ kind: 'read' })).enabled).toBe(false);
+    await memory({ kind: 'enable', enabled: true });
+    const entry = (await memory({ kind: 'note', topic: 'Authorization', text: 'Validate login sessions', evidence: 'Regression suite' })).entries[0];
+    const dispatch = vi.spyOn(app['brigade']['host'], 'dispatch').mockResolvedValue(undefined);
+    const first = await start(coordinatorId, { task: 'Repair credentials' });
+    expect(dispatch.mock.calls[0][1]).not.toContain(entry.text);
+    await memory({ kind: 'approve', id: entry.id, text: entry.text, replace: '' });
+    await start(coordinatorId, { name: 'Authentication', task: 'Repair credentials' });
+    expect(dispatch.mock.calls[1][1]).toContain(entry.text);
+    app['brigade'].turnEnded(first, true, 'TypeScript TS2304 compilation failed');
+    expect((await memory({ kind: 'read' })).entries[0].evidence).toContain('Compilation');
+    app['brigade']['host'].memoryFile = () => { throw Error('storage unavailable'); };
+    await start(coordinatorId, { name: 'Third', task: 'Repair credentials' });
+    expect(dispatch.mock.calls[2][1]).not.toContain(entry.text);
+  });
+
   it('claims one reviewed skill, keeps its worktree across restart and requeues only a discarded lane', async () => {
     const { app, coordinator, start, open } = setup(false, false);
     const coordinatorId = await coordinator();
@@ -383,6 +403,7 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
       run: async (_parent, call) => { prompts.push(call.prompt); return { ok: true, text: verdict }; },
     });
     const service = new Brigade({
+      memoryFile: app['brigade']['host'].memoryFile!,
       sessions: app['sessions'], checks, hydrate: async () => {}, open: async () => { throw Error(); },
       dispatch: async () => {}, land: (rt, revision) => app['landLane'](rt, 'Verified unit', revision),
       test: async (command, cwd) => {
@@ -390,6 +411,7 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
         return { code: command === 'fail' ? 1 : 0, output: '', durationMs: 5 };
       },
     });
+    await service.memory(id, { kind: 'enable', enabled: true });
     const act = (sessionId: string, action: BrigadeAction, command = 'pass') => service.act({ sessionId, action, command });
     for (const worker of [a, b]) {
       worker.update({ provider: 'claude', brigade: { ...worker.meta.brigade!, provider: 'claude' } });
@@ -449,6 +471,9 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     writeFileSync(path.join(b.meta.cwd, 'private-file'), 'local build artifact');
     expect(await act(b.id, 'land')).toEqual({ ok: true });
     expect(b.meta.brigade?.outcome).toBe('landed');
+    const entries = (await service.memory(id, { kind: 'read' })).entries;
+    expect(entries.some(x => x.run === a.id && x.source === 'failure')).toBe(true);
+    expect(entries.some(x => x.run === b.id && x.source === 'landing' && x.state === 'pending')).toBe(true);
     expect(a.meta.brigade?.queuedAt).toBeUndefined();
     expect(a.meta.brigade?.review?.state).toBe('failed');
     expect(a.meta.brigade?.check?.state).toBe('failed');

@@ -3215,6 +3215,7 @@ export interface RpcMethods {
    * Answers both chats, or why not (`error`).
    */
   'brigade.link': RemoteBrigadeMethods['brigade.link'];
+  'brigade.memory': BrigadeMethods['brigade.memory'];
   'brigade.schedule': BrigadeMethods['brigade.schedule'];
   'brigade.start': BrigadeMethods['brigade.start'];
   'brigade.action': BrigadeMethods['brigade.action'];

@@ -157,6 +157,7 @@ export const WEB_DESK: Record<RpcName, DeskDecision> = {
   'lane.open': no(SPENDS),
   'lane.diff': no(SPENDS),
   'brigade.link': no(SPENDS),
+  'brigade.memory': no(SPENDS),
   'brigade.schedule': no(SPENDS),
   'brigade.start': no(SPENDS),
   'brigade.action': no(SHELL),
