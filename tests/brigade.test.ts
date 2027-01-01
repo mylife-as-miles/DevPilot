@@ -157,6 +157,58 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     },
   );
 
+  it('leaves the newer reservation intact when an interrupted lane finishes opening late', async () => {
+    const { app, coordinator, start } = setup(false, false);
+    const id = await coordinator();
+    const service = app['brigade'];
+    const preparing = service['preparing'];
+    const dispatch = vi.spyOn(service['host'], 'dispatch').mockResolvedValue(undefined);
+    const lanes = app['lanes'];
+    const enter = lanes.enterNow.bind(lanes);
+    const paths = ['src'];
+    let oldId = '';
+    let newId = '';
+    let resumeOld!: () => void;
+    let resumeNew!: () => void;
+    const oldGate = new Promise<void>(resolve => { resumeOld = resolve; });
+    const newGate = new Promise<void>(resolve => { resumeNew = resolve; });
+    vi.spyOn(lanes, 'enterNow')
+      .mockImplementationOnce(async (worker, ...args) => {
+        oldId = worker.id;
+        await oldGate;
+        return enter(worker, ...args);
+      })
+      .mockImplementationOnce(async (worker, ...args) => {
+        newId = worker.id;
+        await newGate;
+        return enter(worker, ...args);
+      });
+    try {
+      const old = start(id, { name: 'Old', paths });
+      await until(() => !!oldId, 'first lane');
+      await app.call('session.interrupt', { sessionId: oldId, hold: true });
+      const replace = () => start(id, { name: 'Replacement', paths });
+      await expect(replace()).rejects.toThrow(/overlap/);
+      // In normal operation release waits for open(). Inject an early release
+      // to exercise a delayed finally block after another owner has reserved.
+      expect(preparing.size).toBe(1);
+      preparing.delete([...preparing.keys()][0]);
+      const replacement = replace();
+      await until(() => !!newId, 'replacement lane');
+      resumeOld();
+      await old;
+      expect(dispatch).not.toHaveBeenCalled();
+      expect([...preparing.keys()].map(t => t.name)).toEqual(['Replacement']);
+      resumeNew();
+      await replacement;
+      expect(dispatch.mock.calls.map(([worker]) => worker.id)).toEqual([newId]);
+      expect(preparing.size).toBe(0);
+    } finally {
+      resumeOld();
+      resumeNew();
+    }
+  });
+
   it.each(['earlier coordinator stop', 'copied assignment'] as const)('honours a fresh explicit launch (%s)', async event => {
     const { app, coordinator, start, approvals } = setup();
     const id = await coordinator();
