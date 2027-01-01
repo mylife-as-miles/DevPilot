@@ -206,6 +206,26 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     expect(worker.meta.brigade?.autoReview).toBe(false);
   });
 
+  it.each(['replacement', 'archive'])('rejects a pending reviewer callback after %s', async event => {
+    const { app, coordinator, start } = setup();
+    const brigade = app['brigade'];
+    vi.spyOn(brigade['host'], 'dispatch').mockResolvedValue(undefined);
+    const worker = await start(await coordinator(), { autoReview: true });
+    const review = vi.spyOn(brigade, 'act').mockResolvedValue({ ok: true });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      brigade.atRest(worker);
+      expect(brigade['scheduled'].has(worker)).toBe(true);
+      if (event === 'archive') worker.update({ archived: true });
+      else worker.update({ brigade: { ...worker.meta.brigade!, name: 'New assignment' } });
+      vi.runOnlyPendingTimers();
+      expect(review).not.toHaveBeenCalled();
+      if (event === 'replacement') expect(worker.meta.brigade?.autoReview).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not request an automatic review for a discarded assignment even if already scheduled', async () => {
     const { app, coordinator, start } = setup();
     const worker = await start(await coordinator());
@@ -497,3 +517,67 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     expect(app.canManageBrigadeWorker(replacement.meta, b.meta)).toBe(true);
   });
 });
+
+// Replay the same validated steps as Cordlia. Only the host boundaries are replaced.
+if (process.env.BRIGADE_TRACE_V1) {
+  const cases: { id: string; steps: string[]; launches: number; reviews: number }[] =
+    JSON.parse(process.env.BRIGADE_TRACE_V1);
+  for (const { id: traceId, steps, launches, reviews } of cases) {
+    it(`Blood v1 ${traceId}`, async () => {
+      const { app, coordinator, start } = setup(false, false);
+      const id = await coordinator();
+      const service = app['brigade'];
+      const lanes = app['lanes'];
+      const enter = lanes.enterNow.bind(lanes);
+      let resume!: () => void;
+      const pending = new Promise<void>(resolve => { resume = resolve; });
+      let entering = '';
+      vi.spyOn(lanes, 'enterNow').mockImplementationOnce(async (worker, ...args) => {
+        entering = worker.id;
+        await pending;
+        return enter(worker, ...args);
+      });
+      const dispatch = vi.spyOn(service['host'], 'dispatch').mockResolvedValue(undefined);
+      const review = vi.spyOn(service, 'act').mockResolvedValue({ ok: true });
+      expect(steps.slice(0, 2)).toEqual(['Reserve', 'Approve']);
+      const launched = start(id, { autoReview: true });
+      await until(() => !!entering, 'lane preparation');
+      const worker = app.runtime(entering);
+      try {
+        for (const op of steps.slice(2)) {
+          switch (op) {
+            case 'Stop':
+              await app.call('session.interrupt', { sessionId: entering, hold: true });
+              break;
+            case 'Launch':
+              resume();
+              await launched;
+              expect(dispatch).toHaveBeenCalledTimes(launches);
+              vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+              break;
+            case 'Complete':
+            case 'Fail':
+              service.turnEnded(worker, op === 'Fail', op === 'Fail' ? 'provider disconnected' : undefined);
+              service.atRest(worker);
+              break;
+            case 'Review':
+              vi.runOnlyPendingTimers();
+              expect(review).toHaveBeenCalledTimes(reviews);
+              break;
+            case 'Restart':
+              service.cancel(worker);
+              worker.update({ brigade: service.restore(worker.meta.brigade!) });
+              expect(worker.meta.brigade?.autoReview).toBe(false);
+              break;
+            default: throw Error('Unexpected replay action');
+          }
+        }
+        expect(dispatch).toHaveBeenCalledTimes(launches);
+        expect(review.mock.calls.map(([request]) => request.action)).toEqual(Array(reviews).fill('review'));
+      } finally {
+        resume();
+        vi.useRealTimers();
+      }
+    }, 45_000);
+  }
+}
