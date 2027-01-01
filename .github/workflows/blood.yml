@@ -1,0 +1,44 @@
+name: Brigade verification
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  blood:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+      - name: Retrieve private verification package
+        env:
+          PACKAGE_URL: ${{ secrets.BLOOD_CORE_URL }}
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from 'node:fs'
+          const url = process.env.PACKAGE_URL
+          if (!url?.startsWith('https://')) throw Error('Configure BLOOD_CORE_URL for manual verification')
+          const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30000) })
+          if (!response.ok) throw Error('Cannot retrieve the private verification package')
+          writeFileSync('tools/blood/brigade-blood-core-0.1.0.tgz', new Uint8Array(await response.arrayBuffer()))
+          JS
+      - name: Install pinned verification tools
+        run: node tools/blood/ci.mjs
+      - run: pnpm verify:blood
+        env:
+          BRIGADE_REPORT: ${{ runner.temp }}/brigade-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brigade-verification
+          path: ${{ runner.temp }}/brigade-report.json
+          if-no-files-found: error
