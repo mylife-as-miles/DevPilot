@@ -27,6 +27,28 @@ function symbol(file: SemanticFile, name: string) {
 }
 
 describe('snapshot semantic analysis', () => {
+  it('indexes a deep import chain without recursively expanding the snapshot', () => {
+    // Sort entry points before their dependencies to reproduce the worst traversal.
+    const file = (i: number) => 'unit-' + String(i).padStart(4, '0');
+    const sources: Record<string, string> = {};
+    const count = 5000;
+    for (let i = 0; i < count; i++) {
+      sources[file(i) + '.ts'] = i === count - 1
+        ? 'export function quote(): number { return 0 }'
+        : `import { quote as next } from './${file(i + 1)}'; export function quote(): number { return next() + 1 }`;
+    }
+    const files = analyze(sources);
+    expect(Object.keys(files)).toHaveLength(count);
+    for (const i of [0, 2500, count - 2]) {
+      const source = files[file(i) + '.ts'];
+      const target = files[file(i + 1) + '.ts'];
+      expect(source.imports[0].target).toBe(target.path);
+      expect(source.relations).toContainEqual(expect.objectContaining({
+        kind: 'calls', from: symbol(source, 'quote').id, to: symbol(target, 'quote').id,
+      }));
+    }
+  }, 45_000);
+
   it('resolves aliases, workspace exports, reexports, types and symbol relationships from supplied snapshots', () => {
     const result = analyze({
       'app/src/index.ts': [
