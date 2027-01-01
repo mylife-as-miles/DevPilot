@@ -265,6 +265,27 @@ The repository is a pnpm workspace. The desktop app is the root package; the web
 
 [CLAUDE.md](CLAUDE.md) is the index to the architecture notes, conventions and design rules in [`docs/agents`](docs/agents).
 
+### Optional Brigade verification
+
+`pnpm verify:blood` is a developer check for Linux x64. Application installs, startup,
+ordinary tests and builds require no Blood tools. Keep the existing `pnpm verify:bend`
+check for independent proof verification.
+
+Use Node 22.18+, pnpm, tar, Clang 16+, Blood 0.0.30, Bend 2.0.41 and Lean 4.34.0.
+After installing dependencies, set `BLOOD_CORE_TGZ` to the absolute path of the
+private `@brigade/blood-core` 0.1.0 archive, or place `brigade-blood-core-0.1.0.tgz`
+in `tools/blood/`. The runner checks its SHA-256 against `tools/blood/package.json`
+before loading it. The first run fetches the locked Blood verify library.
+For manual CI, configure `BLOOD_CORE_URL` as a repository secret containing a
+direct HTTPS download URL to the same private archive. Only run on trusted revisions.
+
+Set `BRIGADE_REPORT` to a new file path to record versions, all 16 dispatch results,
+state counts and failure traces for injected defects. The bounded two-task model
+checks a contested slot and two independent slots. Four synthetic scenarios run
+through the local Brigade service with controlled provider boundaries. A dispatch
+decision does not grant tool access. The permission model uses synthetic grants
+and leaves provider-specific lifetimes to the host.
+
 ## How it is built
 
 Devpilot is one process. Vite serves the interface, and a **bridge** (the `server/` folder) is attached to the same process. The bridge owns all state. The interface is a view: it calls RPC methods and applies the events the bridge sends back over a WebSocket at `/__sable`.

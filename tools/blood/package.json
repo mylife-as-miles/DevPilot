@@ -1,0 +1,10 @@
+{
+  "name": "devpilot-verification-tools",
+  "private": true,
+  "type": "module",
+  "app": "DevPilot",
+  "devDependencies": {
+    "@brigade/blood-core": "0.1.0"
+  },
+  "sha256": "5d9ed9e101f91254e2208d1f561d7d303e5a7c8589516a9d5e26bb047a53f814"
+}

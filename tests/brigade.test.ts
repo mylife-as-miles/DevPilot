@@ -157,6 +157,58 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     },
   );
 
+  it('leaves the newer reservation intact when an interrupted lane finishes opening late', async () => {
+    const { app, coordinator, start } = setup(false, false);
+    const id = await coordinator();
+    const service = app['brigade'];
+    const preparing = service['preparing'];
+    const dispatch = vi.spyOn(service['host'], 'dispatch').mockResolvedValue(undefined);
+    const lanes = app['lanes'];
+    const enter = lanes.enterNow.bind(lanes);
+    const paths = ['src'];
+    let oldId = '';
+    let newId = '';
+    let resumeOld!: () => void;
+    let resumeNew!: () => void;
+    const oldGate = new Promise<void>(resolve => { resumeOld = resolve; });
+    const newGate = new Promise<void>(resolve => { resumeNew = resolve; });
+    vi.spyOn(lanes, 'enterNow')
+      .mockImplementationOnce(async (worker, ...args) => {
+        oldId = worker.id;
+        await oldGate;
+        return enter(worker, ...args);
+      })
+      .mockImplementationOnce(async (worker, ...args) => {
+        newId = worker.id;
+        await newGate;
+        return enter(worker, ...args);
+      });
+    try {
+      const old = start(id, { name: 'Old', paths });
+      await until(() => !!oldId, 'first lane');
+      await app.call('session.interrupt', { sessionId: oldId, hold: true });
+      const replace = () => start(id, { name: 'Replacement', paths });
+      await expect(replace()).rejects.toThrow(/overlap/);
+      // In normal operation release waits for open(). Inject an early release
+      // to exercise a delayed finally block after another owner has reserved.
+      expect(preparing.size).toBe(1);
+      preparing.delete([...preparing.keys()][0]);
+      const replacement = replace();
+      await until(() => !!newId, 'replacement lane');
+      resumeOld();
+      await old;
+      expect(dispatch).not.toHaveBeenCalled();
+      expect([...preparing.keys()].map(t => t.name)).toEqual(['Replacement']);
+      resumeNew();
+      await replacement;
+      expect(dispatch.mock.calls.map(([worker]) => worker.id)).toEqual([newId]);
+      expect(preparing.size).toBe(0);
+    } finally {
+      resumeOld();
+      resumeNew();
+    }
+  });
+
   it.each(['earlier coordinator stop', 'copied assignment'] as const)('honours a fresh explicit launch (%s)', async event => {
     const { app, coordinator, start, approvals } = setup();
     const id = await coordinator();
@@ -204,6 +256,26 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     await until(() => rests() > previous && !brigade['scheduled'].has(worker), 'personal turn to settle');
     expect(request).not.toHaveBeenCalled();
     expect(worker.meta.brigade?.autoReview).toBe(false);
+  });
+
+  it.each(['replacement', 'archive'])('rejects a pending reviewer callback after %s', async event => {
+    const { app, coordinator, start } = setup();
+    const brigade = app['brigade'];
+    vi.spyOn(brigade['host'], 'dispatch').mockResolvedValue(undefined);
+    const worker = await start(await coordinator(), { autoReview: true });
+    const review = vi.spyOn(brigade, 'act').mockResolvedValue({ ok: true });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      brigade.atRest(worker);
+      expect(brigade['scheduled'].has(worker)).toBe(true);
+      if (event === 'archive') worker.update({ archived: true });
+      else worker.update({ brigade: { ...worker.meta.brigade!, name: 'New assignment' } });
+      vi.runOnlyPendingTimers();
+      expect(review).not.toHaveBeenCalled();
+      if (event === 'replacement') expect(worker.meta.brigade?.autoReview).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not request an automatic review for a discarded assignment even if already scheduled', async () => {
@@ -497,3 +569,67 @@ describe('Brigade in temporary repositories', { timeout: 65_000 }, () => {
     expect(app.canManageBrigadeWorker(replacement.meta, b.meta)).toBe(true);
   });
 });
+
+// Replay the same validated steps as Cordlia. Only the host boundaries are replaced.
+if (process.env.BRIGADE_TRACE_V1) {
+  const cases: { id: string; steps: string[]; launches: number; reviews: number }[] =
+    JSON.parse(process.env.BRIGADE_TRACE_V1);
+  for (const { id: traceId, steps, launches, reviews } of cases) {
+    it(`Blood v1 ${traceId}`, async () => {
+      const { app, coordinator, start } = setup(false, false);
+      const id = await coordinator();
+      const service = app['brigade'];
+      const lanes = app['lanes'];
+      const enter = lanes.enterNow.bind(lanes);
+      let resume!: () => void;
+      const pending = new Promise<void>(resolve => { resume = resolve; });
+      let entering = '';
+      vi.spyOn(lanes, 'enterNow').mockImplementationOnce(async (worker, ...args) => {
+        entering = worker.id;
+        await pending;
+        return enter(worker, ...args);
+      });
+      const dispatch = vi.spyOn(service['host'], 'dispatch').mockResolvedValue(undefined);
+      const review = vi.spyOn(service, 'act').mockResolvedValue({ ok: true });
+      expect(steps.slice(0, 2)).toEqual(['Reserve', 'Approve']);
+      const launched = start(id, { autoReview: true });
+      await until(() => !!entering, 'lane preparation');
+      const worker = app.runtime(entering);
+      try {
+        for (const op of steps.slice(2)) {
+          switch (op) {
+            case 'Stop':
+              await app.call('session.interrupt', { sessionId: entering, hold: true });
+              break;
+            case 'Launch':
+              resume();
+              await launched;
+              expect(dispatch).toHaveBeenCalledTimes(launches);
+              vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+              break;
+            case 'Complete':
+            case 'Fail':
+              service.turnEnded(worker, op === 'Fail', op === 'Fail' ? 'provider disconnected' : undefined);
+              service.atRest(worker);
+              break;
+            case 'Review':
+              vi.runOnlyPendingTimers();
+              expect(review).toHaveBeenCalledTimes(reviews);
+              break;
+            case 'Restart':
+              service.cancel(worker);
+              worker.update({ brigade: service.restore(worker.meta.brigade!) });
+              expect(worker.meta.brigade?.autoReview).toBe(false);
+              break;
+            default: throw Error('Unexpected replay action');
+          }
+        }
+        expect(dispatch).toHaveBeenCalledTimes(launches);
+        expect(review.mock.calls.map(([request]) => request.action)).toEqual(Array(reviews).fill('review'));
+      } finally {
+        resume();
+        vi.useRealTimers();
+      }
+    }, 45_000);
+  }
+}
