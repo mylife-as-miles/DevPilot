@@ -229,7 +229,14 @@ export function codeProgram(collection: CodeSourceCollection) {
       resolvedModule: resolve(literal.text, source, modeFor(importing, literal)).module,
     })),
   };
-  const program = ts.createProgram({ rootNames: [...sources.keys()].sort(), options: OPTIONS, host });
+  // Every eligible file is already a root. Resolve imports through the snapshot
+  // host, but skip TypeScript's recursive expansion of the file list. A long
+  // chain of imports can otherwise exhaust the worker stack during parsing.
+  const program = ts.createProgram({
+    rootNames: [...sources.keys()].sort(),
+    options: { ...OPTIONS, noResolve: true },
+    host,
+  });
   return {
     program,
     source: (file: string) => program.getSourceFile(`${ROOT}/${file}`),
